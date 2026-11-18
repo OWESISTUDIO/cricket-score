@@ -1,0 +1,16 @@
+-- Merging decision tree log ---
+manifest
+ADDED from E:\cricket-with-moosa\modules\live-studio\android\build\intermediates\tmp\ProcessLibraryManifest\release\tempAndroidManifest13216951373375754756.xml:2:13-83
+INJECTED from E:\cricket-with-moosa\modules\live-studio\android\build\intermediates\tmp\ProcessLibraryManifest\release\tempAndroidManifest13216951373375754756.xml:2:13-83
+	package
+		INJECTED from E:\cricket-with-moosa\modules\live-studio\android\build\intermediates\tmp\ProcessLibraryManifest\release\tempAndroidManifest13216951373375754756.xml
+	xmlns:android
+		ADDED from E:\cricket-with-moosa\modules\live-studio\android\build\intermediates\tmp\ProcessLibraryManifest\release\tempAndroidManifest13216951373375754756.xml:2:23-81
+uses-sdk
+INJECTED from E:\cricket-with-moosa\modules\live-studio\android\build\intermediates\tmp\ProcessLibraryManifest\release\tempAndroidManifest13216951373375754756.xml reason: use-sdk injection requested
+INJECTED from E:\cricket-with-moosa\modules\live-studio\android\build\intermediates\tmp\ProcessLibraryManifest\release\tempAndroidManifest13216951373375754756.xml
+INJECTED from E:\cricket-with-moosa\modules\live-studio\android\build\intermediates\tmp\ProcessLibraryManifest\release\tempAndroidManifest13216951373375754756.xml
+	android:targetSdkVersion
+		INJECTED from E:\cricket-with-moosa\modules\live-studio\android\build\intermediates\tmp\ProcessLibraryManifest\release\tempAndroidManifest13216951373375754756.xml
+	android:minSdkVersion
+		INJECTED from E:\cricket-with-moosa\modules\live-studio\android\build\intermediates\tmp\ProcessLibraryManifest\release\tempAndroidManifest13216951373375754756.xml

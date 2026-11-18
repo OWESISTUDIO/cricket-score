@@ -1,0 +1,194 @@
+[
+    {
+        "merged": "expo.modules.livestudio.live-studio-release-4:/raw/negative_fragment.glsl",
+        "source": "expo.modules.livestudio.live-studio-encoder-2.8.1-1:/raw/negative_fragment.glsl"
+    },
+    {
+        "merged": "expo.modules.livestudio.live-studio-release-4:/raw/chromatic_aberration_fragment.glsl",
+        "source": "expo.modules.livestudio.live-studio-encoder-2.8.1-1:/raw/chromatic_aberration_fragment.glsl"
+    },
+    {
+        "merged": "expo.modules.livestudio.live-studio-release-4:/raw/grey_scale_fragment.glsl",
+        "source": "expo.modules.livestudio.live-studio-encoder-2.8.1-1:/raw/grey_scale_fragment.glsl"
+    },
+    {
+        "merged": "expo.modules.livestudio.live-studio-release-4:/raw/noise_fragment.glsl",
+        "source": "expo.modules.livestudio.live-studio-encoder-2.8.1-1:/raw/noise_fragment.glsl"
+    },
+    {
+        "merged": "expo.modules.livestudio.live-studio-release-4:/raw/exposure_fragment.glsl",
+        "source": "expo.modules.livestudio.live-studio-encoder-2.8.1-1:/raw/exposure_fragment.glsl"
+    },
+    {
+        "merged": "expo.modules.livestudio.live-studio-release-4:/raw/rgb_saturation_fragment.glsl",
+        "source": "expo.modules.livestudio.live-studio-encoder-2.8.1-1:/raw/rgb_saturation_fragment.glsl"
+    },
+    {
+        "merged": "expo.modules.livestudio.live-studio-release-4:/raw/edge_detection_sobel_fragment.glsl",
+        "source": "expo.modules.livestudio.live-studio-encoder-2.8.1-1:/raw/edge_detection_sobel_fragment.glsl"
+    },
+    {
+        "merged": "expo.modules.livestudio.live-studio-release-4:/raw/sepia_fragment.glsl",
+        "source": "expo.modules.livestudio.live-studio-encoder-2.8.1-1:/raw/sepia_fragment.glsl"
+    },
+    {
+        "merged": "expo.modules.livestudio.live-studio-release-4:/raw/halftone_lines_fragment.glsl",
+        "source": "expo.modules.livestudio.live-studio-encoder-2.8.1-1:/raw/halftone_lines_fragment.glsl"
+    },
+    {
+        "merged": "expo.modules.livestudio.live-studio-release-4:/raw/chroma_fragment.glsl",
+        "source": "expo.modules.livestudio.live-studio-encoder-2.8.1-1:/raw/chroma_fragment.glsl"
+    },
+    {
+        "merged": "expo.modules.livestudio.live-studio-release-4:/raw/beauty_fragment.glsl",
+        "source": "expo.modules.livestudio.live-studio-encoder-2.8.1-1:/raw/beauty_fragment.glsl"
+    },
+    {
+        "merged": "expo.modules.livestudio.live-studio-release-4:/raw/object_fragment.glsl",
+        "source": "expo.modules.livestudio.live-studio-encoder-2.8.1-1:/raw/object_fragment.glsl"
+    },
+    {
+        "merged": "expo.modules.livestudio.live-studio-release-4:/raw/pixelated_fragment.glsl",
+        "source": "expo.modules.livestudio.live-studio-encoder-2.8.1-1:/raw/pixelated_fragment.glsl"
+    },
+    {
+        "merged": "expo.modules.livestudio.live-studio-release-4:/raw/glitch_fragment.glsl",
+        "source": "expo.modules.livestudio.live-studio-encoder-2.8.1-1:/raw/glitch_fragment.glsl"
+    },
+    {
+        "merged": "expo.modules.livestudio.live-studio-release-4:/raw/android_view_fragment.glsl",
+        "source": "expo.modules.livestudio.live-studio-encoder-2.8.1-1:/raw/android_view_fragment.glsl"
+    },
+    {
+        "merged": "expo.modules.livestudio.live-studio-release-4:/raw/swirl_fragment.glsl",
+        "source": "expo.modules.livestudio.live-studio-encoder-2.8.1-1:/raw/swirl_fragment.glsl"
+    },
+    {
+        "merged": "expo.modules.livestudio.live-studio-release-4:/raw/analog_tv_fragment.glsl",
+        "source": "expo.modules.livestudio.live-studio-encoder-2.8.1-1:/raw/analog_tv_fragment.glsl"
+    },
+    {
+        "merged": "expo.modules.livestudio.live-studio-release-4:/raw/snow_fragment.glsl",
+        "source": "expo.modules.livestudio.live-studio-encoder-2.8.1-1:/raw/snow_fragment.glsl"
+    },
+    {
+        "merged": "expo.modules.livestudio.live-studio-release-4:/raw/edge_detection_fragment.glsl",
+        "source": "expo.modules.livestudio.live-studio-encoder-2.8.1-1:/raw/edge_detection_fragment.glsl"
+    },
+    {
+        "merged": "expo.modules.livestudio.live-studio-release-4:/raw/brightness_fragment.glsl",
+        "source": "expo.modules.livestudio.live-studio-encoder-2.8.1-1:/raw/brightness_fragment.glsl"
+    },
+    {
+        "merged": "expo.modules.livestudio.live-studio-release-4:/raw/polygonization_fragment.glsl",
+        "source": "expo.modules.livestudio.live-studio-encoder-2.8.1-1:/raw/polygonization_fragment.glsl"
+    },
+    {
+        "merged": "expo.modules.livestudio.live-studio-release-4:/raw/surface_fragment.glsl",
+        "source": "expo.modules.livestudio.live-studio-encoder-2.8.1-1:/raw/surface_fragment.glsl"
+    },
+    {
+        "merged": "expo.modules.livestudio.live-studio-release-4:/raw/edge_detection_vertex.glsl",
+        "source": "expo.modules.livestudio.live-studio-encoder-2.8.1-1:/raw/edge_detection_vertex.glsl"
+    },
+    {
+        "merged": "expo.modules.livestudio.live-studio-release-4:/raw/sharpness_fragment.glsl",
+        "source": "expo.modules.livestudio.live-studio-encoder-2.8.1-1:/raw/sharpness_fragment.glsl"
+    },
+    {
+        "merged": "expo.modules.livestudio.live-studio-release-4:/raw/distorted_tv_fragment.glsl",
+        "source": "expo.modules.livestudio.live-studio-encoder-2.8.1-1:/raw/distorted_tv_fragment.glsl"
+    },
+    {
+        "merged": "expo.modules.livestudio.live-studio-release-4:/raw/money_fragment.glsl",
+        "source": "expo.modules.livestudio.live-studio-encoder-2.8.1-1:/raw/money_fragment.glsl"
+    },
+    {
+        "merged": "expo.modules.livestudio.live-studio-release-4:/raw/duotone_fragment.glsl",
+        "source": "expo.modules.livestudio.live-studio-encoder-2.8.1-1:/raw/duotone_fragment.glsl"
+    },
+    {
+        "merged": "expo.modules.livestudio.live-studio-release-4:/raw/ripple_fragment.glsl",
+        "source": "expo.modules.livestudio.live-studio-encoder-2.8.1-1:/raw/ripple_fragment.glsl"
+    },
+    {
+        "merged": "expo.modules.livestudio.live-studio-release-4:/raw/saturation_fragment.glsl",
+        "source": "expo.modules.livestudio.live-studio-encoder-2.8.1-1:/raw/saturation_fragment.glsl"
+    },
+    {
+        "merged": "expo.modules.livestudio.live-studio-release-4:/raw/blur_fragment.glsl",
+        "source": "expo.modules.livestudio.live-studio-encoder-2.8.1-1:/raw/blur_fragment.glsl"
+    },
+    {
+        "merged": "expo.modules.livestudio.live-studio-release-4:/raw/object_vertex.glsl",
+        "source": "expo.modules.livestudio.live-studio-encoder-2.8.1-1:/raw/object_vertex.glsl"
+    },
+    {
+        "merged": "expo.modules.livestudio.live-studio-release-4:/raw/fire_fragment.glsl",
+        "source": "expo.modules.livestudio.live-studio-encoder-2.8.1-1:/raw/fire_fragment.glsl"
+    },
+    {
+        "merged": "expo.modules.livestudio.live-studio-release-4:/raw/basic_deformation_fragment.glsl",
+        "source": "expo.modules.livestudio.live-studio-encoder-2.8.1-1:/raw/basic_deformation_fragment.glsl"
+    },
+    {
+        "merged": "expo.modules.livestudio.live-studio-release-4:/raw/simple_vertex.glsl",
+        "source": "expo.modules.livestudio.live-studio-encoder-2.8.1-1:/raw/simple_vertex.glsl"
+    },
+    {
+        "merged": "expo.modules.livestudio.live-studio-release-4:/raw/black_fragment.glsl",
+        "source": "expo.modules.livestudio.live-studio-encoder-2.8.1-1:/raw/black_fragment.glsl"
+    },
+    {
+        "merged": "expo.modules.livestudio.live-studio-release-4:/raw/contrast_fragment.glsl",
+        "source": "expo.modules.livestudio.live-studio-encoder-2.8.1-1:/raw/contrast_fragment.glsl"
+    },
+    {
+        "merged": "expo.modules.livestudio.live-studio-release-4:/raw/cartoon_fragment.glsl",
+        "source": "expo.modules.livestudio.live-studio-encoder-2.8.1-1:/raw/cartoon_fragment.glsl"
+    },
+    {
+        "merged": "expo.modules.livestudio.live-studio-release-4:/raw/gamma_fragment.glsl",
+        "source": "expo.modules.livestudio.live-studio-encoder-2.8.1-1:/raw/gamma_fragment.glsl"
+    },
+    {
+        "merged": "expo.modules.livestudio.live-studio-release-4:/raw/camera_fragment.glsl",
+        "source": "expo.modules.livestudio.live-studio-encoder-2.8.1-1:/raw/camera_fragment.glsl"
+    },
+    {
+        "merged": "expo.modules.livestudio.live-studio-release-4:/raw/temperature_fragment.glsl",
+        "source": "expo.modules.livestudio.live-studio-encoder-2.8.1-1:/raw/temperature_fragment.glsl"
+    },
+    {
+        "merged": "expo.modules.livestudio.live-studio-release-4:/raw/rainbow_fragment.glsl",
+        "source": "expo.modules.livestudio.live-studio-encoder-2.8.1-1:/raw/rainbow_fragment.glsl"
+    },
+    {
+        "merged": "expo.modules.livestudio.live-studio-release-4:/raw/simple_fragment.glsl",
+        "source": "expo.modules.livestudio.live-studio-encoder-2.8.1-1:/raw/simple_fragment.glsl"
+    },
+    {
+        "merged": "expo.modules.livestudio.live-studio-release-4:/raw/earlybird_fragment.glsl",
+        "source": "expo.modules.livestudio.live-studio-encoder-2.8.1-1:/raw/earlybird_fragment.glsl"
+    },
+    {
+        "merged": "expo.modules.livestudio.live-studio-release-4:/raw/color_fragment.glsl",
+        "source": "expo.modules.livestudio.live-studio-encoder-2.8.1-1:/raw/color_fragment.glsl"
+    },
+    {
+        "merged": "expo.modules.livestudio.live-studio-release-4:/raw/zebra_fragment.glsl",
+        "source": "expo.modules.livestudio.live-studio-encoder-2.8.1-1:/raw/zebra_fragment.glsl"
+    },
+    {
+        "merged": "expo.modules.livestudio.live-studio-release-4:/raw/circle_fragment.glsl",
+        "source": "expo.modules.livestudio.live-studio-encoder-2.8.1-1:/raw/circle_fragment.glsl"
+    },
+    {
+        "merged": "expo.modules.livestudio.live-studio-release-4:/raw/image70s_fragment.glsl",
+        "source": "expo.modules.livestudio.live-studio-encoder-2.8.1-1:/raw/image70s_fragment.glsl"
+    },
+    {
+        "merged": "expo.modules.livestudio.live-studio-release-4:/raw/lamoish_fragment.glsl",
+        "source": "expo.modules.livestudio.live-studio-encoder-2.8.1-1:/raw/lamoish_fragment.glsl"
+    }
+]
