@@ -13,6 +13,8 @@ function line(b: BallMark, bat: string, bowl: string, n: number): string {
     case 'four':
       return pick([`CHAUKA! ${bat} ka khoobsurat shot boundary tak.`, `FOUR! Gap dhoond liya ${bat} ne.`, `4 run — ${bowl} ki ball seedhi rassi par.`], n);
     case 'wicket': {
+      // Retiring is not a wicket taken by the bowler.
+      if (b.dismissal === 'retired') return `${bat} retire ho kar wapas ja rahe hain.`;
       const how = b.dismissal === 'caught' ? 'catch out' : b.dismissal === 'bowled' ? 'bowled' : b.dismissal === 'runout' ? 'run out' : b.dismissal === 'lbw' ? 'LBW' : b.dismissal === 'stumped' ? 'stumped' : 'out';
       return pick([`OUT! ${bat} ${how} — ${bowl} ko wicket!`, `WICKET! ${bat} wapas pavilion, ${how}.`, `${bowl} ne kaam kar dikhaya — ${bat} ${how}!`], n);
     }

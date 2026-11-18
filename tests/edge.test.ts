@@ -81,3 +81,12 @@ describe('hard cases a scorer meets', () => {
     expect(replay(s, ev)).toEqual(play(s, ev));
   });
 });
+
+describe('commentary on a retirement', () => {
+  it('does not credit the bowler', async () => {
+    const { commentary } = await import('../src/engine/commentary');
+    const st = play(mk(), [open, ball(1), ball(0, { wicket: { kind: 'retired', out: 'A2' } })]);
+    const [latest] = commentary(st, 1);
+    expect(latest?.text).toBe('A 2 retire ho kar wapas ja rahe hain.');
+  });
+});
