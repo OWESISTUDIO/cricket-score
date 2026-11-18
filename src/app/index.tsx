@@ -33,6 +33,7 @@ export default function Home() {
         <Button title="+ Naya match" style={{ flex: 2 }} onPress={() => router.push('/new')} />
         <Button title="📊 Players" tone="secondary" style={{ flex: 1 }} onPress={() => router.push('/stats')} />
       </View>
+      <Button title="🏆 Tournaments" tone="secondary" style={{ marginTop: space(3) }} onPress={() => router.push('/tournaments' as never)} />
 
       <Card style={{ marginTop: space(5) }}>
         <Text style={{ color: c.text, fontWeight: '700', fontSize: 16, marginBottom: space(3) }}>Live match dekhein</Text>

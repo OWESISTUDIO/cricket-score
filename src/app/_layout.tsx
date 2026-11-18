@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { useColorScheme } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { loadMatches } from '@/store/matches';
+import { loadTournaments } from '@/store/tournaments';
 import { useColors } from '@/ui/tokens';
 
 export default function RootLayout() {
@@ -12,6 +13,7 @@ export default function RootLayout() {
 
   useEffect(() => {
     void loadMatches();
+    void loadTournaments();
   }, []);
 
   return (
@@ -29,6 +31,7 @@ export default function RootLayout() {
         <Stack.Screen name="index" options={{ title: 'Cricket with Moosa' }} />
         <Stack.Screen name="new" options={{ title: 'Naya match' }} />
         <Stack.Screen name="stats" options={{ title: 'Players' }} />
+        <Stack.Screen name="tournaments/index" options={{ title: 'Tournaments' }} />
         <Stack.Screen name="match/[id]" options={{ title: 'Scoring' }} />
         <Stack.Screen name="live/[code]" options={{ title: 'Live' }} />
         <Stack.Screen name="overlay/[code]" options={{ headerShown: false, contentStyle: { backgroundColor: 'transparent' } }} />
