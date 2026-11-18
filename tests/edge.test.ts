@@ -90,3 +90,12 @@ describe('commentary on a retirement', () => {
     expect(latest?.text).toBe('A 2 retire ho kar wapas ja rahe hain.');
   });
 });
+
+describe('team lists', () => {
+  it('fills a short list up to the players per side, so all out comes at the right wicket', async () => {
+    const { rosterNames } = await import('../src/engine/roster');
+    expect(rosterNames(['Ali', ' ', 'Usman'], 4)).toEqual(['Ali', 'Usman', 'Player 3', 'Player 4']);
+    expect(rosterNames([], 2)).toEqual(['Player 1', 'Player 2']);
+    expect(rosterNames(['A', 'B', 'C'], 2)).toEqual(['A', 'B', 'C']);
+  });
+});

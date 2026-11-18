@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import { rosterNames } from '@/engine/roster';
 import { useState } from 'react';
 import { Pressable, Switch, Text, View } from 'react-native';
 import { DEFAULT_RULES, type MatchSetup, type TeamSetup } from '@/engine/types';
@@ -17,11 +18,7 @@ function shortName(name: string): string {
 }
 
 function buildTeam(name: string, playersText: string, count: number, fallback: string): TeamSetup {
-  const typed = playersText
-    .split('\n')
-    .map((n) => n.trim())
-    .filter(Boolean);
-  const names = typed.length > 0 ? typed : Array.from({ length: count }, (_, i) => `Player ${String(i + 1)}`);
+  const names = rosterNames(playersText.split('\n'), count);
   const teamName = name.trim() || fallback;
   return {
     name: teamName,
