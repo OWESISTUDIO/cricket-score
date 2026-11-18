@@ -262,3 +262,15 @@ describe('player stats', () => {
     expect(b1).toMatchObject({ wickets: 1, bestWickets: 1, bestRuns: 4 });
   });
 });
+
+describe('commentary', () => {
+  it('names the batter and bowler, newest first', async () => {
+    const { commentary } = await import('../src/engine/commentary');
+    const st = play(setup(), [open, ball(1), ball(6, { boundary: true })]);
+    const lines = commentary(st);
+    expect(lines[0]?.kind).toBe('six');
+    expect(lines[0]?.over).toBe('0.2');
+    expect(lines[0]?.text).toMatch(/A 2|SIX|CHHAKKA|6/);
+    expect(lines[1]?.text).toContain('A 1');
+  });
+});

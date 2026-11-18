@@ -113,6 +113,11 @@ export interface BallMark {
   legal: boolean;
   runs: number;
   kind: 'dot' | 'run' | 'four' | 'six' | 'wicket' | 'extra';
+  /** Who faced and who bowled — for commentary and highlights. */
+  batter?: PlayerId;
+  bowler?: PlayerId;
+  /** Set on a wicket ball: how the batter was out. */
+  dismissal?: DismissalKind;
 }
 
 export interface InningsState {

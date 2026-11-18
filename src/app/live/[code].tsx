@@ -3,6 +3,7 @@ import { ActivityIndicator, Text, View } from 'react-native';
 import { ScoreBar } from '@/design/ScoreBar';
 import { useLive } from '@/live/useLive';
 import { InningsCard } from '@/scoring/Scorecard';
+import { commentary } from '@/engine/commentary';
 import { Card, Empty, Screen } from '@/ui/kit';
 import { space, useColors } from '@/ui/tokens';
 
@@ -42,6 +43,17 @@ export default function LiveViewer() {
       <View style={{ marginTop: space(10), marginBottom: space(6) }}>
         <ScoreBar state={state} designId={snapshot.designId} teamColours={snapshot.teamColours} />
       </View>
+      <Card style={{ marginBottom: space(4) }}>
+        <Text style={{ color: c.text, fontWeight: '800', fontSize: 16, marginBottom: space(2) }}>Commentary</Text>
+        {commentary(state, 10).map((l, i) => (
+          <View key={i} style={{ flexDirection: 'row', gap: 10, paddingVertical: 6, borderTopWidth: i ? 1 : 0, borderTopColor: c.line }}>
+            <Text style={{ color: c.muted, width: 34, fontWeight: '700' }}>{l.over}</Text>
+            <Text style={{ flex: 1, color: l.kind === 'six' ? c.six : l.kind === 'four' ? c.four : l.kind === 'wicket' ? c.danger : c.text, fontWeight: l.kind === 'dot' || l.kind === 'run' ? '400' : '700' }}>
+              {l.text}
+            </Text>
+          </View>
+        ))}
+      </Card>
       {state.innings.map((inn, i) => (
         <InningsCard key={i} state={state} inn={inn} />
       ))}
