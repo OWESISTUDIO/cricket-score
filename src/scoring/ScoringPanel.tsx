@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import { Alert, Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import type { DismissalKind, Extra, MatchEvent, MatchState, NoBallRunsFrom, PlayerId } from '@/engine/types';
 import { record, undo, type StoredMatch } from '@/store/matches';
@@ -31,7 +31,15 @@ export function ScoringPanel({ match, state, compact }: { match: StoredMatch; st
   const batting = match.setup.teams[inn.batting];
   const bowling = match.setup.teams[inn.batting === 0 ? 1 : 0];
 
+  // Two deliveries are always seconds apart; a second ball inside 400 ms is a thumb bouncing
+  // on the key in the sun, not cricket. It is ignored so it never becomes a phantom ball.
+  const lastBallAt = useRef(0);
   const send = async (event: MatchEvent) => {
+    if (event.type === 'ball') {
+      const now = Date.now();
+      if (now - lastBallAt.current < 400) return;
+      lastBallAt.current = now;
+    }
     const problem = await record(match.setup.id, event);
     setMessage(problem);
     if (!problem) setSheet(null);
