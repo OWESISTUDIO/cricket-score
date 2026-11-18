@@ -1,0 +1,31 @@
+import { Stack, useLocalSearchParams } from 'expo-router';
+import { useMemo } from 'react';
+import { Share, Text } from 'react-native';
+import { summaryText } from '@/engine/summary';
+import { InningsCard } from '@/scoring/Scorecard';
+import { stateOf, useMatch } from '@/store/matches';
+import { Button, Empty, Screen, Title } from '@/ui/kit';
+import { space, useColors } from '@/ui/tokens';
+
+/** Full scorecard from the phone's own record — works without internet. */
+export default function Scorecard() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const c = useColors();
+  const match = useMatch(id);
+  const state = useMemo(() => (match ? stateOf(match) : null), [match]);
+  if (!match || !state) return <Screen><Empty emoji="🔎" title="Match nahi mila" text="Shayad delete ho gaya." /></Screen>;
+  const r = state.result;
+  return (
+    <Screen>
+      <Stack.Screen options={{ title: 'Scorecard' }} />
+      <Title sub={r ? (r.kind === 'won' ? `${state.setup.teams[r.winner].name} jeet gaye — ${String(r.margin)} ${r.by === 'runs' ? 'run' : 'wicket'} se` : r.kind === 'tie' ? 'Match tie' : 'Match roka gaya') : 'Match jaari hai'}>
+        {state.setup.title}
+      </Title>
+      {state.innings.filter((i) => i.order.length > 0).map((inn, i) => (
+        <InningsCard key={i} state={state} inn={inn} />
+      ))}
+      {state.innings[0]?.order.length ? null : <Text style={{ color: c.muted, marginBottom: space(4) }}>Abhi koi ball nahi hui.</Text>}
+      <Button title="💬 WhatsApp par bhejein" onPress={() => void Share.share({ message: summaryText(state) }).catch(() => undefined)} />
+    </Screen>
+  );
+}

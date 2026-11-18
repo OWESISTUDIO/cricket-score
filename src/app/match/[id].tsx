@@ -47,9 +47,9 @@ export default function Scoring() {
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           <Pill label="📡 Live link" onPress={() => void share()} />
           <Pill label="📹 Live camera" onPress={() => router.push(`/camera/${match.setup.id}`)} />
-          <Pill label="👁 Dekhein" onPress={() => router.push(`/live/${match.liveCode}`)} />
+          <Pill label="📋 Scorecard" onPress={() => router.push({ pathname: "/scorecard/[id]", params: { id: match.setup.id } })} />
           <Pill
-            label="💬 Scorecard"
+            label="💬 WhatsApp"
             onPress={() => void Share.share({ message: summaryText(state, liveUrl(match.liveCode)) }).catch(() => undefined)}
           />
         </View>
