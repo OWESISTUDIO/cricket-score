@@ -141,3 +141,23 @@ export async function deleteMatch(id: string): Promise<void> {
   await AsyncStorage.removeItem(keyFor(id));
   await AsyncStorage.setItem(INDEX_KEY, JSON.stringify([...matches.keys()]));
 }
+
+/**
+ * Fix a name or add a late player during a match. Ids never change, so every ball already
+ * recorded stays with the right person; a player cannot be removed once added.
+ */
+export async function updatePlayers(id: string, team: 0 | 1, players: Array<{ id: string | null; name: string }>): Promise<string | null> {
+  const m = matches.get(id);
+  if (!m) return 'Match nahi mila.';
+  const cleaned = players.map((p) => ({ ...p, name: p.name.trim() })).filter((p) => p.name || p.id);
+  if (cleaned.some((p) => !p.name)) return 'Har player ka naam likhein.';
+  const lower = cleaned.map((p) => p.name.toLowerCase());
+  if (new Set(lower).size !== lower.length) return 'Do players ka ek hi naam hai.';
+  const existing = m.setup.teams[team].players;
+  if (existing.some((e) => !cleaned.find((p) => p.id === e.id))) return 'Player hataya nahi ja sakta.';
+  const next = cleaned.map((p) => ({ id: p.id ?? `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`, name: p.name }));
+  const teams = [...m.setup.teams] as typeof m.setup.teams;
+  teams[team] = { ...teams[team], players: next };
+  await save({ ...m, setup: { ...m.setup, teams }, updatedAt: Math.max(Date.now(), m.updatedAt + 1) });
+  return null;
+}

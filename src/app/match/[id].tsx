@@ -48,6 +48,7 @@ export default function Scoring() {
           <Pill label="📡 Live link" onPress={() => void share()} />
           <Pill label="📹 Live camera" onPress={() => router.push(`/camera/${match.setup.id}`)} />
           <Pill label="📋 Scorecard" onPress={() => router.push({ pathname: "/scorecard/[id]", params: { id: match.setup.id } })} />
+          <Pill label="✏️ Players" onPress={() => router.push({ pathname: '/players/[id]', params: { id: match.setup.id } })} />
           <Pill
             label="💬 WhatsApp"
             onPress={() => void Share.share({ message: summaryText(state, liveUrl(match.liveCode)) }).catch(() => undefined)}

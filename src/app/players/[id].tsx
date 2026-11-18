@@ -1,0 +1,63 @@
+import { Stack, router, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
+import { Text, TextInput, View } from 'react-native';
+import { updatePlayers, useMatch } from '@/store/matches';
+import { Button, Card, Choice, Empty, Screen } from '@/ui/kit';
+import { radius, space, useColors } from '@/ui/tokens';
+
+/** Fix spellings or add a late arrival without disturbing a single recorded ball. */
+export default function Players() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const c = useColors();
+  const match = useMatch(id);
+  const [team, setTeam] = useState<0 | 1>(0);
+  const [rows, setRows] = useState<Array<{ id: string | null; name: string }> | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  if (!match) return <Screen><Empty emoji="🔎" title="Match nahi mila" text="Shayad delete ho gaya." /></Screen>;
+
+  const current = rows ?? match.setup.teams[team].players.map((p) => ({ id: p.id as string | null, name: p.name }));
+  const switchTeam = (t: 0 | 1) => {
+    setTeam(t);
+    setRows(null);
+    setMessage(null);
+  };
+
+  return (
+    <Screen>
+      <Stack.Screen options={{ title: 'Players' }} />
+      <Choice
+        value={team}
+        onChange={switchTeam}
+        options={[
+          { value: 0, label: match.setup.teams[0].name },
+          { value: 1, label: match.setup.teams[1].name },
+        ]}
+      />
+      <Card style={{ marginTop: space(4), gap: space(2) }}>
+        {current.map((p, i) => (
+          <View key={p.id ?? `new-${String(i)}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <Text style={{ width: 22, color: c.muted, fontWeight: '700' }}>{i + 1}</Text>
+            <TextInput
+              value={p.name}
+              onChangeText={(t) => setRows(current.map((x, k) => (k === i ? { ...x, name: t } : x)))}
+              placeholder="Naam"
+              placeholderTextColor={c.muted}
+              style={{ flex: 1, minHeight: 46, borderWidth: 1, borderColor: c.line, borderRadius: radius.md, paddingHorizontal: 12, color: c.text, backgroundColor: c.surface }}
+            />
+          </View>
+        ))}
+        <Button title="+ Player" tone="ghost" onPress={() => setRows([...current, { id: null, name: '' }])} />
+      </Card>
+      {message ? <Text style={{ color: c.danger, fontWeight: '600', marginTop: space(3) }}>{message}</Text> : null}
+      <Button
+        title="Save karein"
+        style={{ marginTop: space(4) }}
+        onPress={async () => {
+          const problem = await updatePlayers(match.setup.id, team, current);
+          if (problem) return setMessage(problem);
+          router.back();
+        }}
+      />
+    </Screen>
+  );
+}
