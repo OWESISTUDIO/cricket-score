@@ -53,7 +53,7 @@ export default function Home() {
               .join('  ·  ');
             return (
               <Pressable key={m.setup.id} onPress={() => router.push(`/match/${m.setup.id}`)}>
-                <Card>
+                <Card style={{ borderLeftWidth: 5, borderLeftColor: m.teamColours[st.current.batting] }}>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
                     <Text style={{ color: c.text, fontWeight: '700', fontSize: 16, flex: 1 }} numberOfLines={1}>
                       {a.name} vs {b.name}
