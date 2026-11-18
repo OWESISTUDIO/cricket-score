@@ -16,7 +16,10 @@ export default function Home() {
     <Screen>
       <Title sub="Score karein, live dikhayein, aur share karein.">Assalam-o-alaikum</Title>
 
-      <Button title="+ Naya match" onPress={() => router.push('/new')} />
+      <View style={{ flexDirection: 'row', gap: space(3) }}>
+        <Button title="+ Naya match" style={{ flex: 2 }} onPress={() => router.push('/new')} />
+        <Button title="📊 Players" tone="secondary" style={{ flex: 1 }} onPress={() => router.push('/stats')} />
+      </View>
 
       <Card style={{ marginTop: space(5) }}>
         <Text style={{ color: c.text, fontWeight: '700', fontSize: 16, marginBottom: space(3) }}>Live match dekhein</Text>

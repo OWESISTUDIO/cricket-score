@@ -28,6 +28,7 @@ export default function RootLayout() {
       >
         <Stack.Screen name="index" options={{ title: 'Cricket with Moosa' }} />
         <Stack.Screen name="new" options={{ title: 'Naya match' }} />
+        <Stack.Screen name="stats" options={{ title: 'Players' }} />
         <Stack.Screen name="match/[id]" options={{ title: 'Scoring' }} />
         <Stack.Screen name="live/[code]" options={{ title: 'Live' }} />
         <Stack.Screen name="overlay/[code]" options={{ headerShown: false, contentStyle: { backgroundColor: 'transparent' } }} />

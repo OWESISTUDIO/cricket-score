@@ -248,3 +248,17 @@ describe('summary', () => {
     expect(text).toContain('Live: https://x/live/ABC');
   });
 });
+
+describe('player stats', () => {
+  it('adds up runs and wickets by name across matches', async () => {
+    const { playerStats, battingAverage } = await import('../src/engine/stats');
+    const s = setup();
+    const one = play(s, [open, ball(4, { boundary: true }), ball(0, { wicket: { kind: 'bowled', out: 'A1' } })]);
+    const two = play(s, [open, ball(6, { boundary: true })]);
+    const a1 = playerStats([one, two]).find((p) => p.name === 'A 1');
+    expect(a1).toMatchObject({ matches: 2, innings: 2, runs: 10, outs: 1, highest: 6, highestNotOut: true, sixes: 1, fours: 1 });
+    expect(battingAverage(a1!)).toBe(10);
+    const b1 = playerStats([one, two]).find((p) => p.name === 'B 1');
+    expect(b1).toMatchObject({ wickets: 1, bestWickets: 1, bestRuns: 4 });
+  });
+});
