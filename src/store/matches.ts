@@ -37,21 +37,49 @@ async function persist(m: StoredMatch): Promise<void> {
   await AsyncStorage.setItem(INDEX_KEY, JSON.stringify([...matches.keys()]));
 }
 
+/** A stored record good enough to show and replay; anything else is skipped, never shown. */
+function isUsable(m: unknown): m is StoredMatch {
+  const x = m as Partial<StoredMatch> | null;
+  return (
+    !!x &&
+    typeof x.setup?.id === 'string' &&
+    Array.isArray(x.setup.teams) &&
+    x.setup.teams.length === 2 &&
+    x.setup.teams.every((t) => Array.isArray(t?.players)) &&
+    Array.isArray(x.events)
+  );
+}
+
 export async function loadMatches(): Promise<void> {
   if (loaded) return;
-  const ids = JSON.parse((await AsyncStorage.getItem(INDEX_KEY)) ?? '[]') as string[];
+  // The index is only a list of ids. If it is damaged, the matches themselves are still there:
+  // find every match record by its key instead of showing an empty list.
+  let ids: string[];
+  try {
+    const parsed: unknown = JSON.parse((await AsyncStorage.getItem(INDEX_KEY)) ?? '[]');
+    if (!Array.isArray(parsed)) throw new Error('index is not a list');
+    ids = parsed.filter((x): x is string => typeof x === 'string');
+  } catch {
+    const keys = await AsyncStorage.getAllKeys();
+    ids = keys.filter((k) => k.startsWith('cwm:match:')).map((k) => k.slice('cwm:match:'.length));
+  }
   const entries = await AsyncStorage.multiGet(ids.map(keyFor));
   for (const [, raw] of entries) {
     if (!raw) continue;
     try {
-      const m = JSON.parse(raw) as StoredMatch;
-      matches.set(m.setup.id, m);
+      const m: unknown = JSON.parse(raw);
+      if (isUsable(m)) matches.set(m.setup.id, m);
     } catch {
       // A damaged record is skipped rather than taking the whole list down.
     }
   }
   loaded = true;
   emit();
+}
+
+/** The match as stored right now (outside React). */
+export function getMatch(id: string): StoredMatch | undefined {
+  return matches.get(id);
 }
 
 function subscribe(listener: () => void): () => void {

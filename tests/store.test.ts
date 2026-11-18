@@ -1,0 +1,58 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const disk = new Map<string, string>();
+vi.mock('@react-native-async-storage/async-storage', () => ({
+  default: {
+    getItem: (k: string) => Promise.resolve(disk.get(k) ?? null),
+    setItem: (k: string, v: string) => {
+      disk.set(k, v);
+      return Promise.resolve();
+    },
+    getAllKeys: () => Promise.resolve([...disk.keys()]),
+    multiGet: (keys: string[]) => Promise.resolve(keys.map((k) => [k, disk.get(k) ?? null])),
+    removeItem: (k: string) => {
+      disk.delete(k);
+      return Promise.resolve();
+    },
+  },
+}));
+
+const team = (p: string) => ({ name: p, short: p, players: [{ id: `${p}1`, name: `${p}1` }, { id: `${p}2`, name: `${p}2` }] });
+const record = (id: string) =>
+  JSON.stringify({
+    setup: { id, title: id, teams: [team('A'), team('B')], overs: 1, battingFirst: 0, rules: {} },
+    events: [],
+    liveCode: 'ABC123',
+    designId: 'classic',
+    teamColours: ['#000000', '#ffffff'],
+    createdAt: 1,
+    updatedAt: 1,
+  });
+
+beforeEach(() => {
+  disk.clear();
+  vi.resetModules();
+});
+
+describe('loading saved matches', () => {
+  it('skips a damaged or half-written record and keeps the rest', async () => {
+    disk.set('cwm:matches', JSON.stringify(['m1', 'm2', 'm3', 'gone']));
+    disk.set('cwm:match:m1', record('m1'));
+    disk.set('cwm:match:m2', '{not json');
+    disk.set('cwm:match:m3', JSON.stringify({ setup: { id: 'm3' } }));
+    const store = await import('../src/store/matches');
+    await store.loadMatches();
+    const seen: string[] = [];
+    for (const id of ['m1', 'm2', 'm3', 'gone']) if (store.getMatch(id)) seen.push(id);
+    expect(seen).toEqual(['m1']);
+  });
+
+  it('a damaged index does not hide the matches: they are found by their keys', async () => {
+    disk.set('cwm:matches', '[oops');
+    disk.set('cwm:match:m1', record('m1'));
+    disk.set('cwm:match:m2', record('m2'));
+    const store = await import('../src/store/matches');
+    await store.loadMatches();
+    expect(['m1', 'm2'].map((id) => Boolean(store.getMatch(id)))).toEqual([true, true]);
+  });
+});
