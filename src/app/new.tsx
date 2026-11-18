@@ -49,10 +49,15 @@ export default function NewMatch() {
       const n = lineCount(i as 0 | 1);
       return n === 1 ? 'Kam az kam 2 players likhein, ya khaali chhor dein.' : undefined;
     }),
+    // Two sides with one name read the same on the score bar; nobody could tell who is batting.
+    team:
+      (names[0] ?? '').trim() && (names[0] ?? '').trim().toLowerCase() === (names[1] ?? '').trim().toLowerCase()
+        ? 'Dono teams ka naam alag rakhein.'
+        : undefined,
   };
 
   const start = async () => {
-    if (errors.overs || errors.players.some(Boolean)) {
+    if (errors.overs || errors.team || errors.players.some(Boolean)) {
       setTried(true);
       return;
     }
@@ -83,6 +88,7 @@ export default function NewMatch() {
         placeholder={i === 0 ? 'Maslan: Gurmani Lions' : 'Maslan: City Strikers'}
         value={names[i]}
         onChangeText={(t) => setNames((all) => all.map((v, k) => (k === i ? t : v)))}
+        error={tried && i === 1 ? errors.team : undefined}
       />
       <Field
         label="Players (har line par ek naam — zaroori nahi)"

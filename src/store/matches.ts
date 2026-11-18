@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
 import { problemWith, replay } from '@/engine/replay';
+import { rosterChangeProblem } from '@/engine/roster';
 import type { MatchEvent, MatchSetup, MatchState } from '@/engine/types';
 import { LivePublisher, newLiveCode, type LiveSnapshot } from '@/live/sync';
 
@@ -156,6 +157,8 @@ export async function updatePlayers(id: string, team: 0 | 1, players: Array<{ id
   const existing = m.setup.teams[team].players;
   if (existing.some((e) => !cleaned.find((p) => p.id === e.id))) return 'Player hataya nahi ja sakta.';
   const next = cleaned.map((p) => ({ id: p.id ?? `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`, name: p.name }));
+  const problem = rosterChangeProblem(m.setup, m.events, team, next);
+  if (problem) return problem;
   const teams = [...m.setup.teams] as typeof m.setup.teams;
   teams[team] = { ...teams[team], players: next };
   await save({ ...m, setup: { ...m.setup, teams }, updatedAt: Math.max(Date.now(), m.updatedAt + 1) });

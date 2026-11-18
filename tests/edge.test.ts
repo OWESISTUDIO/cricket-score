@@ -99,3 +99,19 @@ describe('team lists', () => {
     expect(rosterNames(['A', 'B', 'C'], 2)).toEqual(['A', 'B', 'C']);
   });
 });
+
+describe('changing a side mid-match', () => {
+  it('refuses a new player for a side that was all out, but allows renames and safe additions', async () => {
+    const { rosterChangeProblem } = await import('../src/engine/roster');
+    const s = mk({ teams: [team('A', 3), team('B', 3)], overs: 5 });
+    const ev: MatchEvent[] = [open, ball(0, { wicket: { kind: 'bowled', out: 'A1' } }), { type: 'batter', player: 'A3', onStrike: true }, ball(0, { wicket: { kind: 'bowled', out: 'A3' } })];
+    const st = play(s, ev);
+    expect(st.innings[0]?.closed).toBe(true);
+    const grown = [...s.teams[0].players, { id: 'A4', name: 'A 4' }];
+    expect(rosterChangeProblem(s, ev, 0, grown)).not.toBeNull();
+    const renamed = s.teams[0].players.map((p) => ({ ...p, name: `${p.name}!` }));
+    expect(rosterChangeProblem(s, ev, 0, renamed)).toBeNull();
+    // The fielding side growing changes nothing that has happened.
+    expect(rosterChangeProblem(s, ev, 1, [...s.teams[1].players, { id: 'B4', name: 'B 4' }])).toBeNull();
+  });
+});
