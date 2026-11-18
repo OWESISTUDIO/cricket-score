@@ -274,3 +274,38 @@ describe('commentary', () => {
     expect(lines[1]?.text).toContain('A 1');
   });
 });
+
+describe('tournament', () => {
+  it('round robin: every pair once, no team twice in a round', async () => {
+    const { roundRobin } = await import('../src/engine/tournament');
+    let n = 0;
+    for (const count of [2, 3, 4, 5, 6]) {
+      const ids = Array.from({ length: count }, (_, i) => `T${String(i)}`);
+      const f = roundRobin(ids, () => String(n++));
+      expect(f).toHaveLength((count * (count - 1)) / 2);
+      const pairs = new Set(f.map((x) => [x.home, x.away].sort().join('-')));
+      expect(pairs.size).toBe(f.length);
+      for (const r of new Set(f.map((x) => x.round))) {
+        const teams = f.filter((x) => x.round === r).flatMap((x) => [x.home, x.away]);
+        expect(new Set(teams).size).toBe(teams.length);
+      }
+    }
+  });
+
+  it('points and NRR come from the linked match', async () => {
+    const { pointsTable } = await import('../src/engine/tournament');
+    const s = setup({ overs: 1 });
+    const first: MatchEvent[] = [open, ...Array.from({ length: 6 }, () => ball(1))];
+    const st = play(s, [...first, { type: 'openers', striker: 'B1', nonStriker: 'B2', bowler: 'A1' }, ball(6, { boundary: true }), ball(1)]);
+    const t = {
+      id: 't', name: 'Cup', overs: 1, createdAt: 0,
+      teams: [{ id: 'x', name: 'X', short: 'X' }, { id: 'y', name: 'Y', short: 'Y' }],
+      fixtures: [{ id: 'f', round: 1, home: 'x', away: 'y', matchId: 'm' }],
+    };
+    const table = pointsTable(t, () => st);
+    expect(table[0]).toMatchObject({ team: { id: 'y' }, won: 1, points: 2, played: 1 });
+    expect(table[1]).toMatchObject({ team: { id: 'x' }, lost: 1, points: 0 });
+    // Y scored 7 off 2 balls (21 rpo), conceded 6 off 6 (6 rpo) → +15.
+    expect(table[0]?.nrr).toBeCloseTo(15, 5);
+  });
+});
