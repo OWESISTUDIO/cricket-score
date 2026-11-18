@@ -2,7 +2,7 @@ import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useMemo } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { DESIGNS, TEAM_COLOURS } from '@/design/themes';
-import { pointsTable, type Fixture, type Tournament } from '@/engine/tournament';
+import { pointsTable, tournamentLeaders, type Fixture, type Tournament } from '@/engine/tournament';
 import { DEFAULT_RULES, type MatchSetup } from '@/engine/types';
 import { createMatch, stateOf, useMatches } from '@/store/matches';
 import { linkFixture, useTournament } from '@/store/tournaments';
@@ -21,6 +21,10 @@ export default function TournamentPage() {
   if (!t) return <Screen><Empty emoji="🔎" title="Tournament nahi mila" text="Shayad delete ho gaya." /></Screen>;
 
   const table = pointsTable(t, (mid) => {
+    const m = byId.get(mid);
+    return m ? stateOf(m) : undefined;
+  });
+  const leaders = tournamentLeaders(t, (mid) => {
     const m = byId.get(mid);
     return m ? stateOf(m) : undefined;
   });
@@ -54,6 +58,36 @@ export default function TournamentPage() {
           </View>
         ))}
       </Card>
+
+      {leaders.batters.length > 0 || leaders.bowlers.length > 0 ? (
+        <Card style={{ marginBottom: space(4) }}>
+          {leaders.series ? (
+            <Text style={{ color: c.accent, fontWeight: '800', marginBottom: space(3) }}>
+              🏅 Player of the series: <Text style={{ color: c.text }}>{leaders.series.name}</Text>
+            </Text>
+          ) : null}
+          <View style={{ flexDirection: 'row', gap: space(4) }}>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: c.muted, fontWeight: '700', fontSize: 12, marginBottom: space(2) }}>SAB SE ZYADA RUN</Text>
+              {leaders.batters.map((b) => (
+                <Text key={b.name} style={{ color: c.text, paddingVertical: 2 }} numberOfLines={1}>
+                  {b.name} <Text style={{ fontWeight: '800' }}>{b.runs}</Text>
+                  <Text style={{ color: c.muted }}> ({b.balls})</Text>
+                </Text>
+              ))}
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: c.muted, fontWeight: '700', fontSize: 12, marginBottom: space(2) }}>SAB SE ZYADA WICKET</Text>
+              {leaders.bowlers.map((b) => (
+                <Text key={b.name} style={{ color: c.text, paddingVertical: 2 }} numberOfLines={1}>
+                  {b.name} <Text style={{ fontWeight: '800' }}>{b.wickets}</Text>
+                  <Text style={{ color: c.muted }}> ({b.runs} run)</Text>
+                </Text>
+              ))}
+            </View>
+          </View>
+        </Card>
+      ) : null}
 
       {rounds.map((round) => (
         <View key={round} style={{ marginBottom: space(4) }}>

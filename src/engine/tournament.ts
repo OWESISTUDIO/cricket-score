@@ -1,3 +1,5 @@
+import { playerOfTheMatch } from './potm';
+import { playerStats } from './stats';
 import type { MatchState } from './types';
 
 /**
@@ -122,4 +124,38 @@ export function pointsTable(t: Tournament, matchOf: (matchId: string) => MatchSt
   return [...rows.values()].sort(
     (a, b) => b.points - a.points || b.nrr - a.nrr || b.won - a.won || a.team.name.localeCompare(b.team.name),
   );
+}
+
+export interface Leaders {
+  batters: Array<{ name: string; runs: number; balls: number }>;
+  bowlers: Array<{ name: string; wickets: number; runs: number }>;
+  /** Highest total of player-of-the-match scores across finished matches. */
+  series: { name: string; score: number } | null;
+}
+
+/** Top run-scorers, wicket-takers and the player of the series, from the league's own matches. */
+export function tournamentLeaders(t: Tournament, matchOf: (matchId: string) => MatchState | undefined, top = 5): Leaders {
+  const states = t.fixtures.map((f) => (f.matchId ? matchOf(f.matchId) : undefined)).filter((s): s is MatchState => !!s);
+  const stats = playerStats(states);
+  const batters = stats
+    .filter((s) => s.runs > 0)
+    .sort((a, b) => b.runs - a.runs || a.balls - b.balls || a.name.localeCompare(b.name))
+    .slice(0, top)
+    .map((s) => ({ name: s.name, runs: s.runs, balls: s.balls }));
+  const bowlers = stats
+    .filter((s) => s.wickets > 0)
+    .sort((a, b) => b.wickets - a.wickets || a.runsConceded - b.runsConceded || a.name.localeCompare(b.name))
+    .slice(0, top)
+    .map((s) => ({ name: s.name, wickets: s.wickets, runs: s.runsConceded }));
+  const total = new Map<string, { name: string; score: number }>();
+  for (const st of states) {
+    for (const p of playerOfTheMatch(st, Number.MAX_SAFE_INTEGER)) {
+      const k = p.name.trim().toLowerCase();
+      const cur = total.get(k) ?? { name: p.name.trim(), score: 0 };
+      cur.score = Math.round((cur.score + p.score) * 10) / 10;
+      total.set(k, cur);
+    }
+  }
+  const series = [...total.values()].sort((a, b) => b.score - a.score || a.name.localeCompare(b.name))[0] ?? null;
+  return { batters, bowlers, series };
 }
