@@ -9,20 +9,21 @@ const team = (p: string) => ({
   players: Array.from({ length: 11 }, (_, i) => ({ id: `${p}${String(i + 1)}`, name: `${p} ${String(i + 1)}` })),
 });
 const setup: MatchSetup = { id: 'm', title: 'T', teams: [team('A'), team('B')], overs: 20, battingFirst: 0, rules: DEFAULT_RULES };
+const odi: MatchSetup = { ...setup, overs: 50 };
 const six: MatchEvent = { type: 'ball', runs: 6, boundary: true };
 const four: MatchEvent = { type: 'ball', runs: 4, boundary: true };
 
 /** Plays events, adding a new bowler whenever the engine asks, so tests read like scoring. */
-function play(events: MatchEvent[]): MatchEvent[] {
+function play(events: MatchEvent[], s: MatchSetup = setup): MatchEvent[] {
   const done: MatchEvent[] = [];
   let bowler = 1;
   for (const e of events) {
-    const st = replay(setup, done);
+    const st = replay(s, done);
     if (st.current.needs === 'bowler') {
       bowler = (bowler % 10) + 1;
       done.push({ type: 'bowler', player: `B${String(bowler)}` });
     }
-    const problem = problemWith(replay(setup, done), e);
+    const problem = problemWith(replay(s, done), e);
     if (problem) throw new Error(`${problem}: ${JSON.stringify(e)}`);
     done.push(e);
   }
@@ -54,5 +55,28 @@ describe('highlights', () => {
     const events = play([{ type: 'openers', striker: 'A1', nonStriker: 'A2', bowler: 'B1' }, four, six, { type: 'ball', runs: 0, wicket: { kind: 'bowled', out: 'A1' } }]);
     const text = highlightsText(setup, highlights(setup, events), 2);
     expect(text.split('\n')).toEqual(['*Team A vs Team B — Highlights*', expect.stringContaining('chhakka'), expect.stringContaining('out')]);
+  });
+});
+
+describe('highlights over a full innings', () => {
+  const one: MatchEvent = { type: 'ball', runs: 1 };
+  const events = play(
+    [{ type: 'openers', striker: 'A1', nonStriker: 'A2', bowler: 'B1' }, ...Array.from({ length: 300 }, () => one)],
+    odi,
+  );
+
+  it('sees the ball that ends the first innings (it also opens the second)', () => {
+    const m = highlights(odi, events);
+    const end = m.find((x) => x.kind === 'innings');
+    expect(end).toMatchObject({ innings: 0, over: '50.0' });
+    expect(end?.text).toContain('Team A: 300/0');
+    expect(m.filter((x) => x.kind === 'hundred').length).toBe(2);
+  });
+
+  it('a 50-over innings takes one quick pass', () => {
+    highlights(odi, events);
+    const t = performance.now();
+    highlights(odi, events);
+    expect(performance.now() - t).toBeLessThan(50);
   });
 });

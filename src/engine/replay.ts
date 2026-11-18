@@ -283,8 +283,16 @@ function resultOf(setup: MatchSetup, first: Working, second: Working): Result {
   return { kind: 'won', winner: first.batting, by: 'runs', margin: first.runs - second.runs };
 }
 
-/** Rebuilds the whole match from its events. Pure: same inputs, same score, every time. */
-export function replay(setup: MatchSetup, events: readonly MatchEvent[]): MatchState {
+/**
+ * Rebuilds the whole match from its events. Pure: same inputs, same score, every time.
+ * `onStep`, if given, sees the state after each event in one pass; it must copy what it keeps,
+ * because the same objects go on changing.
+ */
+export function replay(
+  setup: MatchSetup,
+  events: readonly MatchEvent[],
+  onStep?: (state: MatchState) => void,
+): MatchState {
   const innings: Working[] = [newInnings(setup.battingFirst)];
   let result: Result | null = null;
   const current = () => innings[innings.length - 1] as Working;
@@ -334,6 +342,7 @@ export function replay(setup: MatchSetup, events: readonly MatchEvent[]): MatchS
       else result = resultOf(setup, innings[0] as Working, inn);
     }
     for (const i of innings) i.needs = computeNeeds(setup, i);
+    onStep?.({ setup, innings, current: current(), target: target(), result });
   }
 
   for (const i of innings) i.needs = computeNeeds(setup, i);

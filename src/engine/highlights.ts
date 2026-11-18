@@ -15,64 +15,82 @@ export interface Moment {
 const marksOf = (inn: InningsState) => inn.overs.reduce((n, o) => n + o.length, 0) + inn.thisOver.length;
 const lastMark = (inn: InningsState) => inn.thisOver[inn.thisOver.length - 1] ?? inn.overs[inn.overs.length - 1]?.at(-1);
 
+/** Just what highlights compares between one event and the next. */
+interface Snap {
+  closed: boolean;
+  marks: number;
+  batters: Map<string, { runs: number; out: boolean }>;
+  bowlers: Map<string, number>;
+}
+const snap = (inn: InningsState): Snap => ({
+  closed: inn.closed,
+  marks: marksOf(inn),
+  batters: new Map(inn.batters.map((b) => [b.player, { runs: b.runs, out: Boolean(b.out) }])),
+  bowlers: new Map(inn.bowlers.map((b) => [b.player, b.wickets])),
+});
+
 /**
  * The moments worth showing again: boundaries, wickets, fifties and hundreds, five-wicket hauls,
- * innings ends and the result. Each event is compared with the state just before it, so the
- * milestones come from the real scorecard (no-ball runs off the bat included), never a guess.
+ * innings ends and the result. One pass over the match: after each event every open innings is
+ * compared with a small copy of itself from before, so milestones come from the real scorecard
+ * (no-ball runs off the bat included) — and the ball that ends the first innings, which also
+ * opens the second, is still seen.
  */
 export function highlights(setup: MatchSetup, events: readonly MatchEvent[]): Moment[] {
   const names = new Map(setup.teams.flatMap((t) => t.players.map((p) => [p.id, p.name] as const)));
   const name = (id: string | undefined) => names.get(id ?? '') ?? 'Player';
   const bpo = setup.rules.ballsPerOver;
   const out: Moment[] = [];
-  let prev: MatchState = replay(setup, []);
+  const prev: Array<Snap | undefined> = [];
+  let hadResult = false;
 
-  for (let k = 1; k <= events.length; k++) {
-    const next = replay(setup, events.slice(0, k));
-    const i = next.innings.length - 1;
-    const inn = next.innings[i];
-    if (!inn) {
-      prev = next;
-      continue;
-    }
-    const before = prev.innings[i];
-    const over = oversText(inn.legalBalls, bpo);
-    const at = (kind: MomentKind, title: string, text: string) => out.push({ innings: i, over, kind, title, text });
-
-    if (marksOf(inn) > (before ? marksOf(before) : 0)) {
-      const m = lastMark(inn);
-      if (m?.kind === 'six') at('six', 'Chhakka', `${name(m.batter)} ne ${name(m.bowler)} ko chhakka maara.`);
-      if (m?.kind === 'four') at('four', 'Chauka', `${name(m.batter)} ka chauka, ${name(m.bowler)} ki ball par.`);
+  const check = (cur: InningsState, was: Snap | undefined, k: number) => {
+    const over = oversText(cur.legalBalls, bpo);
+    const add = (kind: MomentKind, title: string, text: string) => out.push({ innings: k, over, kind, title, text });
+    if (marksOf(cur) > (was?.marks ?? 0)) {
+      const m = lastMark(cur);
+      if (m?.kind === 'six') add('six', 'Chhakka', `${name(m.batter)} ne ${name(m.bowler)} ko chhakka maara.`);
+      if (m?.kind === 'four') add('four', 'Chauka', `${name(m.batter)} ka chauka, ${name(m.bowler)} ki ball par.`);
       if (m?.kind === 'wicket') {
-        const fell = inn.batters.find((b) => b.out && !before?.batters.find((p) => p.player === b.player)?.out);
-        at('wicket', 'Wicket', `${name(fell?.player ?? m.batter)} out (${fell?.runs ?? 0}) — ${name(m.bowler)} ko wicket. Score ${inn.runs}/${inn.wickets}.`);
+        const fell = cur.batters.find((b) => b.out && !was?.batters.get(b.player)?.out);
+        add('wicket', 'Wicket', `${name(fell?.player ?? m.batter)} out (${String(fell?.runs ?? 0)}) — ${name(m.bowler)} ko wicket. Score ${String(cur.runs)}/${String(cur.wickets)}.`);
       }
     }
-    for (const b of inn.batters) {
-      const was = before?.batters.find((p) => p.player === b.player)?.runs ?? 0;
-      if (was < 100 && b.runs >= 100) at('hundred', 'Century!', `${name(b.player)} ki century — ${b.runs} (${b.balls} balls).`);
-      else if (was < 50 && b.runs >= 50) at('fifty', 'Half century', `${name(b.player)} ke 50 poore — ${b.runs} (${b.balls} balls).`);
+    for (const b of cur.batters) {
+      const runs = was?.batters.get(b.player)?.runs ?? 0;
+      if (runs < 100 && b.runs >= 100) add('hundred', 'Century!', `${name(b.player)} ki century — ${String(b.runs)} (${String(b.balls)} balls).`);
+      else if (runs < 50 && b.runs >= 50) add('fifty', 'Half century', `${name(b.player)} ke 50 poore — ${String(b.runs)} (${String(b.balls)} balls).`);
     }
-    for (const w of inn.bowlers) {
-      const was = before?.bowlers.find((p) => p.player === w.player)?.wickets ?? 0;
-      if (was < 5 && w.wickets >= 5) at('five-for', '5 wickets', `${name(w.player)} ke 5 wicket poore!`);
+    for (const w of cur.bowlers) {
+      const had = was?.bowlers.get(w.player) ?? 0;
+      if (had < 5 && w.wickets >= 5) add('five-for', '5 wickets', `${name(w.player)} ke 5 wicket poore!`);
     }
-    if (inn.closed && !before?.closed) {
-      const team = setup.teams[inn.batting]?.name ?? 'Team';
-      at('innings', 'Innings khatam', `${team}: ${inn.runs}/${inn.wickets} (${over} overs).`);
+    if (cur.closed && !was?.closed) {
+      const team = setup.teams[cur.batting]?.name ?? 'Team';
+      add('innings', 'Innings khatam', `${team}: ${String(cur.runs)}/${String(cur.wickets)} (${over} overs).`);
     }
-    if (next.result && !prev.result) {
+  };
+
+  replay(setup, events, (next: MatchState) => {
+    next.innings.forEach((cur, k) => {
+      const was = prev[k];
+      if (was?.closed) return; // a finished innings never changes again
+      check(cur, was, k);
+      prev[k] = snap(cur);
+    });
+    if (next.result && !hadResult) {
+      hadResult = true;
       const r = next.result;
       const text =
         r.kind === 'won'
-          ? `${setup.teams[r.winner]?.name ?? 'Team'} ${r.margin} ${r.by === 'runs' ? 'run' : 'wicket'} se jeet gayi!`
+          ? `${setup.teams[r.winner]?.name ?? 'Team'} ${String(r.margin)} ${r.by === 'runs' ? 'run' : 'wicket'} se jeet gayi!`
           : r.kind === 'tie'
             ? 'Match tie ho gaya!'
             : 'Match ruk gaya.';
-      at('result', 'Natija', text);
+      const k = next.innings.length - 1;
+      out.push({ innings: k, over: oversText(next.innings[k]?.legalBalls ?? 0, bpo), kind: 'result', title: 'Natija', text });
     }
-    prev = next;
-  }
+  });
   return out;
 }
 
