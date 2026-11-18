@@ -1,4 +1,5 @@
 import { oversText } from './replay';
+import { playerOfTheMatch } from './potm';
 import type { MatchState } from './types';
 
 /** A short scorecard for WhatsApp: totals, top batters and bowlers, and the result. */
@@ -27,6 +28,8 @@ export function summaryText(state: MatchState, link?: string): string {
           ? '🤝 Match tie'
           : 'Match roka gaya',
     );
+    const best = playerOfTheMatch(state, 1)[0];
+    if (best) lines.push(`🏅 Player of the match: ${best.name} — ${best.reason}`);
   } else if (state.target !== null) {
     lines.push('', `Target: ${String(state.target)}`);
   }

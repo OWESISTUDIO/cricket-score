@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { Platform, Pressable, ScrollView, Share, Text, View } from 'react-native';
 import { summaryText } from '@/engine/summary';
 import { liveUrl } from '@/live/links';
+import { PotmCard } from '@/scoring/PotmCard';
 import { ScoreHeader } from '@/scoring/ScoreHeader';
 import { ScoringPanel } from '@/scoring/ScoringPanel';
 import { stateOf, useMatch } from '@/store/matches';
@@ -57,6 +58,7 @@ export default function Scoring() {
         </View>
         {note ? <Text style={{ color: c.primary, fontWeight: '600' }}>{note}</Text> : null}
         <ScoreHeader match={match} state={state} />
+        <PotmCard state={state} />
         <ScoringPanel match={match} state={state} />
         <Text style={{ color: c.muted, textAlign: 'center', fontSize: 13, marginTop: space(2) }}>
           Live code: <Text style={{ fontWeight: '800', color: c.text }}>{match.liveCode}</Text>
