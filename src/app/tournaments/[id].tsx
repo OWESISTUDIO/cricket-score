@@ -35,7 +35,7 @@ export default function TournamentPage() {
       <Card style={{ padding: 0, overflow: 'hidden', marginBottom: space(6) }}>
         <View style={{ flexDirection: 'row', paddingHorizontal: space(4), paddingVertical: space(3), backgroundColor: c.surface2 }}>
           <Text style={{ flex: 1, color: c.muted, fontWeight: '700', fontSize: 12 }}>TEAM</Text>
-          {['M', 'W', 'L', 'T', 'PTS', 'NRR'].map((h) => (
+          {['M', 'W', 'L', 'T', 'NR', 'PTS', 'NRR'].map((h) => (
             <Text key={h} style={{ width: h === 'NRR' ? 56 : 34, textAlign: 'right', color: c.muted, fontWeight: '700', fontSize: 12 }}>{h}</Text>
           ))}
         </View>
@@ -44,7 +44,7 @@ export default function TournamentPage() {
             <Text style={{ flex: 1, color: c.text, fontWeight: i === 0 && r.points > 0 ? '900' : '600' }} numberOfLines={1}>
               {i + 1}. {r.team.name}
             </Text>
-            {[r.played, r.won, r.lost, r.tied].map((v, k) => (
+            {[r.played, r.won, r.lost, r.tied, r.noResult].map((v, k) => (
               <Text key={k} style={{ width: 34, textAlign: 'right', color: c.muted }}>{v}</Text>
             ))}
             <Text style={{ width: 34, textAlign: 'right', color: c.text, fontWeight: '900' }}>{r.points}</Text>

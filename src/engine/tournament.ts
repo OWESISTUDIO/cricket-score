@@ -33,6 +33,8 @@ export interface TableRow {
   won: number;
   lost: number;
   tied: number;
+  /** Abandoned: a point each, but not a tie. */
+  noResult: number;
   points: number;
   nrr: number;
 }
@@ -56,15 +58,16 @@ export function roundRobin(teamIds: readonly string[], makeId: () => string): Fi
 }
 
 /**
- * Points: win 2, tie or abandoned 1 each, loss 0. NRR = runs scored per over − runs conceded per
+ * Points: win 2, tie or no result (abandoned) 1 each, loss 0. NRR = runs scored per over − runs conceded per
  * over, where a side bowled out is charged its full quota of overs (the standard rule).
  */
 export function pointsTable(t: Tournament, matchOf: (matchId: string) => MatchState | undefined): TableRow[] {
-  const rows = new Map(t.teams.map((team) => [team.id, { team, played: 0, won: 0, lost: 0, tied: 0, points: 0, nrr: 0 }]));
-  const runs = new Map<string, { for: number; ballsFor: number; against: number; ballsAgainst: number }>();
+  const rows = new Map(t.teams.map((team) => [team.id, { team, played: 0, won: 0, lost: 0, tied: 0, noResult: 0, points: 0, nrr: 0 }]));
+  // Overs, not balls, so matches with different balls-per-over still add up correctly.
+  const runs = new Map<string, { for: number; oversFor: number; against: number; oversAgainst: number }>();
   const acc = (id: string) => {
     let r = runs.get(id);
-    if (!r) runs.set(id, (r = { for: 0, ballsFor: 0, against: 0, ballsAgainst: 0 }));
+    if (!r) runs.set(id, (r = { for: 0, oversFor: 0, against: 0, oversAgainst: 0 }));
     return r;
   };
 
@@ -87,31 +90,36 @@ export function pointsTable(t: Tournament, matchOf: (matchId: string) => MatchSt
       }
       if (loser) loser.lost += 1;
     } else {
-      home.tied += 1;
-      away.tied += 1;
+      const column = r.kind === 'tie' ? 'tied' : 'noResult';
+      home[column] += 1;
+      away[column] += 1;
       home.points += 1;
       away.points += 1;
     }
     if (r.kind === 'abandoned') continue;
-    const quota = st.setup.overs * st.setup.rules.ballsPerOver;
+    const bpo = st.setup.rules.ballsPerOver;
+    const quota = st.setup.overs * bpo;
     for (const inn of st.innings) {
       const batting = side[inn.batting];
       const bowling = side[inn.batting === 0 ? 1 : 0];
       const size = st.setup.teams[inn.batting].players.length;
       const allOut = inn.wickets >= (st.setup.rules.lastManStands ? size : size - 1);
-      const balls = allOut ? quota : inn.legalBalls;
+      const overs = (allOut ? quota : inn.legalBalls) / bpo;
       acc(batting).for += inn.runs;
-      acc(batting).ballsFor += balls;
+      acc(batting).oversFor += overs;
       acc(bowling).against += inn.runs;
-      acc(bowling).ballsAgainst += balls;
+      acc(bowling).oversAgainst += overs;
     }
   }
 
   for (const [id, row] of rows) {
     const r = runs.get(id);
-    if (r && r.ballsFor > 0 && r.ballsAgainst > 0) {
-      row.nrr = (r.for * 6) / r.ballsFor - (r.against * 6) / r.ballsAgainst;
+    if (r && r.oversFor > 0 && r.oversAgainst > 0) {
+      row.nrr = r.for / r.oversFor - r.against / r.oversAgainst;
     }
   }
-  return [...rows.values()].sort((a, b) => b.points - a.points || b.nrr - a.nrr || a.team.name.localeCompare(b.team.name));
+  // Points, then net run rate, then wins, then name — the same order every time.
+  return [...rows.values()].sort(
+    (a, b) => b.points - a.points || b.nrr - a.nrr || b.won - a.won || a.team.name.localeCompare(b.team.name),
+  );
 }
