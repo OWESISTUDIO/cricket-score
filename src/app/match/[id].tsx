@@ -1,6 +1,7 @@
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Platform, Pressable, ScrollView, Share, Text, View } from 'react-native';
+import { summaryText } from '@/engine/summary';
 import { liveUrl } from '@/live/links';
 import { ScoreHeader } from '@/scoring/ScoreHeader';
 import { ScoringPanel } from '@/scoring/ScoringPanel';
@@ -43,10 +44,14 @@ export default function Scoring() {
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <Stack.Screen options={{ title: `${match.setup.teams[0].short} vs ${match.setup.teams[1].short}` }} />
       <ScrollView contentContainerStyle={{ padding: space(4), gap: space(3), maxWidth: 720, width: '100%', alignSelf: 'center' }}>
-        <View style={{ flexDirection: 'row', gap: 8 }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           <Pill label="📡 Live link" onPress={() => void share()} />
           <Pill label="📹 Live camera" onPress={() => router.push(`/camera/${match.setup.id}`)} />
           <Pill label="👁 Dekhein" onPress={() => router.push(`/live/${match.liveCode}`)} />
+          <Pill
+            label="💬 Scorecard"
+            onPress={() => void Share.share({ message: summaryText(state, liveUrl(match.liveCode)) }).catch(() => undefined)}
+          />
         </View>
         {note ? <Text style={{ color: c.primary, fontWeight: '600' }}>{note}</Text> : null}
         <ScoreHeader match={match} state={state} />
@@ -65,7 +70,8 @@ function Pill({ label, onPress }: { label: string; onPress: () => void }) {
     <Pressable
       onPress={onPress}
       style={({ pressed }) => ({
-        flex: 1,
+        flexGrow: 1,
+        flexBasis: '45%',
         paddingVertical: 10,
         borderRadius: radius.pill,
         borderWidth: 1,

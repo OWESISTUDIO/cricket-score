@@ -1,0 +1,36 @@
+import { oversText } from './replay';
+import type { MatchState } from './types';
+
+/** A short scorecard for WhatsApp: totals, top batters and bowlers, and the result. */
+export function summaryText(state: MatchState, link?: string): string {
+  const { setup } = state;
+  const bpo = setup.rules.ballsPerOver;
+  const names = new Map(setup.teams.flatMap((t) => t.players.map((p) => [p.id, p.name] as const)));
+  const lines: string[] = [`🏏 *${setup.teams[0].name} vs ${setup.teams[1].name}*`];
+
+  for (const inn of state.innings) {
+    if (inn.order.length === 0) continue;
+    lines.push('', `*${setup.teams[inn.batting].name}: ${String(inn.runs)}/${String(inn.wickets)}* (${oversText(inn.legalBalls, bpo)} ov)`);
+    const bats = [...inn.batters].sort((a, b) => b.runs - a.runs).slice(0, 3);
+    for (const b of bats) lines.push(`  ${names.get(b.player) ?? ''} ${String(b.runs)}${b.out ? '' : '*'} (${String(b.balls)})`);
+    const bowls = [...inn.bowlers].sort((a, b) => b.wickets - a.wickets || a.runs - b.runs).slice(0, 2);
+    for (const b of bowls) lines.push(`  ⚾ ${names.get(b.player) ?? ''} ${String(b.wickets)}/${String(b.runs)}`);
+  }
+
+  const r = state.result;
+  if (r) {
+    lines.push(
+      '',
+      r.kind === 'won'
+        ? `🏆 ${setup.teams[r.winner].name} jeet gaye — ${String(r.margin)} ${r.by === 'runs' ? 'run' : 'wicket'} se`
+        : r.kind === 'tie'
+          ? '🤝 Match tie'
+          : 'Match roka gaya',
+    );
+  } else if (state.target !== null) {
+    lines.push('', `Target: ${String(state.target)}`);
+  }
+  if (link) lines.push('', `Live: ${link}`);
+  lines.push('', '_Cricket with Moosa_');
+  return lines.join('\n');
+}

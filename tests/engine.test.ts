@@ -234,3 +234,17 @@ describe('undo', () => {
     expect(replay(s, events.slice(0, -1))).toEqual(before);
   });
 });
+
+describe('summary', () => {
+  it('lists totals, batters and the result', async () => {
+    const { summaryText } = await import('../src/engine/summary');
+    const s = setup({ teams: [team('A', 3), team('B', 3)], overs: 5 });
+    const out = (p: string): MatchEvent => ball(0, { wicket: { kind: 'bowled', out: p } });
+    const st = play(s, [open, ball(4, { boundary: true }), out('A1'), { type: 'batter', player: 'A3', onStrike: true }, out('A3'),
+      { type: 'openers', striker: 'B1', nonStriker: 'B2', bowler: 'A1' }, ball(6, { boundary: true })]);
+    const text = summaryText(st, 'https://x/live/ABC');
+    expect(text).toContain('Team A: 4/2');
+    expect(text).toContain('Team B jeet gaye');
+    expect(text).toContain('Live: https://x/live/ABC');
+  });
+});
