@@ -1,0 +1,22 @@
+package expo.modules.livestudio
+
+import expo.modules.kotlin.modules.Module
+import expo.modules.kotlin.modules.ModuleDefinition
+
+class LiveStudioModule : Module() {
+  override fun definition() = ModuleDefinition {
+    Name("LiveStudio")
+
+    View(LiveStudioView::class) {
+      Events("onStatus")
+
+      Prop("urls") { view: LiveStudioView, urls: List<String>? -> view.setUrls(urls ?: emptyList()) }
+      Prop("streaming") { view: LiveStudioView, on: Boolean? -> view.setStreaming(on == true) }
+      Prop("facing") { view: LiveStudioView, facing: String? -> view.setFacing(facing ?: "back") }
+      Prop("overlay") { view: LiveStudioView, json: String? -> view.setOverlay(json) }
+      Prop("celebration") { view: LiveStudioView, json: String? -> view.setCelebration(json) }
+
+      OnViewDestroys { view: LiveStudioView -> view.release() }
+    }
+  }
+}

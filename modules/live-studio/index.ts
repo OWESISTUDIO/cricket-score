@@ -1,0 +1,23 @@
+import { requireNativeView } from 'expo';
+import type { ComponentType } from 'react';
+import type { ViewProps } from 'react-native';
+
+export interface LiveStatusEvent {
+  state: 'preview' | 'connecting' | 'live' | 'retrying' | 'failed' | 'stopped';
+  destination: 'youtube' | 'facebook';
+  message: string | null;
+}
+
+export interface LiveStudioViewProps extends ViewProps {
+  /** [YouTube RTMP URL, Facebook RTMPS URL]; an empty string skips that destination. */
+  urls: [string, string];
+  streaming: boolean;
+  facing: 'back' | 'front';
+  /** JSON of the score model (src/design/scoreModel.ts). */
+  overlay: string;
+  /** JSON {id,label,colour}; a new id plays the celebration once. */
+  celebration: string;
+  onStatus?: (event: { nativeEvent: LiveStatusEvent }) => void;
+}
+
+export const LiveStudioView: ComponentType<LiveStudioViewProps> = requireNativeView('LiveStudio');

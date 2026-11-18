@@ -1,0 +1,231 @@
+package expo.modules.livestudio
+
+import android.animation.ValueAnimator
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.view.SurfaceHolder
+import android.view.animation.LinearInterpolator
+import com.pedro.common.ConnectChecker
+import com.pedro.encoder.input.gl.render.filters.`object`.ImageObjectFilterRender
+import com.pedro.encoder.input.video.CameraHelper
+import com.pedro.library.multiple.MultiCamera2
+import com.pedro.library.multiple.MultiType
+import com.pedro.library.view.OpenGlView
+import expo.modules.kotlin.AppContext
+import expo.modules.kotlin.viewevent.EventDispatcher
+import expo.modules.kotlin.views.ExpoView
+import org.json.JSONObject
+
+/**
+ * Camera preview + one encoder + two RTMP connections (YouTube, Facebook), with the scoreboard
+ * burned into the picture. Controlled entirely by props from JS:
+ *   urls       – [youtubeUrl, facebookUrl]; an empty entry is skipped
+ *   streaming  – true to go live, false to stop
+ *   facing     – "back" | "front"
+ *   overlay    – JSON of the app's score model
+ *   celebration– JSON {id,label,colour}; a new id plays the FOUR / SIX / WICKET banner once
+ * and reports back through onStatus.
+ */
+class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(context, appContext), SurfaceHolder.Callback {
+  private val onStatus by EventDispatcher<Map<String, Any?>>()
+  private val main = Handler(Looper.getMainLooper())
+
+  private val glView = OpenGlView(context)
+  private val destinations = arrayOf("youtube", "facebook")
+  private val connected = BooleanArray(2)
+  private val camera: MultiCamera2
+  private val overlayFilter = ImageObjectFilterRender()
+  private val painters = arrayOf(ScorePainter(), ScorePainter())
+  private var front = 0
+
+  private var urls: List<String> = listOf("", "")
+  private var wantLive = false
+  private var facing = CameraHelper.Facing.BACK
+  private var model: JSONObject? = null
+  private var celebration: Triple<String, String, Float>? = null
+  private var lastCelebrationId: String? = null
+  private var animator: ValueAnimator? = null
+  private var surfaceReady = false
+  private var prepared = false
+
+  init {
+    addView(glView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+    camera = MultiCamera2(glView, arrayOf(checker(0), checker(1)), null, null, null)
+    glView.holder.addCallback(this)
+  }
+
+  private fun checker(index: Int) = object : ConnectChecker {
+    override fun onConnectionStarted(url: String) = emit("connecting", index, null)
+    override fun onConnectionSuccess() {
+      connected[index] = true
+      emit("live", index, null)
+    }
+    override fun onConnectionFailed(reason: String) {
+      connected[index] = false
+      // Weak signal on the ground is normal: keep retrying while the scorer wants to be live.
+      val client = camera.getStreamClient(MultiType.RTMP, index)
+      if (wantLive && client.reTry(3000, reason)) emit("retrying", index, reason)
+      else emit("failed", index, reason)
+    }
+    override fun onDisconnect() {
+      connected[index] = false
+      emit("stopped", index, null)
+    }
+    override fun onAuthError() = emit("failed", index, "Stream key ghalat hai")
+    override fun onAuthSuccess() {}
+  }
+
+  private fun emit(state: String, index: Int, message: String?) {
+    main.post {
+      onStatus(mapOf("state" to state, "destination" to destinations[index], "message" to message))
+    }
+  }
+
+  // ---- props -------------------------------------------------------------------------------
+
+  fun setUrls(list: List<String>) {
+    urls = listOf(list.getOrElse(0) { "" }.trim(), list.getOrElse(1) { "" }.trim())
+  }
+
+  fun setStreaming(on: Boolean) {
+    if (on == wantLive) return
+    wantLive = on
+    if (on) startLive() else stopLive()
+  }
+
+  fun setFacing(value: String) {
+    val next = if (value == "front") CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK
+    if (next == facing) return
+    facing = next
+    if (camera.isOnPreview) {
+      try {
+        camera.switchCamera()
+      } catch (e: Exception) {
+        emit("failed", 0, "Camera nahi badla: ${e.message}")
+      }
+    }
+  }
+
+  fun setOverlay(json: String?) {
+    model = try {
+      if (json.isNullOrBlank()) null else JSONObject(json)
+    } catch (_: Exception) {
+      null
+    }
+    repaint()
+  }
+
+  fun setCelebration(json: String?) {
+    val c = try {
+      if (json.isNullOrBlank()) null else JSONObject(json)
+    } catch (_: Exception) {
+      null
+    } ?: return
+    val id = c.optString("id")
+    if (id.isBlank() || id == lastCelebrationId) return
+    val first = lastCelebrationId == null
+    lastCelebrationId = id
+    if (first) return // the banner state present when the view opens is history, not news
+    val label = c.optString("label")
+    val colour = c.optString("colour")
+    animator?.cancel()
+    animator = ValueAnimator.ofFloat(0f, 1f).apply {
+      duration = 2400
+      interpolator = LinearInterpolator()
+      addUpdateListener {
+        celebration = Triple(label, colour, it.animatedValue as Float)
+        repaint()
+      }
+      addListener(object : android.animation.AnimatorListenerAdapter() {
+        override fun onAnimationEnd(animation: android.animation.Animator) {
+          celebration = null
+          repaint()
+        }
+      })
+      start()
+    }
+  }
+
+  // ---- drawing -------------------------------------------------------------------------------
+
+  /** Double-buffered: paint the hidden bitmap, hand it to the GL thread, swap. */
+  private fun repaint() {
+    val back = painters[1 - front]
+    back.paint(model, celebration)
+    overlayFilter.setImage(back.bitmap)
+    front = 1 - front
+  }
+
+  // ---- camera / stream lifecycle ---------------------------------------------------------------
+
+  private fun prepare(): Boolean {
+    if (prepared) return true
+    val rotation = CameraHelper.getCameraOrientation(context)
+    prepared = camera.prepareVideo(1280, 720, 30, 2_500_000, rotation) &&
+      camera.prepareAudio(128 * 1024, 44100, true)
+    if (!prepared) emit("failed", 0, "Is phone par video encoder tayyar nahi hua")
+    return prepared
+  }
+
+  private fun startPreview() {
+    if (!surfaceReady || camera.isOnPreview) return
+    if (!prepare()) return
+    try {
+      camera.startPreview(facing, 1280, 720, CameraHelper.getCameraOrientation(context))
+      camera.getGlInterface().addFilter(overlayFilter)
+      overlayFilter.setScale(100f, 100f)
+      overlayFilter.setPosition(0f, 0f)
+      repaint()
+      emit("preview", 0, null)
+    } catch (e: Exception) {
+      emit("failed", 0, "Camera nahi khula: ${e.message}")
+    }
+  }
+
+  private fun startLive() {
+    if (!camera.isOnPreview) startPreview()
+    if (!prepare()) return
+    val targets = urls.withIndex().filter { it.value.isNotBlank() }
+    if (targets.isEmpty()) {
+      wantLive = false
+      emit("failed", 0, "Pehle Settings mein YouTube ya Facebook ki stream key daalein")
+      return
+    }
+    for ((i, url) in targets) {
+      camera.getStreamClient(MultiType.RTMP, i).setReTries(1000)
+      camera.startStream(MultiType.RTMP, i, url)
+    }
+  }
+
+  private fun stopLive() {
+    for (i in 0..1) {
+      try {
+        camera.stopStream(MultiType.RTMP, i)
+      } catch (_: Exception) {
+      }
+      connected[i] = false
+    }
+  }
+
+  override fun surfaceCreated(holder: SurfaceHolder) {}
+
+  override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+    surfaceReady = true
+    startPreview()
+  }
+
+  override fun surfaceDestroyed(holder: SurfaceHolder) {
+    surfaceReady = false
+    if (camera.isStreaming) stopLive()
+    if (camera.isOnPreview) camera.stopPreview()
+  }
+
+  fun release() {
+    animator?.cancel()
+    wantLive = false
+    stopLive()
+    if (camera.isOnPreview) camera.stopPreview()
+  }
+}
+
