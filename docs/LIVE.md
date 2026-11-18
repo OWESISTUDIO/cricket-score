@@ -1,20 +1,26 @@
 # Match ke din: phone se YouTube + Facebook live
 
-## 1. APK banana (laptop par, ek dafa)
+## 0. Sab se pehle — kya abhi test nahi hua
+
+- **Phone se live (camera + YouTube/Facebook) abhi ek dafa bhi phone par nahi chala.** Iska native hissa
+  (`modules/live-studio`, Kotlin) abhi tak compile bhi nahi hua — build raat ko RAM kam hone se ruk gaya tha.
+- Match se pehle **APK banayein aur 2 minute ka test live zaroor karein** (YouTube "unlisted" par).
+- Agar build ya live mein masla aaye: scoring + live link (neeche #5) phir bhi poori tarah chalte hain —
+  woh web/app dono par test ho chuke hain.
+
+## 1. APK banana (laptop par)
 
 ```
 cd E:\cricket-with-moosa\android
 .\gradlew assembleRelease -x lint
 ```
 
-- Pehli dafa 20–40 minute, baad mein 3–5 minute.
-- RAM kam ho to pehle Chrome/VS Code band kar dein (build ~4 GB leta hai).
-- `android\gradle.properties` mein yeh settings rakhein (`npx expo prebuild` ke baad dobara daalni hongi):
+- Pehli dafa 20–40 minute, baad mein 3–5 minute. Pehle Chrome/VS Code band kar dein (build ~4 GB RAM leta hai).
+- `android\gradle.properties` mein yeh settings pehle se hain (`npx expo prebuild` ke baad dobara daalni hongi):
   `reactNativeArchitectures=arm64-v8a,armeabi-v7a`, `org.gradle.workers.max=2`,
   `org.gradle.jvmargs=-Xmx2048m -XX:MaxMetaspaceSize=512m`, `kotlin.daemon.jvmargs=-Xmx1024m`
-
-APK yahan banega: `android\app\build\outputs\apk\release\app-release.apk`
-— WhatsApp/USB se phone par bhejein aur install karein ("Unknown apps" ki ijazat dein).
+- APK: `android\app\build\outputs\apk\release\app-release.apk` — WhatsApp/USB se phone par bhejein,
+  install karein ("Unknown apps" ki ijazat dein).
 
 ## 2. Stream keys
 
@@ -22,16 +28,29 @@ APK yahan banega: `android\app\build\outputs\apk\release\app-release.apk`
 - **Facebook:** Facebook → Live video → Streaming software → **Stream key** copy.
 - App: match kholein → **📹 Live camera** → **🔑** → dono keys paste → Save. (Keys sirf phone mein rehti hain.)
 
-## 3. Live
+## 3. Live + scoring ek hi phone par
 
-1. Phone ko **landscape** (letaa hua) pakrein, tripod par lagayein.
+1. Phone **landscape** (letaa hua), tripod par.
 2. **● Live** dabayein. Upar `YT LIVE` / `FB LIVE` laal ho jayein to live chal raha hai.
-3. **🏏 Scoring** — keypad khulta hai; live peeche chalta rehta hai. **Chhupayein** se band.
+3. **🏏 Scoring** — keypad khulta hai, live peeche chalta rehta hai. **Chhupayein** se band.
 4. Har 4 / 6 / wicket par video mein khud animation aata hai.
-5. Signal kamzor ho to app khud dobara jorta hai (`…` dikhega).
 
-## 4. Internet
+## 4. Scoring ki baatein
 
-- Dono jagah ek saath ~5 Mbps upload chahiye. 4G par ground ke sab se ache signal wali jagah se try karein.
+- Har ball usi waqt phone mein save hoti hai — app band ho, battery khatam ho ya signal na ho, score nahi jata.
+- Galat ball? **Undo** — bilkul pehle jaisa ho jata hai.
+- Ungli do dafa lag jaye to doosri ball (400 ms ke andar) khud nazar-andaz hoti hai.
+- **Retired out** ab ball nahi ginta (over aur free hit wahi rehte hain).
+- No-ball par sirf run-out, free hit par sirf run-out — app ghalat wicket khud rok deti hai.
+- Match ke baad: **📋 Scorecard**, **⭐ Highlights**, **🏅 Player of the Match**, **💬 WhatsApp**.
+
+## 5. Live link (baqi log score dekhein — app ya browser)
+
+- Match screen → **📡 Live link** → WhatsApp par bhej dein. Kisi aur ko scoring deni ho to yahi link/code dein.
+- Signal chala jaye to: score phone par mehfooz rehta hai; signal aate hi link khud jur jata hai aur
+  sab ke paas taaza score pahunch jata hai (taqreeban 1 minute ke andar).
+
+## 6. Internet
+
+- YouTube + Facebook ek saath ke liye ~5 Mbps upload. Ground mein sab se ache signal wali jagah dhoondein.
 - Upload kam ho to sirf YouTube rakhein (Facebook key khaali chhor dein).
-- Pehle 2 minute ka test live zaroor karein (YouTube "unlisted" par).
