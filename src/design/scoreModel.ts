@@ -93,7 +93,8 @@ export function celebrationFor(b: BallMark | undefined, p: Palette): { label: st
   if (!b) return null;
   if (b.kind === 'six') return { label: 'SIX!', colour: p.six };
   if (b.kind === 'four') return { label: 'FOUR!', colour: p.four };
-  if (b.kind === 'wicket') return { label: 'WICKET!', colour: p.wicket };
+  // Retiring is not a wicket taken; nothing to celebrate on the stream.
+  if (b.kind === 'wicket' && b.dismissal !== 'retired') return { label: 'WICKET!', colour: p.wicket };
   return null;
 }
 
@@ -102,8 +103,16 @@ export function deliveries(state: MatchState): number {
   return state.innings.reduce((n, i) => n + i.thisOver.length + i.overs.reduce((a, o) => a + o.length, 0), 0);
 }
 
+/**
+ * The latest delivery of the match. The ball that ends the first innings also opens the second
+ * (still empty), so the search walks back through earlier innings instead of stopping there.
+ */
 export function lastBall(state: MatchState): BallMark | undefined {
-  const inn = state.current;
-  const previous = inn.overs[inn.overs.length - 1] ?? [];
-  return inn.thisOver[inn.thisOver.length - 1] ?? previous[previous.length - 1];
+  for (let i = state.innings.length - 1; i >= 0; i--) {
+    const inn = state.innings[i];
+    if (!inn) continue;
+    const last = inn.thisOver[inn.thisOver.length - 1] ?? inn.overs[inn.overs.length - 1]?.at(-1);
+    if (last) return last;
+  }
+  return undefined;
 }
