@@ -5,8 +5,8 @@
 - **Phone se live (camera + YouTube/Facebook) abhi ek dafa bhi phone par nahi chala.** Iska native hissa
   (`modules/live-studio`, Kotlin) abhi tak compile bhi nahi hua — build raat ko RAM kam hone se ruk gaya tha.
 - Match se pehle **APK banayein aur 2 minute ka test live zaroor karein** (YouTube "unlisted" par).
-- Agar build ya live mein masla aaye: scoring + live link (neeche #5) phir bhi poori tarah chalte hain —
-  woh web/app dono par test ho chuke hain.
+- Agar build ya live mein masla aaye: scoring aur live link (neeche #5) camera wale hisse par depend nahi
+  karte — woh phir bhi chalenge. (Inke engine ke 41 automatic tests pass hain; phone par haath se bhi ek dafa chala lein.)
 
 ## 1. APK banana (laptop par)
 
