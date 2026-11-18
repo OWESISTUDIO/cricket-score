@@ -1,0 +1,83 @@
+import { describe, expect, it } from 'vitest';
+import { problemWith, replay } from '../src/engine/replay';
+import { DEFAULT_RULES, type MatchEvent, type MatchSetup } from '../src/engine/types';
+
+const team = (p: string, n = 11) => ({
+  name: `Team ${p}`,
+  short: p,
+  players: Array.from({ length: n }, (_, i) => ({ id: `${p}${String(i + 1)}`, name: `${p} ${String(i + 1)}` })),
+});
+const mk = (over: Partial<MatchSetup> = {}): MatchSetup => ({ id: 'm', title: 'T', teams: [team('A'), team('B')], overs: 2, battingFirst: 0, rules: DEFAULT_RULES, ...over });
+const ball = (runs: number, more: Partial<Extract<MatchEvent, { type: 'ball' }>> = {}): MatchEvent => ({ type: 'ball', runs, ...more });
+const open: MatchEvent = { type: 'openers', striker: 'A1', nonStriker: 'A2', bowler: 'B1' };
+
+function play(s: MatchSetup, events: MatchEvent[]) {
+  const done: MatchEvent[] = [];
+  for (const e of events) {
+    const p = problemWith(replay(s, done), e);
+    if (p) throw new Error(`${p} @${String(done.length)} ${JSON.stringify(e)}`);
+    done.push(e);
+  }
+  return replay(s, done);
+}
+
+describe('hard cases a scorer meets', () => {
+  it('run out off a no-ball: runs count, it is not the bowler\'s wicket, the ball does not count', () => {
+    const st = play(mk(), [open, ball(1, { extra: 'noball', wicket: { kind: 'runout', out: 'A2' } })]);
+    const inn = st.current;
+    expect(inn.runs).toBe(2);
+    expect(inn.wickets).toBe(1);
+    expect(inn.legalBalls).toBe(0);
+    expect(inn.bowlers[0]?.wickets).toBe(0);
+    expect(inn.freeHit).toBe(true);
+  });
+
+  it('stumping off a no-ball and a catch on a free hit are refused', () => {
+    const s = mk();
+    const before = play(s, [open]);
+    expect(problemWith(before, ball(0, { extra: 'noball', wicket: { kind: 'stumped', out: 'A1' } }))).not.toBeNull();
+    const fh = play(s, [open, ball(0, { extra: 'noball' })]);
+    expect(problemWith(fh, ball(0, { wicket: { kind: 'caught', out: 'A1' } }))).not.toBeNull();
+    expect(problemWith(fh, ball(1, { wicket: { kind: 'runout', out: 'A2' } }))).toBeNull();
+  });
+
+  it('a six on the last ball wins the chase with every run counted', () => {
+    const s = mk({ overs: 1 });
+    const first = [open, ball(4, { boundary: true }), ball(0), ball(0), ball(0), ball(0), ball(0)];
+    const st = play(s, [...first, { type: 'openers', striker: 'B1', nonStriker: 'B2', bowler: 'A1' }, ball(0), ball(0), ball(0), ball(0), ball(0), ball(6, { boundary: true })]);
+    expect(st.result).toEqual({ kind: 'won', winner: 1, by: 'wickets', margin: 10 });
+    expect(st.innings[1]?.runs).toBe(6);
+  });
+
+  it('a seven-a-side team is all out at six wickets', () => {
+    const s = mk({ teams: [team('A', 7), team('B', 7)] });
+    const ev: MatchEvent[] = [open];
+    for (let k = 3; k <= 7; k++) ev.push(ball(0, { wicket: { kind: 'bowled', out: ev.length === 1 ? 'A1' : `A${String(k - 1)}` } }), { type: 'batter', player: `A${String(k)}`, onStrike: true });
+    ev.push(ball(0, { wicket: { kind: 'bowled', out: 'A7' } }));
+    const st = play(s, ev);
+    expect(st.innings[0]?.wickets).toBe(6);
+    expect(st.innings[0]?.closed).toBe(true);
+  });
+
+  it('retired out is a wicket but not a ball: the over and the free hit carry on', () => {
+    const s = mk();
+    const st = play(s, [open, ball(0, { extra: 'noball' }), ball(0, { wicket: { kind: 'retired', out: 'A2' } })]);
+    const inn = st.current;
+    expect(inn.wickets).toBe(1);
+    expect(inn.legalBalls).toBe(0);
+    expect(inn.freeHit).toBe(true);
+    expect(inn.batters.find((b) => b.player === 'A1')?.balls).toBe(1);
+    expect(inn.bowlers[0]?.balls).toBe(0);
+    expect(inn.needs).toBe('batter');
+    expect(problemWith(st, ball(0))).not.toBeNull();
+    expect(problemWith(play(s, [open]), ball(2, { wicket: { kind: 'retired', out: 'A1' } }))).not.toBeNull();
+  });
+
+  it('undo of a retirement gives back exactly the state before it', () => {
+    const s = mk();
+    const ev = [open, ball(1)];
+    const st = play(s, [...ev, ball(0, { wicket: { kind: 'retired', out: 'A1' } })]);
+    expect(st.current.wickets).toBe(1);
+    expect(replay(s, ev)).toEqual(play(s, ev));
+  });
+});

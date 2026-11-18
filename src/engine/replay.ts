@@ -9,6 +9,7 @@ import type {
   MatchState,
   PlayerId,
   Result,
+  Wicket,
 } from './types';
 
 type BallEvent = Extract<MatchEvent, { type: 'ball' }>;
@@ -177,7 +178,10 @@ export function problemWith(state: MatchState, e: MatchEvent): string | null {
         if (w.out !== inn.striker && !EITHER_END.has(w.kind)) return 'Is tarah sirf strike wala batter out hota hai.';
         if (e.extra === 'wide' && !WIDE_SAFE.has(w.kind)) return 'Wide par bowled, catch ya LBW nahi hota.';
         if (e.extra === 'noball' && !NO_BALL_SAFE.has(w.kind)) return 'No-ball par sirf run out hota hai.';
-        if (inn.freeHit && !NO_BALL_SAFE.has(w.kind)) return 'Free hit par sirf run out hota hai.';
+        if (w.kind === 'retired' && (e.runs !== 0 || e.extra || e.boundary)) {
+          return 'Retire hona do balls ke beech hota hai — is ke saath run ya extra nahi likhte.';
+        }
+        if (inn.freeHit && w.kind !== 'retired' && !NO_BALL_SAFE.has(w.kind)) return 'Free hit par sirf run out hota hai.';
         if (w.fielder && !bowlingIds.has(w.fielder)) return 'Fielder doosri team ka ho.';
       }
       return null;
@@ -185,10 +189,31 @@ export function problemWith(state: MatchState, e: MatchEvent): string | null {
   }
 }
 
+/**
+ * Retired out happens between deliveries: it counts as a wicket for the batting side but is not
+ * a ball — no ball for the batter or bowler, the over does not move, a free hit is kept.
+ */
+function retire(setup: MatchSetup, inn: Working, w: Wicket, bowler: PlayerId): void {
+  inn.wickets += 1;
+  batterCard(inn, w.out).out = { ...w, bowler };
+  inn.fallOfWickets.push({ wicket: inn.wickets, runs: inn.runs, balls: inn.legalBalls, player: w.out });
+  inn.thisOver.push({ label: 'Ret', legal: false, runs: 0, kind: 'wicket', batter: w.out, bowler, dismissal: 'retired' });
+  if (inn.striker === w.out) inn.striker = null;
+  if (inn.nonStriker === w.out) inn.nonStriker = null;
+  if (isLastManAlone(setup, inn) && !inn.striker && inn.nonStriker) {
+    inn.striker = inn.nonStriker;
+    inn.nonStriker = null;
+  }
+}
+
 function applyBall(setup: MatchSetup, inn: Working, e: BallEvent): void {
   const rules = setup.rules;
   const striker = inn.striker as PlayerId;
   const bowler = inn.bowler as PlayerId;
+  if (e.wicket?.kind === 'retired') {
+    retire(setup, inn, e.wicket, bowler);
+    return;
+  }
   const legal = e.extra !== 'wide' && e.extra !== 'noball';
   const penalty = e.extra === 'wide' ? rules.wideRuns : e.extra === 'noball' ? rules.noBallRuns : 0;
   const fromBat = e.extra === undefined || (e.extra === 'noball' && (e.noBallRunsFrom ?? 'bat') === 'bat');
