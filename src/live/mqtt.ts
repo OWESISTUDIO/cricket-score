@@ -48,6 +48,8 @@ export interface MqttOptions {
   onStatus?: (connected: boolean) => void;
 }
 
+const CONNECT_TIMEOUT_MS = 10_000;
+
 export class MqttClient {
   private socket: WebSocket | null = null;
   private buffer = new Uint8Array(0);
@@ -56,6 +58,9 @@ export class MqttClient {
   private ping: ReturnType<typeof setInterval> | undefined;
   private retry: ReturnType<typeof setTimeout> | undefined;
   private attempts = 0;
+  /** When anything last arrived from the broker; a silent link is a dead link. */
+  private lastHeard = 0;
+  private connectTimer: ReturnType<typeof setTimeout> | undefined;
   private packetId = 1;
   private readonly subscriptions = new Set<string>();
   /** Latest retained message per topic, re-sent after a reconnect. */
@@ -80,12 +85,19 @@ export class MqttClient {
     }
     socket.binaryType = 'arraybuffer';
     this.socket = socket;
+    // A connect that hangs (common on weak mobile data) is abandoned and retried.
+    clearTimeout(this.connectTimer);
+    this.connectTimer = setTimeout(() => {
+      if (!this.connected && this.socket === socket) this.drop(socket);
+    }, CONNECT_TIMEOUT_MS);
     socket.onopen = () => {
       const keepAlive = this.options.keepAliveSeconds ?? 30;
       const variable = Uint8Array.of(...str('MQTT'), 4, 0x02, keepAlive >> 8, keepAlive & 255);
       socket.send(packet(0x10, variable, str(this.options.clientId)));
     };
     socket.onmessage = (event: MessageEvent) => {
+      if (this.socket !== socket) return;
+      this.lastHeard = Date.now();
       const data = event.data instanceof ArrayBuffer ? new Uint8Array(event.data) : enc.encode(String(event.data));
       const merged = new Uint8Array(this.buffer.length + data.length);
       merged.set(this.buffer, 0);
@@ -93,7 +105,9 @@ export class MqttClient {
       this.buffer = merged;
       this.drain();
     };
-    socket.onclose = () => this.lost();
+    socket.onclose = () => {
+      if (this.socket === socket) this.lost();
+    };
     socket.onerror = () => {
       // onclose follows; reconnection happens there.
     };
@@ -127,12 +141,25 @@ export class MqttClient {
       if (body[1] !== 0) return this.socket?.close();
       this.connected = true;
       this.attempts = 0;
+      clearTimeout(this.connectTimer);
+      this.lastHeard = Date.now();
       this.options.onStatus?.(true);
       for (const topic of this.subscriptions) this.sendSubscribe(topic);
       for (const [topic, payload] of this.pending) this.sendPublish(topic, payload);
       clearInterval(this.ping);
-      const every = (this.options.keepAliveSeconds ?? 30) * 1000 * 0.8;
-      this.ping = setInterval(() => this.socket?.send(Uint8Array.of(0xc0, 0)), every);
+      const keepAliveMs = (this.options.keepAliveSeconds ?? 30) * 1000;
+      const socket = this.socket;
+      this.ping = setInterval(() => {
+        if (!socket || this.socket !== socket) return;
+        // No reply to our pings for 1.5 keep-alives: the link died without telling us. Drop it
+        // now and reconnect, instead of waiting minutes for the OS to notice.
+        if (Date.now() - this.lastHeard > keepAliveMs * 1.5) return this.drop(socket);
+        try {
+          socket.send(Uint8Array.of(0xc0, 0));
+        } catch {
+          this.drop(socket);
+        }
+      }, keepAliveMs * 0.5);
     } else if (type === 3) {
       const topicLength = ((body[0] ?? 0) << 8) | (body[1] ?? 0);
       const topic = dec.decode(body.subarray(2, 2 + topicLength));
@@ -140,10 +167,26 @@ export class MqttClient {
     }
   }
 
+  /** Forgets a socket that has gone quiet and reconnects at once on a fresh one. */
+  private drop(socket: WebSocket): void {
+    socket.onopen = null;
+    socket.onmessage = null;
+    socket.onclose = null;
+    socket.onerror = null;
+    try {
+      socket.close();
+    } catch {
+      // Already gone.
+    }
+    if (this.socket === socket) this.socket = null;
+    this.lost();
+  }
+
   private lost(): void {
     const was = this.connected;
     this.connected = false;
     clearInterval(this.ping);
+    clearTimeout(this.connectTimer);
     if (was) this.options.onStatus?.(false);
     this.scheduleReconnect();
   }
@@ -157,7 +200,11 @@ export class MqttClient {
   }
 
   private sendPublish(topic: string, payload: string): void {
-    this.socket?.send(packet(0x31, str(topic), enc.encode(payload)));
+    try {
+      this.socket?.send(packet(0x31, str(topic), enc.encode(payload)));
+    } catch {
+      // The socket died mid-send; the latest payload is kept and goes out after reconnecting.
+    }
   }
 
   private sendSubscribe(topic: string): void {
@@ -180,6 +227,7 @@ export class MqttClient {
     this.closed = true;
     clearInterval(this.ping);
     clearTimeout(this.retry);
+    clearTimeout(this.connectTimer);
     try {
       if (this.connected) this.socket?.send(Uint8Array.of(0xe0, 0));
       this.socket?.close();
