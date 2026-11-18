@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest';
+import { highlights, highlightsText } from '../src/engine/highlights';
+import { problemWith, replay } from '../src/engine/replay';
+import { DEFAULT_RULES, type MatchEvent, type MatchSetup } from '../src/engine/types';
+
+const team = (p: string) => ({
+  name: `Team ${p}`,
+  short: p,
+  players: Array.from({ length: 11 }, (_, i) => ({ id: `${p}${String(i + 1)}`, name: `${p} ${String(i + 1)}` })),
+});
+const setup: MatchSetup = { id: 'm', title: 'T', teams: [team('A'), team('B')], overs: 20, battingFirst: 0, rules: DEFAULT_RULES };
+const six: MatchEvent = { type: 'ball', runs: 6, boundary: true };
+const four: MatchEvent = { type: 'ball', runs: 4, boundary: true };
+
+/** Plays events, adding a new bowler whenever the engine asks, so tests read like scoring. */
+function play(events: MatchEvent[]): MatchEvent[] {
+  const done: MatchEvent[] = [];
+  let bowler = 1;
+  for (const e of events) {
+    const st = replay(setup, done);
+    if (st.current.needs === 'bowler') {
+      bowler = (bowler % 10) + 1;
+      done.push({ type: 'bowler', player: `B${String(bowler)}` });
+    }
+    const problem = problemWith(replay(setup, done), e);
+    if (problem) throw new Error(`${problem}: ${JSON.stringify(e)}`);
+    done.push(e);
+  }
+  return done;
+}
+
+describe('highlights', () => {
+  it('finds boundaries, a fifty from the real scorecard (no-ball off the bat included) and a wicket', () => {
+    const events = play([
+      { type: 'openers', striker: 'A1', nonStriker: 'A2', bowler: 'B1' },
+      six, six, six, six, six, { type: 'ball', runs: 1 }, // 31, A1 back on strike after the over
+      six, six, four, // 47
+      { type: 'ball', runs: 4, boundary: true, extra: 'noball', noBallRunsFrom: 'bat' }, // 51 on a no-ball
+      { type: 'ball', runs: 0 }, // the free hit
+      { type: 'ball', runs: 0, wicket: { kind: 'bowled', out: 'A1' } },
+    ]);
+    const m = highlights(setup, events);
+    expect(m.filter((x) => x.kind === 'six')).toHaveLength(7);
+    expect(m.filter((x) => x.kind === 'four')).toHaveLength(1);
+    const fifty = m.find((x) => x.kind === 'fifty');
+    expect(fifty?.text).toContain('A 1 ke 50 poore — 51');
+    expect(m.findIndex((x) => x.kind === 'fifty')).toBe(m.findIndex((x) => x.kind === 'four') + 1);
+    const w = m.find((x) => x.kind === 'wicket');
+    expect(w?.text).toContain('A 1 out (51)');
+    expect(w?.over).toBe('1.5');
+  });
+
+  it('a short text puts the big moments first but keeps match order', () => {
+    const events = play([{ type: 'openers', striker: 'A1', nonStriker: 'A2', bowler: 'B1' }, four, six, { type: 'ball', runs: 0, wicket: { kind: 'bowled', out: 'A1' } }]);
+    const text = highlightsText(setup, highlights(setup, events), 2);
+    expect(text.split('\n')).toEqual(['*Team A vs Team B — Highlights*', expect.stringContaining('chhakka'), expect.stringContaining('out')]);
+  });
+});

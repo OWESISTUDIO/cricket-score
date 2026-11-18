@@ -2,6 +2,7 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import { ActivityIndicator, Text, View } from 'react-native';
 import { ScoreBar } from '@/design/ScoreBar';
 import { useLive } from '@/live/useLive';
+import { HighlightsList } from '@/scoring/Highlights';
 import { InningsCard } from '@/scoring/Scorecard';
 import { commentary } from '@/engine/commentary';
 import { Card, Empty, Screen } from '@/ui/kit';
@@ -53,6 +54,10 @@ export default function LiveViewer() {
             </Text>
           </View>
         ))}
+      </Card>
+      <Card style={{ marginBottom: space(4) }}>
+        <Text style={{ color: c.text, fontWeight: '800', fontSize: 16, marginBottom: space(2) }}>Highlights</Text>
+        <HighlightsList setup={snapshot.setup} events={snapshot.events} limit={6} filters={false} />
       </Card>
       {state.innings.map((inn, i) => (
         <InningsCard key={i} state={state} inn={inn} />
