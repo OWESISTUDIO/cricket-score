@@ -1,0 +1,404 @@
+import { useState, type ReactNode } from 'react';
+import { Alert, Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import type { DismissalKind, Extra, MatchEvent, MatchState, NoBallRunsFrom, PlayerId } from '@/engine/types';
+import { record, undo, type StoredMatch } from '@/store/matches';
+import { Button, Choice, Label } from '@/ui/kit';
+import { radius, space, useColors, type Colors } from '@/ui/tokens';
+
+const DISMISSALS: Array<{ value: DismissalKind; label: string }> = [
+  { value: 'bowled', label: 'Bowled' },
+  { value: 'caught', label: 'Catch' },
+  { value: 'lbw', label: 'LBW' },
+  { value: 'runout', label: 'Run out' },
+  { value: 'stumped', label: 'Stumped' },
+  { value: 'hitwicket', label: 'Hit wicket' },
+  { value: 'retired', label: 'Retired out' },
+];
+
+type Sheet = { kind: 'extra'; extra: Extra } | { kind: 'wicket' } | null;
+
+/**
+ * Everything the scorer touches: who comes in, the keypad, extras, wickets, undo. Used on the
+ * scoring screen and on top of the camera, so both behave exactly the same.
+ */
+export function ScoringPanel({ match, state, compact }: { match: StoredMatch; state: MatchState; compact?: boolean }) {
+  const c = useColors();
+  const [sheet, setSheet] = useState<Sheet>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const names = new Map(match.setup.teams.flatMap((t) => t.players.map((p) => [p.id, p.name] as const)));
+  const name = (p: PlayerId | null) => (p ? (names.get(p) ?? '?') : '—');
+  const inn = state.current;
+  const batting = match.setup.teams[inn.batting];
+  const bowling = match.setup.teams[inn.batting === 0 ? 1 : 0];
+
+  const send = async (event: MatchEvent) => {
+    const problem = await record(match.setup.id, event);
+    setMessage(problem);
+    if (!problem) setSheet(null);
+  };
+
+  let main: ReactNode;
+  if (state.result) {
+    main = <ResultCard state={state} c={c} />;
+  } else if (inn.needs === 'openers') {
+    main = <PickOpeners state={state} onDone={send} />;
+  } else if (inn.needs === 'batter') {
+    main = (
+      <PickOne
+        title="Naya batter"
+        players={batting.players.filter((p) => !inn.order.includes(p.id)).map((p) => p.id)}
+        name={name}
+        askStrike={!!inn.striker || !!inn.nonStriker}
+        onPick={(p, onStrike) => send({ type: 'batter', player: p, onStrike })}
+      />
+    );
+  } else if (inn.needs === 'bowler') {
+    main = (
+      <PickOne
+        title="Agla over kaun karega?"
+        players={bowling.players.map((p) => p.id).filter((p) => p !== inn.lastOverBowler)}
+        name={name}
+        onPick={(p) => send({ type: 'bowler', player: p })}
+      />
+    );
+  } else {
+    main = (
+      <Keypad
+        c={c}
+        compact={compact}
+        onRuns={(runs) => send({ type: 'ball', runs, ...(runs === 4 || runs === 6 ? { boundary: true } : {}) })}
+        onExtra={(extra) => setSheet({ kind: 'extra', extra })}
+        onWicket={() => setSheet({ kind: 'wicket' })}
+      />
+    );
+  }
+
+  return (
+    <View style={{ gap: space(3) }}>
+      {main}
+      {message ? (
+        <View style={{ backgroundColor: c.dangerSoft, borderRadius: radius.md, padding: space(3) }}>
+          <Text style={{ color: c.danger, fontWeight: '700', textAlign: 'center' }}>{message}</Text>
+        </View>
+      ) : null}
+      <View style={{ flexDirection: 'row', gap: space(3) }}>
+        <Button
+          title="↶ Undo"
+          tone="secondary"
+          style={{ flex: 1 }}
+          disabled={match.events.length === 0}
+          onPress={async () => {
+            setMessage(null);
+            await undo(match.setup.id);
+          }}
+        />
+        {!state.result && inn.striker && inn.nonStriker ? (
+          <Button title="⇄ Strike" tone="secondary" style={{ flex: 1 }} onPress={() => send({ type: 'swap' })} />
+        ) : null}
+      </View>
+      {!state.result && !compact ? (
+        <Button
+          title="Innings khatam karein"
+          tone="ghost"
+          onPress={() => {
+            const end = () => void send({ type: 'end-innings', reason: 'declared' });
+            if (Platform.OS === 'web') {
+              if (typeof window !== 'undefined' && window.confirm('Yeh innings yahin band ho jayegi. Pakka?')) end();
+            } else {
+              Alert.alert('Innings khatam?', 'Yeh innings yahin band ho jayegi.', [{ text: 'Nahi' }, { text: 'Haan', onPress: end }]);
+            }
+          }}
+        />
+      ) : null}
+
+      <ExtraSheet sheet={sheet} onClose={() => setSheet(null)} onSend={send} />
+      <WicketSheet open={sheet?.kind === 'wicket'} state={state} name={name} onClose={() => setSheet(null)} onSend={send} />
+    </View>
+  );
+}
+
+function Key({ label, sub, onPress, bg, fg, big }: { label: string; sub?: string; onPress: () => void; bg: string; fg: string; big?: boolean }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={sub ? `${label} ${sub}` : label}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        flexGrow: 1,
+        flexBasis: '22%',
+        height: big ? 66 : 52,
+        borderRadius: radius.md,
+        backgroundColor: bg,
+        alignItems: 'center',
+        justifyContent: 'center',
+        opacity: pressed ? 0.8 : 1,
+        transform: [{ scale: pressed ? 0.96 : 1 }],
+      })}
+    >
+      <Text style={{ color: fg, fontSize: big ? 26 : 16, fontWeight: '900' }}>{label}</Text>
+      {sub ? <Text style={{ color: fg, fontSize: 10, fontWeight: '700', opacity: 0.8 }}>{sub}</Text> : null}
+    </Pressable>
+  );
+}
+
+function Keypad({
+  c,
+  compact,
+  onRuns,
+  onExtra,
+  onWicket,
+}: {
+  c: Colors;
+  compact?: boolean | undefined;
+  onRuns: (runs: number) => void;
+  onExtra: (e: Extra) => void;
+  onWicket: () => void;
+}) {
+  return (
+    <View style={{ gap: 8 }}>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        {[0, 1, 2, 3].map((r) => (
+          <Key key={r} big={!compact} label={r === 0 ? '0' : String(r)} sub={r === 0 ? 'dot' : undefined} bg={c.surface2} fg={c.text} onPress={() => onRuns(r)} />
+        ))}
+      </View>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <Key big={!compact} label="4" sub="FOUR" bg={c.four} fg="#FFFFFF" onPress={() => onRuns(4)} />
+        <Key big={!compact} label="6" sub="SIX" bg={c.six} fg="#FFFFFF" onPress={() => onRuns(6)} />
+        <Key big={!compact} label="OUT" bg={c.danger} fg="#FFFFFF" onPress={onWicket} />
+      </View>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <Key label="Wide" bg={c.accentSoft} fg={c.accent} onPress={() => onExtra('wide')} />
+        <Key label="No-ball" bg={c.accentSoft} fg={c.accent} onPress={() => onExtra('noball')} />
+        <Key label="Bye" bg={c.infoSoft} fg={c.info} onPress={() => onExtra('bye')} />
+        <Key label="Leg-bye" bg={c.infoSoft} fg={c.info} onPress={() => onExtra('legbye')} />
+      </View>
+    </View>
+  );
+}
+
+function BottomSheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {
+  const c = useColors();
+  return (
+    <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>
+      <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)' }} onPress={onClose} />
+      <View
+        style={{
+          backgroundColor: c.surface,
+          borderTopLeftRadius: 24,
+          borderTopRightRadius: 24,
+          padding: space(5),
+          paddingBottom: space(8),
+          gap: space(3),
+          maxWidth: 720,
+          width: '100%',
+          alignSelf: 'center',
+        }}
+      >
+        <View style={{ alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: c.line, marginBottom: 4 }} />
+        <Text style={{ color: c.text, fontSize: 20, fontWeight: '800' }}>{title}</Text>
+        {children}
+      </View>
+    </Modal>
+  );
+}
+
+function ExtraSheet({ sheet, onClose, onSend }: { sheet: Sheet; onClose: () => void; onSend: (e: MatchEvent) => Promise<void> }) {
+  const c = useColors();
+  const [from, setFrom] = useState<NoBallRunsFrom>('bat');
+  const extra = sheet?.kind === 'extra' ? sheet.extra : null;
+  const title =
+    extra === 'wide' ? 'Wide — aur kitne run bhaage?' : extra === 'noball' ? 'No-ball — kitne run?' : extra === 'bye' ? 'Bye — kitne run?' : 'Leg-bye — kitne run?';
+  const options = extra === 'noball' ? [0, 1, 2, 3, 4, 6] : extra === 'wide' ? [0, 1, 2, 3, 4] : [1, 2, 3, 4];
+  return (
+    <BottomSheet open={extra !== null} onClose={onClose} title={title}>
+      {extra === 'noball' ? (
+        <Choice
+          value={from}
+          onChange={setFrom}
+          options={[
+            { value: 'bat', label: 'Bat se' },
+            { value: 'bye', label: 'Bye' },
+            { value: 'legbye', label: 'Leg-bye' },
+          ]}
+        />
+      ) : null}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {options
+          .filter((r) => !(extra === 'noball' && from !== 'bat' && r === 6))
+          .map((r) => (
+            <Key
+              key={r}
+              label={String(r)}
+              sub={r === 4 ? 'boundary' : r === 6 ? 'six' : undefined}
+              bg={c.surface2}
+              fg={c.text}
+              onPress={() => {
+                if (!extra) return;
+                const boundary = r === 4 || (r === 6 && extra === 'noball');
+                void onSend({
+                  type: 'ball',
+                  runs: r,
+                  extra,
+                  ...(extra === 'noball' ? { noBallRunsFrom: from } : {}),
+                  ...(boundary ? { boundary: true } : {}),
+                });
+              }}
+            />
+          ))}
+      </View>
+    </BottomSheet>
+  );
+}
+
+function WicketSheet({
+  open,
+  state,
+  name,
+  onClose,
+  onSend,
+}: {
+  open: boolean;
+  state: MatchState;
+  name: (p: PlayerId | null) => string;
+  onClose: () => void;
+  onSend: (e: MatchEvent) => Promise<void>;
+}) {
+  const inn = state.current;
+  const [kind, setKind] = useState<DismissalKind>('bowled');
+  const [out, setOut] = useState<'striker' | 'nonStriker'>('striker');
+  const [runs, setRuns] = useState(0);
+  const [fielder, setFielder] = useState<PlayerId | ''>('');
+  const bowling = state.setup.teams[inn.batting === 0 ? 1 : 0];
+  const either = kind === 'runout' || kind === 'retired';
+  const needsFielder = kind === 'caught' || kind === 'runout' || kind === 'stumped';
+  const outPlayer = either && out === 'nonStriker' ? inn.nonStriker : inn.striker;
+
+  return (
+    <BottomSheet open={open} onClose={onClose} title="Kaise out hua?">
+      <Choice value={kind} onChange={setKind} options={DISMISSALS} />
+      {either && inn.nonStriker ? (
+        <>
+          <Label>Kaun out hua?</Label>
+          <Choice
+            value={out}
+            onChange={setOut}
+            options={[
+              { value: 'striker', label: name(inn.striker) },
+              { value: 'nonStriker', label: name(inn.nonStriker) },
+            ]}
+          />
+        </>
+      ) : null}
+      {kind === 'runout' ? (
+        <>
+          <Label>Out se pehle kitne run poore hue?</Label>
+          <Choice value={runs} onChange={setRuns} options={[0, 1, 2, 3].map((r) => ({ value: r, label: String(r) }))} />
+        </>
+      ) : null}
+      {needsFielder ? (
+        <>
+          <Label>Fielder (zaroori nahi)</Label>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+            <Choice value={fielder} onChange={setFielder} options={[{ value: '', label: '—' }, ...bowling.players.map((p) => ({ value: p.id, label: p.name }))]} />
+          </ScrollView>
+        </>
+      ) : null}
+      <Button
+        title={`${name(outPlayer)} out`}
+        tone="danger"
+        onPress={async () => {
+          if (!outPlayer) return;
+          await onSend({ type: 'ball', runs: kind === 'runout' ? runs : 0, wicket: { kind, out: outPlayer, ...(fielder ? { fielder } : {}) } });
+          setKind('bowled');
+          setOut('striker');
+          setRuns(0);
+          setFielder('');
+        }}
+      />
+    </BottomSheet>
+  );
+}
+
+function PickOne({
+  title,
+  players,
+  name,
+  onPick,
+  askStrike,
+}: {
+  title: string;
+  players: PlayerId[];
+  name: (p: PlayerId) => string;
+  onPick: (p: PlayerId, onStrike: boolean) => Promise<void>;
+  askStrike?: boolean;
+}) {
+  const c = useColors();
+  const [onStrike, setOnStrike] = useState(true);
+  return (
+    <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: c.line, padding: space(4), gap: space(3) }}>
+      <Text style={{ color: c.text, fontSize: 18, fontWeight: '800' }}>{title}</Text>
+      {askStrike ? (
+        <Choice
+          value={onStrike ? 1 : 0}
+          onChange={(v) => setOnStrike(v === 1)}
+          options={[
+            { value: 1, label: 'Strike par' },
+            { value: 0, label: 'Doosri taraf' },
+          ]}
+        />
+      ) : null}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {players.map((p) => (
+          <Button key={p} title={name(p)} tone="secondary" onPress={() => onPick(p, onStrike)} />
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function PickOpeners({ state, onDone }: { state: MatchState; onDone: (e: MatchEvent) => Promise<void> }) {
+  const c = useColors();
+  const inn = state.current;
+  const batting = state.setup.teams[inn.batting].players;
+  const bowling = state.setup.teams[inn.batting === 0 ? 1 : 0].players;
+  const [striker, setStriker] = useState('');
+  const [nonStriker, setNonStriker] = useState('');
+  const [bowler, setBowler] = useState('');
+  const pick = (list: typeof batting, value: string, set: (v: string) => void, exclude?: string) => (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+      <Choice value={value} onChange={set} options={list.filter((p) => p.id !== exclude).map((p) => ({ value: p.id, label: p.name }))} />
+    </ScrollView>
+  );
+  return (
+    <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: c.line, padding: space(4), gap: space(3) }}>
+      <Text style={{ color: c.text, fontSize: 18, fontWeight: '800' }}>{state.innings.length === 2 ? 'Doosri innings — ' : ''}kaun shuru karega?</Text>
+      <Label>Strike par batter</Label>
+      {pick(batting, striker, (v) => {
+        setStriker(v);
+        if (v === nonStriker) setNonStriker('');
+      })}
+      <Label>Doosra batter</Label>
+      {pick(batting, nonStriker, setNonStriker, striker)}
+      <Label>Pehla bowler</Label>
+      {pick(bowling, bowler, setBowler)}
+      <Button title="Shuru karein" disabled={!striker || !nonStriker || !bowler} onPress={() => onDone({ type: 'openers', striker, nonStriker, bowler })} />
+    </View>
+  );
+}
+
+function ResultCard({ state, c }: { state: MatchState; c: Colors }) {
+  const r = state.result;
+  if (!r) return null;
+  const text =
+    r.kind === 'tie'
+      ? 'Match tie ho gaya'
+      : r.kind === 'abandoned'
+        ? 'Match roka gaya'
+        : `${state.setup.teams[r.winner].name} jeet gaye — ${String(r.margin)} ${r.by === 'runs' ? 'run' : 'wicket'} se`;
+  return (
+    <View style={{ backgroundColor: c.primarySoft, borderRadius: radius.lg, padding: space(5), alignItems: 'center' }}>
+      <Text style={{ fontSize: 40 }}>🏆</Text>
+      <Text style={{ color: c.primary, fontSize: 20, fontWeight: '900', textAlign: 'center', marginTop: 6 }}>{text}</Text>
+    </View>
+  );
+}

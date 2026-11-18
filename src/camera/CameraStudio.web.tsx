@@ -1,0 +1,330 @@
+import { router } from 'expo-router';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { celebrationFor, deliveries, lastBall, scoreModel } from '@/design/scoreModel';
+import { ScoringPanel } from '@/scoring/ScoringPanel';
+import { stateOf, type StoredMatch } from '@/store/matches';
+import { drawCelebration, drawScore, FRAME } from './drawScore';
+import { readRelay, saveRelay } from './relay';
+
+type LiveStatus =
+  | { kind: 'off' }
+  | { kind: 'connecting' }
+  | { kind: 'live'; time: string }
+  | { kind: 'error'; message: string };
+
+const CELEBRATE_MS = 2400;
+
+/**
+ * Live + scoring on one phone. The camera picture and the scoreboard are painted together on a
+ * canvas; that canvas is what gets recorded and sent to the laptop relay, which forwards it to
+ * YouTube and Facebook. The scoring keypad opens on top while the stream keeps running.
+ */
+export function CameraStudio({ match }: { match: StoredMatch }) {
+  const video = useRef<HTMLVideoElement | null>(null);
+  const canvas = useRef<HTMLCanvasElement | null>(null);
+  const camera = useRef<MediaStream | null>(null);
+  const socket = useRef<WebSocket | null>(null);
+  const recorder = useRef<MediaRecorder | null>(null);
+  const wantLive = useRef(false);
+  const retry = useRef<number | undefined>(undefined);
+
+  const state = useMemo(() => stateOf(match), [match]);
+  const model = useMemo(() => scoreModel(state, match.designId, match.teamColours), [state, match.designId, match.teamColours]);
+  const modelRef = useRef(model);
+  modelRef.current = model;
+
+  const [facing, setFacing] = useState<'environment' | 'user'>('environment');
+  const [cameraError, setCameraError] = useState<string | null>(null);
+  const [status, setStatus] = useState<LiveStatus>({ kind: 'off' });
+  const [scoring, setScoring] = useState(true);
+  const [relay, setRelay] = useState(readRelay);
+  const [askRelay, setAskRelay] = useState(false);
+  const [landscape, setLandscape] = useState(() => window.innerWidth > window.innerHeight);
+
+  // Celebration: started whenever a new 4 / 6 / wicket is recorded (never on undo).
+  const celebration = useRef<{ label: string; colour: string; start: number } | null>(null);
+  const seen = useRef(deliveries(state));
+  useEffect(() => {
+    const count = deliveries(state);
+    const forward = count > seen.current;
+    seen.current = count;
+    if (!forward) return;
+    const c = celebrationFor(lastBall(state), model.palette);
+    if (c) celebration.current = { ...c, start: performance.now() };
+  }, [state, model.palette]);
+
+  useEffect(() => {
+    const onResize = () => setLandscape(window.innerWidth > window.innerHeight);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  // Camera (re)starts when the facing side changes.
+  useEffect(() => {
+    let cancelled = false;
+    setCameraError(null);
+    navigator.mediaDevices
+      .getUserMedia({ video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: true })
+      .then((stream) => {
+        if (cancelled) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        camera.current?.getTracks().forEach((t) => t.stop());
+        camera.current = stream;
+        if (video.current) {
+          video.current.srcObject = stream;
+          void video.current.play().catch(() => undefined);
+        }
+      })
+      .catch(() => setCameraError('Camera nahi khula. Browser ko camera aur mic ki ijazat dein (address bar ke tale ka nishan).'));
+    return () => {
+      cancelled = true;
+    };
+  }, [facing]);
+
+  // Keep the screen on while this page is open.
+  useEffect(() => {
+    let lock: WakeLockSentinel | null = null;
+    const take = () => {
+      navigator.wakeLock?.request('screen').then((l) => (lock = l)).catch(() => undefined);
+    };
+    take();
+    const onVisible = () => document.visibilityState === 'visible' && take();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      void lock?.release().catch(() => undefined);
+    };
+  }, []);
+
+  // Paint loop: camera picture (cover-fit), scoreboard, celebration.
+  useEffect(() => {
+    const ctx = canvas.current?.getContext('2d');
+    if (!ctx) return;
+    let frame = 0;
+    const draw = (now: number) => {
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, FRAME.w, FRAME.h);
+      const v = video.current;
+      if (v && v.videoWidth) {
+        const scale = Math.max(FRAME.w / v.videoWidth, FRAME.h / v.videoHeight);
+        const w = v.videoWidth * scale;
+        const h = v.videoHeight * scale;
+        ctx.drawImage(v, (FRAME.w - w) / 2, (FRAME.h - h) / 2, w, h);
+      }
+      drawScore(ctx, modelRef.current);
+      const c = celebration.current;
+      if (c) {
+        const t = (now - c.start) / CELEBRATE_MS;
+        if (t >= 1) celebration.current = null;
+        else drawCelebration(ctx, c.label, c.colour, t);
+      }
+      frame = requestAnimationFrame(draw);
+    };
+    frame = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  const stopRecorder = () => {
+    try {
+      if (recorder.current && recorder.current.state !== 'inactive') recorder.current.stop();
+    } catch {
+      // already stopped
+    }
+    recorder.current = null;
+  };
+
+  const connect = (url: string) => {
+    if (!canvas.current) return;
+    setStatus({ kind: 'connecting' });
+    const ws = new WebSocket(url);
+    ws.binaryType = 'arraybuffer';
+    socket.current = ws;
+
+    ws.onopen = () => {
+      const out = canvas.current!.captureStream(30);
+      camera.current?.getAudioTracks().forEach((t) => out.addTrack(t));
+      const type = ['video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9,opus', 'video/webm'].find((t) => MediaRecorder.isTypeSupported(t));
+      const rec = new MediaRecorder(out, { ...(type ? { mimeType: type } : {}), videoBitsPerSecond: 2_500_000, audioBitsPerSecond: 128_000 });
+      rec.ondataavailable = (e) => {
+        if (e.data.size > 0 && ws.readyState === WebSocket.OPEN) ws.send(e.data);
+      };
+      rec.start(1000);
+      recorder.current = rec;
+    };
+    ws.onmessage = (e) => {
+      try {
+        const msg = JSON.parse(String(e.data)) as { live?: boolean; time?: string; error?: string };
+        if (msg.live) setStatus({ kind: 'live', time: msg.time ?? '' });
+        else if (msg.error) setStatus({ kind: 'error', message: msg.error });
+      } catch {
+        // ignore non-JSON
+      }
+    };
+    ws.onclose = (e) => {
+      stopRecorder();
+      if (socket.current === ws) socket.current = null;
+      if (e.code === 4001) {
+        wantLive.current = false;
+        setStatus({ kind: 'error', message: 'Live code ghalat hai. Laptop par Start-Live wala naya code daalein.' });
+        return;
+      }
+      if (wantLive.current) {
+        // A dropped connection on the ground is normal; try again shortly, quietly.
+        setStatus({ kind: 'connecting' });
+        retry.current = window.setTimeout(() => connect(url), 2000);
+      } else {
+        setStatus({ kind: 'off' });
+      }
+    };
+  };
+
+  const startLive = () => {
+    if (!relay) {
+      setAskRelay(true);
+      return;
+    }
+    wantLive.current = true;
+    connect(relay);
+  };
+
+  const stopLive = () => {
+    wantLive.current = false;
+    window.clearTimeout(retry.current);
+    stopRecorder();
+    socket.current?.close();
+    setStatus({ kind: 'off' });
+  };
+
+  useEffect(
+    () => () => {
+      wantLive.current = false;
+      window.clearTimeout(retry.current);
+      stopRecorder();
+      socket.current?.close();
+      camera.current?.getTracks().forEach((t) => t.stop());
+    },
+    [],
+  );
+
+  const live = status.kind === 'live' || status.kind === 'connecting';
+  const panelStyle = landscape
+    ? { top: 0, bottom: 0, right: 0, width: '44%' as const, maxWidth: 460 }
+    : { left: 0, right: 0, bottom: 0, height: '58%' as const };
+
+  return (
+    <View style={{ flex: 1, backgroundColor: '#000' }}>
+      <video ref={video} playsInline muted autoPlay style={{ display: 'none' }} />
+      <canvas
+        ref={canvas}
+        width={FRAME.w}
+        height={FRAME.h}
+        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain', background: '#000' }}
+      />
+
+      {/* Top bar */}
+      <View style={{ position: 'absolute', top: 10, left: 10, right: 10, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <Ctl label="←" onPress={() => router.back()} />
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(0,0,0,0.55)', paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999 }}>
+          <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: status.kind === 'live' ? '#FF3B30' : status.kind === 'connecting' ? '#FFCC00' : '#8E8E93' }} />
+          <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 13 }}>
+            {status.kind === 'live' ? `LIVE ${status.time}` : status.kind === 'connecting' ? 'Jor raha hai…' : status.kind === 'error' ? 'Ruka hua' : 'Live band'}
+          </Text>
+        </View>
+        <View style={{ flex: 1 }} />
+        <Ctl label="⟲ Camera" onPress={() => setFacing((f) => (f === 'environment' ? 'user' : 'environment'))} />
+        {live ? <Ctl label="■ Live band" tone="#FF3B30" onPress={stopLive} /> : <Ctl label="● Live shuru" tone="#1E7A4C" onPress={startLive} />}
+      </View>
+
+      {cameraError || status.kind === 'error' ? (
+        <View style={{ position: 'absolute', top: 60, left: 10, right: 10, backgroundColor: 'rgba(194,65,45,0.92)', padding: 12, borderRadius: 12 }}>
+          <Text style={{ color: '#FFF', fontWeight: '700' }}>{cameraError ?? (status.kind === 'error' ? status.message : '')}</Text>
+        </View>
+      ) : null}
+
+      {/* Scoring drawer: the stream keeps running underneath. */}
+      {scoring ? (
+        <View style={{ position: 'absolute', ...panelStyle, backgroundColor: 'rgba(12,20,17,0.93)', borderTopLeftRadius: 20, borderTopRightRadius: landscape ? 0 : 20, borderBottomLeftRadius: landscape ? 20 : 0 }}>
+          <ScrollView contentContainerStyle={{ padding: 14, gap: 10 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <Text style={{ color: '#ECF3EE', fontWeight: '900', fontSize: 18, flex: 1 }}>Scoring</Text>
+              <Ctl label="Chhupayein ▾" onPress={() => setScoring(false)} />
+            </View>
+            <ScoringPanel match={match} state={state} compact />
+          </ScrollView>
+        </View>
+      ) : (
+        <View style={{ position: 'absolute', right: 14, bottom: 18 }}>
+          <Ctl label="🏏 Scoring" tone="#1E7A4C" big onPress={() => setScoring(true)} />
+        </View>
+      )}
+
+      {askRelay ? (
+        <View style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,0,0,0.7)', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
+          <View style={{ backgroundColor: '#FFF', borderRadius: 18, padding: 18, width: '100%', maxWidth: 460, gap: 10 }}>
+            <Text style={{ fontWeight: '900', fontSize: 18 }}>Live code daalein</Text>
+            <Text style={{ color: '#56645C' }}>Laptop par Start-Live chalayein. Woh jo code (wss://…) deta hai, yahan paste karein. Ek dafa kaafi hai.</Text>
+            <RelayInput
+              onSave={(v) => {
+                saveRelay(v);
+                setRelay(v);
+                setAskRelay(false);
+                wantLive.current = true;
+                connect(v);
+              }}
+              onCancel={() => setAskRelay(false)}
+            />
+          </View>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function Ctl({ label, onPress, tone, big }: { label: string; onPress: () => void; tone?: string; big?: boolean }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => ({
+        backgroundColor: tone ?? 'rgba(0,0,0,0.55)',
+        paddingHorizontal: big ? 20 : 12,
+        paddingVertical: big ? 14 : 8,
+        borderRadius: 999,
+        opacity: pressed ? 0.8 : 1,
+      })}
+    >
+      <Text style={{ color: '#FFF', fontWeight: '800', fontSize: big ? 17 : 13 }}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function RelayInput({ onSave, onCancel }: { onSave: (v: string) => void; onCancel: () => void }) {
+  const [value, setValue] = useState('');
+  const valid = /^wss?:\/\/\S+\/live\?k=\S+$/.test(value.trim());
+  return (
+    <>
+      <TextInput
+        value={value}
+        onChangeText={setValue}
+        placeholder="wss://….trycloudflare.com/live?k=…"
+        autoCapitalize="none"
+        autoCorrect={false}
+        style={{ borderWidth: 1, borderColor: valid || !value ? '#DCE3D8' : '#C2412D', borderRadius: 12, padding: 12, fontSize: 15 }}
+      />
+      <View style={{ flexDirection: 'row', gap: 10, justifyContent: 'flex-end' }}>
+        <Pressable onPress={onCancel} style={{ padding: 12 }}>
+          <Text style={{ fontWeight: '700' }}>Rehne dein</Text>
+        </Pressable>
+        <Pressable
+          disabled={!valid}
+          onPress={() => onSave(value.trim())}
+          style={{ backgroundColor: '#1E7A4C', opacity: valid ? 1 : 0.4, paddingHorizontal: 18, paddingVertical: 12, borderRadius: 12 }}
+        >
+          <Text style={{ color: '#FFF', fontWeight: '800' }}>Live shuru</Text>
+        </Pressable>
+      </View>
+    </>
+  );
+}

@@ -1,18 +1,37 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
-import * as SplashScreen from 'expo-splash-screen';
+import { Stack } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
 import { useColorScheme } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { loadMatches } from '@/store/matches';
+import { useColors } from '@/ui/tokens';
 
-import { AnimatedSplashOverlay } from '@/components/animated-icon';
-import AppTabs from '@/components/app-tabs';
+export default function RootLayout() {
+  const c = useColors();
+  const scheme = useColorScheme();
 
-SplashScreen.preventAutoHideAsync();
+  useEffect(() => {
+    void loadMatches();
+  }, []);
 
-export default function TabLayout() {
-  const colorScheme = useColorScheme();
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <AnimatedSplashOverlay />
-      <AppTabs />
-    </ThemeProvider>
+    <SafeAreaProvider>
+      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+      <Stack
+        screenOptions={{
+          headerStyle: { backgroundColor: c.bg },
+          headerTintColor: c.text,
+          headerShadowVisible: false,
+          headerTitleStyle: { fontWeight: '700' },
+          contentStyle: { backgroundColor: c.bg },
+        }}
+      >
+        <Stack.Screen name="index" options={{ title: 'Cricket with Moosa' }} />
+        <Stack.Screen name="new" options={{ title: 'Naya match' }} />
+        <Stack.Screen name="match/[id]" options={{ title: 'Scoring' }} />
+        <Stack.Screen name="live/[code]" options={{ title: 'Live' }} />
+        <Stack.Screen name="overlay/[code]" options={{ headerShown: false, contentStyle: { backgroundColor: 'transparent' } }} />
+      </Stack>
+    </SafeAreaProvider>
   );
 }

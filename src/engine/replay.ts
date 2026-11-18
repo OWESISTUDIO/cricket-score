@@ -1,0 +1,359 @@
+import type {
+  BallMark,
+  BatterCard,
+  BowlerCard,
+  DismissalKind,
+  InningsState,
+  MatchEvent,
+  MatchSetup,
+  MatchState,
+  PlayerId,
+  Result,
+} from './types';
+
+type BallEvent = Extract<MatchEvent, { type: 'ball' }>;
+
+/** Dismissals the bowler is credited with. */
+const BOWLER_WICKETS: ReadonlySet<DismissalKind> = new Set([
+  'bowled',
+  'caught',
+  'lbw',
+  'stumped',
+  'hitwicket',
+]);
+
+/** Only these can happen off a no-ball or a free hit. */
+const NO_BALL_SAFE: ReadonlySet<DismissalKind> = new Set(['runout', 'obstructing', 'handled']);
+/** A wide cannot be bowled, caught or lbw. */
+const WIDE_SAFE: ReadonlySet<DismissalKind> = new Set([
+  'stumped',
+  'runout',
+  'hitwicket',
+  'obstructing',
+  'handled',
+]);
+/** Dismissals where the non-striker can be the one out. */
+const EITHER_END: ReadonlySet<DismissalKind> = new Set(['runout', 'obstructing', 'retired']);
+
+interface Working extends InningsState {
+  /** Runs charged to the bowler in the over in progress (for maidens). */
+  overConceded: number;
+}
+
+function newInnings(batting: 0 | 1): Working {
+  return {
+    batting,
+    runs: 0,
+    wickets: 0,
+    legalBalls: 0,
+    extras: { wide: 0, noball: 0, bye: 0, legbye: 0 },
+    batters: [],
+    bowlers: [],
+    order: [],
+    striker: null,
+    nonStriker: null,
+    bowler: null,
+    freeHit: false,
+    thisOver: [],
+    overs: [],
+    fallOfWickets: [],
+    needs: 'openers',
+    lastOverBowler: null,
+    closed: false,
+    overConceded: 0,
+  };
+}
+
+const other = (team: 0 | 1): 0 | 1 => (team === 0 ? 1 : 0);
+
+function batterCard(inn: Working, player: PlayerId): BatterCard {
+  let card = inn.batters.find((b) => b.player === player);
+  if (!card) {
+    card = { player, runs: 0, balls: 0, fours: 0, sixes: 0 };
+    inn.batters.push(card);
+    inn.order.push(player);
+  }
+  return card;
+}
+
+function bowlerCard(inn: Working, player: PlayerId): BowlerCard {
+  let card = inn.bowlers.find((b) => b.player === player);
+  if (!card) {
+    card = { player, balls: 0, runs: 0, wickets: 0, maidens: 0, wides: 0, noballs: 0 };
+    inn.bowlers.push(card);
+  }
+  return card;
+}
+
+/** Wickets that end the innings: everyone but one, or everyone with last-man-stands. */
+function allOutAt(setup: MatchSetup, inn: Working): number {
+  const size = setup.teams[inn.batting].players.length;
+  return setup.rules.lastManStands ? size : size - 1;
+}
+
+function isLastManAlone(setup: MatchSetup, inn: Working): boolean {
+  const size = setup.teams[inn.batting].players.length;
+  return setup.rules.lastManStands && inn.wickets === size - 1;
+}
+
+function computeNeeds(setup: MatchSetup, inn: Working): InningsState['needs'] {
+  if (inn.closed) return null;
+  if (inn.order.length === 0) return 'openers';
+  const alone = isLastManAlone(setup, inn);
+  if (!inn.striker || (!inn.nonStriker && !alone)) return 'batter';
+  if (!inn.bowler) return 'bowler';
+  return null;
+}
+
+function markFor(e: BallEvent, legal: boolean): BallMark {
+  const runs = e.runs;
+  const w = e.wicket ? '+W' : '';
+  if (e.extra === 'wide') {
+    return { label: `Wd${runs ? `+${String(runs)}` : ''}${w}`, legal, runs, kind: e.wicket ? 'wicket' : 'extra' };
+  }
+  if (e.extra === 'noball') {
+    return { label: `Nb${runs ? `+${String(runs)}` : ''}${w}`, legal, runs, kind: e.wicket ? 'wicket' : 'extra' };
+  }
+  if (e.extra === 'bye' || e.extra === 'legbye') {
+    const tag = e.extra === 'bye' ? 'B' : 'Lb';
+    return { label: `${String(runs)}${tag}${w}`, legal, runs, kind: e.wicket ? 'wicket' : 'extra' };
+  }
+  if (e.wicket) return { label: runs ? `${String(runs)}+W` : 'W', legal, runs, kind: 'wicket' };
+  if (e.boundary && runs === 6) return { label: '6', legal, runs, kind: 'six' };
+  if (e.boundary && runs === 4) return { label: '4', legal, runs, kind: 'four' };
+  return { label: runs === 0 ? '•' : String(runs), legal, runs, kind: runs === 0 ? 'dot' : 'run' };
+}
+
+/**
+ * Why an event cannot be recorded right now, in plain words — or null if it can.
+ * The screen calls this before adding an event, so an impossible score is never stored.
+ */
+export function problemWith(state: MatchState, e: MatchEvent): string | null {
+  const { setup } = state;
+  const inn = state.current;
+  if (state.result) return 'Match khatam ho chuka hai.';
+  if (inn.closed) return 'Yeh innings khatam ho chuki hai.';
+  const battingIds = new Set(setup.teams[inn.batting].players.map((p) => p.id));
+  const bowlingIds = new Set(setup.teams[other(inn.batting)].players.map((p) => p.id));
+  const dismissed = new Set(inn.batters.filter((b) => b.out).map((b) => b.player));
+
+  switch (e.type) {
+    case 'openers':
+      if (inn.needs !== 'openers') return 'Openers pehle hi aa chuke hain.';
+      if (e.striker === e.nonStriker) return 'Do alag batter chunein.';
+      if (!battingIds.has(e.striker) || !battingIds.has(e.nonStriker)) return 'Batter batting team ke hon.';
+      if (!bowlingIds.has(e.bowler)) return 'Bowler doosri team ka ho.';
+      return null;
+    case 'batter':
+      if (inn.needs !== 'batter') return 'Abhi naye batter ki zaroorat nahi.';
+      if (!battingIds.has(e.player)) return 'Batter batting team ka ho.';
+      if (inn.order.includes(e.player)) return 'Yeh batter pehle aa chuka hai.';
+      return null;
+    case 'bowler':
+      if (inn.needs === 'openers') return 'Pehle openers chunein.';
+      if (!bowlingIds.has(e.player)) return 'Bowler doosri team ka ho.';
+      if (e.player === inn.lastOverBowler) return 'Ek bowler lagatar do over nahi kar sakta.';
+      return null;
+    case 'swap':
+      if (!inn.striker || !inn.nonStriker) return 'Dono batter crease par nahi.';
+      return null;
+    case 'end-innings':
+      return null;
+    case 'ball': {
+      if (inn.needs === 'openers') return 'Pehle openers aur bowler chunein.';
+      if (inn.needs === 'batter') return 'Pehle naya batter chunein.';
+      if (inn.needs === 'bowler') return 'Pehle naye over ka bowler chunein.';
+      if (!Number.isInteger(e.runs) || e.runs < 0 || e.runs > 7) return 'Runs 0 se 7 ke beech hon.';
+      if (e.boundary && e.runs !== 4 && e.runs !== 6) return 'Boundary 4 ya 6 ki hoti hai.';
+      if (e.boundary && e.runs === 6 && e.extra && !(e.extra === 'noball' && (e.noBallRunsFrom ?? 'bat') === 'bat')) {
+        return 'Chhakka sirf bat se lagta hai.';
+      }
+      if (e.noBallRunsFrom && e.extra !== 'noball') return 'Yeh sirf no-ball par hota hai.';
+      if ((e.extra === 'bye' || e.extra === 'legbye') && e.runs === 0) return 'Bye mein kam az kam 1 run ho.';
+      if (e.wicket) {
+        const w = e.wicket;
+        if (dismissed.has(w.out)) return 'Yeh batter pehle hi out hai.';
+        if (w.out !== inn.striker && w.out !== inn.nonStriker) return 'Out hone wala crease par ho.';
+        if (w.out !== inn.striker && !EITHER_END.has(w.kind)) return 'Is tarah sirf strike wala batter out hota hai.';
+        if (e.extra === 'wide' && !WIDE_SAFE.has(w.kind)) return 'Wide par bowled, catch ya LBW nahi hota.';
+        if (e.extra === 'noball' && !NO_BALL_SAFE.has(w.kind)) return 'No-ball par sirf run out hota hai.';
+        if (inn.freeHit && !NO_BALL_SAFE.has(w.kind)) return 'Free hit par sirf run out hota hai.';
+        if (w.fielder && !bowlingIds.has(w.fielder)) return 'Fielder doosri team ka ho.';
+      }
+      return null;
+    }
+  }
+}
+
+function applyBall(setup: MatchSetup, inn: Working, e: BallEvent): void {
+  const rules = setup.rules;
+  const striker = inn.striker as PlayerId;
+  const bowler = inn.bowler as PlayerId;
+  const legal = e.extra !== 'wide' && e.extra !== 'noball';
+  const penalty = e.extra === 'wide' ? rules.wideRuns : e.extra === 'noball' ? rules.noBallRuns : 0;
+  const fromBat = e.extra === undefined || (e.extra === 'noball' && (e.noBallRunsFrom ?? 'bat') === 'bat');
+
+  inn.runs += penalty + e.runs;
+
+  // Extras by kind.
+  if (e.extra === 'wide') inn.extras.wide += penalty + e.runs;
+  if (e.extra === 'noball') {
+    inn.extras.noball += penalty;
+    if (e.noBallRunsFrom === 'bye') inn.extras.bye += e.runs;
+    if (e.noBallRunsFrom === 'legbye') inn.extras.legbye += e.runs;
+  }
+  if (e.extra === 'bye') inn.extras.bye += e.runs;
+  if (e.extra === 'legbye') inn.extras.legbye += e.runs;
+
+  // Batter: faces every ball but a wide; scores only what came off the bat.
+  const bat = batterCard(inn, striker);
+  if (e.extra !== 'wide') bat.balls += 1;
+  if (fromBat) {
+    bat.runs += e.runs;
+    if (e.boundary && e.runs === 4) bat.fours += 1;
+    if (e.boundary && e.runs === 6) bat.sixes += 1;
+  }
+
+  // Bowler: charged for wides, no-balls and runs off the bat — never for byes or leg-byes.
+  const bowl = bowlerCard(inn, bowler);
+  const conceded =
+    e.extra === 'wide' ? penalty + e.runs : e.extra === 'noball' ? penalty + (fromBat ? e.runs : 0) : fromBat ? e.runs : 0;
+  bowl.runs += conceded;
+  inn.overConceded += conceded;
+  if (legal) bowl.balls += 1;
+  if (e.extra === 'wide') bowl.wides += 1;
+  if (e.extra === 'noball') bowl.noballs += 1;
+
+  if (legal) inn.legalBalls += 1;
+  inn.thisOver.push(markFor(e, legal));
+
+  // The batters cross on an odd number of runs actually run (never on a boundary).
+  if (!e.boundary && e.runs % 2 === 1 && inn.nonStriker) {
+    [inn.striker, inn.nonStriker] = [inn.nonStriker, inn.striker];
+  }
+
+  // Free hit follows a no-ball, and carries over a wide bowled on the free hit.
+  inn.freeHit = rules.freeHit && (e.extra === 'noball' || (inn.freeHit && e.extra === 'wide'));
+
+  if (e.wicket) {
+    const w = e.wicket;
+    inn.wickets += 1;
+    const outCard = batterCard(inn, w.out);
+    outCard.out = { ...w, bowler };
+    if (BOWLER_WICKETS.has(w.kind)) bowl.wickets += 1;
+    inn.fallOfWickets.push({ wicket: inn.wickets, runs: inn.runs, balls: inn.legalBalls, player: w.out });
+    if (inn.striker === w.out) inn.striker = null;
+    if (inn.nonStriker === w.out) inn.nonStriker = null;
+    // Last man standing: the survivor keeps (or takes) the strike.
+    if (isLastManAlone(setup, inn) && !inn.striker && inn.nonStriker) {
+      inn.striker = inn.nonStriker;
+      inn.nonStriker = null;
+    }
+  }
+
+  // End of the over: change ends, record a maiden, and ask for the next bowler.
+  if (legal && inn.legalBalls % rules.ballsPerOver === 0) {
+    if (inn.overConceded === 0) bowl.maidens += 1;
+    inn.overs.push(inn.thisOver);
+    inn.thisOver = [];
+    inn.overConceded = 0;
+    if (inn.nonStriker || inn.striker) [inn.striker, inn.nonStriker] = [inn.nonStriker, inn.striker];
+    if (isLastManAlone(setup, inn) && !inn.striker) {
+      inn.striker = inn.nonStriker;
+      inn.nonStriker = null;
+    }
+    inn.lastOverBowler = bowler;
+    inn.bowler = null;
+  }
+}
+
+function shouldClose(setup: MatchSetup, inn: Working, target: number | null): boolean {
+  if (inn.wickets >= allOutAt(setup, inn)) return true;
+  if (inn.legalBalls >= setup.overs * setup.rules.ballsPerOver) return true;
+  if (target !== null && inn.runs >= target) return true;
+  return false;
+}
+
+function resultOf(setup: MatchSetup, first: Working, second: Working): Result {
+  const target = first.runs + 1;
+  if (second.runs >= target) {
+    return { kind: 'won', winner: second.batting, by: 'wickets', margin: allOutAt(setup, second) - second.wickets };
+  }
+  if (second.runs === first.runs) return { kind: 'tie' };
+  return { kind: 'won', winner: first.batting, by: 'runs', margin: first.runs - second.runs };
+}
+
+/** Rebuilds the whole match from its events. Pure: same inputs, same score, every time. */
+export function replay(setup: MatchSetup, events: readonly MatchEvent[]): MatchState {
+  const innings: Working[] = [newInnings(setup.battingFirst)];
+  let result: Result | null = null;
+  const current = () => innings[innings.length - 1] as Working;
+  const target = () => (innings.length === 2 ? (innings[0] as Working).runs + 1 : null);
+
+  for (const e of events) {
+    const inn = current();
+    switch (e.type) {
+      case 'openers':
+        batterCard(inn, e.striker);
+        batterCard(inn, e.nonStriker);
+        inn.striker = e.striker;
+        inn.nonStriker = e.nonStriker;
+        inn.bowler = e.bowler;
+        bowlerCard(inn, e.bowler);
+        break;
+      case 'batter':
+        batterCard(inn, e.player);
+        if (e.onStrike) {
+          if (inn.striker) inn.nonStriker = inn.striker;
+          inn.striker = e.player;
+        } else if (!inn.nonStriker) {
+          inn.nonStriker = e.player;
+        } else {
+          inn.striker = e.player;
+        }
+        break;
+      case 'bowler':
+        inn.bowler = e.player;
+        bowlerCard(inn, e.player);
+        break;
+      case 'swap':
+        [inn.striker, inn.nonStriker] = [inn.nonStriker, inn.striker];
+        break;
+      case 'ball':
+        applyBall(setup, inn, e);
+        break;
+      case 'end-innings':
+        inn.closed = true;
+        if (e.reason === 'abandoned') result = { kind: 'abandoned' };
+        break;
+    }
+
+    if (!inn.closed && shouldClose(setup, inn, target())) inn.closed = true;
+    if (inn.closed && !result) {
+      if (innings.length === 1) innings.push(newInnings(other(setup.battingFirst)));
+      else result = resultOf(setup, innings[0] as Working, inn);
+    }
+    for (const i of innings) i.needs = computeNeeds(setup, i);
+  }
+
+  for (const i of innings) i.needs = computeNeeds(setup, i);
+  return { setup, innings, current: current(), target: target(), result };
+}
+
+/** Overs as cricket writes them: 12 legal balls of 6-ball overs is "2.0", 14 is "2.2". */
+export function oversText(legalBalls: number, ballsPerOver = 6): string {
+  return `${String(Math.floor(legalBalls / ballsPerOver))}.${String(legalBalls % ballsPerOver)}`;
+}
+
+export function runRate(runs: number, legalBalls: number, ballsPerOver = 6): number {
+  return legalBalls === 0 ? 0 : (runs * ballsPerOver) / legalBalls;
+}
+
+/** What the chasing side needs: runs, balls left, and the required rate. */
+export function chase(state: MatchState): { runs: number; balls: number; rate: number } | null {
+  if (state.target === null || state.result) return null;
+  const inn = state.current;
+  const balls = state.setup.overs * state.setup.rules.ballsPerOver - inn.legalBalls;
+  const runs = Math.max(0, state.target - inn.runs);
+  return { runs, balls, rate: balls > 0 ? (runs * state.setup.rules.ballsPerOver) / balls : 0 };
+}

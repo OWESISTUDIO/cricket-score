@@ -1,0 +1,143 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useSyncExternalStore } from 'react';
+import { problemWith, replay } from '@/engine/replay';
+import type { MatchEvent, MatchSetup, MatchState } from '@/engine/types';
+import { LivePublisher, newLiveCode, type LiveSnapshot } from '@/live/sync';
+
+/**
+ * Matches live on the phone first: every ball is saved the moment it is recorded, so a closed
+ * app, a dead battery or no signal never loses a score. Going live only mirrors this record.
+ */
+export interface StoredMatch {
+  setup: MatchSetup;
+  events: MatchEvent[];
+  liveCode: string;
+  designId: string;
+  teamColours: [string, string];
+  createdAt: number;
+  updatedAt: number;
+}
+
+const INDEX_KEY = 'cwm:matches';
+const keyFor = (id: string) => `cwm:match:${id}`;
+
+let matches = new Map<string, StoredMatch>();
+let loaded = false;
+const listeners = new Set<() => void>();
+const publishers = new Map<string, LivePublisher>();
+
+function emit(): void {
+  matches = new Map(matches); // new identity so subscribers re-render
+  for (const l of listeners) l();
+}
+
+async function persist(m: StoredMatch): Promise<void> {
+  await AsyncStorage.setItem(keyFor(m.setup.id), JSON.stringify(m));
+  await AsyncStorage.setItem(INDEX_KEY, JSON.stringify([...matches.keys()]));
+}
+
+export async function loadMatches(): Promise<void> {
+  if (loaded) return;
+  const ids = JSON.parse((await AsyncStorage.getItem(INDEX_KEY)) ?? '[]') as string[];
+  const entries = await AsyncStorage.multiGet(ids.map(keyFor));
+  for (const [, raw] of entries) {
+    if (!raw) continue;
+    try {
+      const m = JSON.parse(raw) as StoredMatch;
+      matches.set(m.setup.id, m);
+    } catch {
+      // A damaged record is skipped rather than taking the whole list down.
+    }
+  }
+  loaded = true;
+  emit();
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+export function useMatches(): StoredMatch[] {
+  const map = useSyncExternalStore(subscribe, () => matches);
+  return [...map.values()].sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+export function useMatch(id: string | undefined): StoredMatch | undefined {
+  const map = useSyncExternalStore(subscribe, () => matches);
+  return id ? map.get(id) : undefined;
+}
+
+export function stateOf(m: StoredMatch): MatchState {
+  return replay(m.setup, m.events);
+}
+
+function snapshot(m: StoredMatch): LiveSnapshot {
+  return {
+    v: 1,
+    setup: m.setup,
+    events: m.events,
+    designId: m.designId,
+    teamColours: m.teamColours,
+    updatedAt: m.updatedAt,
+  };
+}
+
+/** Mirrors the match to its live link. Cheap to call on every change. */
+function broadcast(m: StoredMatch): void {
+  let p = publishers.get(m.setup.id);
+  if (!p) {
+    p = new LivePublisher(m.liveCode);
+    publishers.set(m.setup.id, p);
+  }
+  p.publish(snapshot(m));
+}
+
+async function save(m: StoredMatch): Promise<void> {
+  matches.set(m.setup.id, m);
+  emit();
+  broadcast(m);
+  await persist(m);
+}
+
+export async function createMatch(
+  setup: MatchSetup,
+  look: { designId: string; teamColours: [string, string] },
+): Promise<StoredMatch> {
+  const now = Date.now();
+  const m: StoredMatch = { setup, events: [], liveCode: newLiveCode(), ...look, createdAt: now, updatedAt: now };
+  await save(m);
+  return m;
+}
+
+/** Adds an event if the rules allow it; returns the reason if not. */
+export async function record(id: string, event: MatchEvent): Promise<string | null> {
+  const m = matches.get(id);
+  if (!m) return 'Match nahi mila.';
+  const problem = problemWith(stateOf(m), event);
+  if (problem) return problem;
+  // Updated time must always move forward, so viewers never take an older score for newer.
+  await save({ ...m, events: [...m.events, event], updatedAt: Math.max(Date.now(), m.updatedAt + 1) });
+  return null;
+}
+
+export async function undo(id: string): Promise<void> {
+  const m = matches.get(id);
+  if (!m || m.events.length === 0) return;
+  await save({ ...m, events: m.events.slice(0, -1), updatedAt: Math.max(Date.now(), m.updatedAt + 1) });
+}
+
+export async function updateLook(id: string, look: Partial<Pick<StoredMatch, 'designId' | 'teamColours'>>): Promise<void> {
+  const m = matches.get(id);
+  if (!m) return;
+  await save({ ...m, ...look, updatedAt: Math.max(Date.now(), m.updatedAt + 1) });
+}
+
+export async function deleteMatch(id: string): Promise<void> {
+  matches.delete(id);
+  publishers.get(id)?.close();
+  publishers.delete(id);
+  emit();
+  await AsyncStorage.removeItem(keyFor(id));
+  await AsyncStorage.setItem(INDEX_KEY, JSON.stringify([...matches.keys()]));
+}

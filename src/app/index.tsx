@@ -1,98 +1,74 @@
-import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { Pressable, Text, View } from 'react-native';
+import { oversText } from '@/engine/replay';
+import { stateOf, useMatches } from '@/store/matches';
+import { Button, Card, Empty, Field, Screen, Title } from '@/ui/kit';
+import { space, useColors } from '@/ui/tokens';
 
-import { AnimatedIcon } from '@/components/animated-icon';
-import { HintRow } from '@/components/hint-row';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+export default function Home() {
+  const c = useColors();
+  const matches = useMatches();
+  const [code, setCode] = useState('');
+  const cleanCode = code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
 
-function getDevMenuHint() {
-  if (Platform.OS === 'web') {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
-  }
-  if (Device.isDevice) {
-    return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
-    );
-  }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
   return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
+    <Screen>
+      <Title sub="Score karein, live dikhayein, aur share karein.">Assalam-o-alaikum</Title>
+
+      <Button title="+ Naya match" onPress={() => router.push('/new')} />
+
+      <Card style={{ marginTop: space(5) }}>
+        <Text style={{ color: c.text, fontWeight: '700', fontSize: 16, marginBottom: space(3) }}>Live match dekhein</Text>
+        <Field
+          label="Match code"
+          placeholder="Maslan: K7PQ2M"
+          autoCapitalize="characters"
+          value={code}
+          onChangeText={setCode}
+          maxLength={8}
+        />
+        <Button
+          title="Dekhein"
+          tone="secondary"
+          disabled={cleanCode.length !== 6}
+          onPress={() => router.push(`/live/${cleanCode}`)}
+        />
+      </Card>
+
+      <Text style={{ color: c.text, fontWeight: '800', fontSize: 18, marginTop: space(8), marginBottom: space(3) }}>
+        Mere matches
+      </Text>
+      {matches.length === 0 ? (
+        <Card>
+          <Empty emoji="🏏" title="Abhi koi match nahi" text="Naya match banayein — teams, overs, aur toss. Phir ball by ball score karein." />
+        </Card>
+      ) : (
+        <View style={{ gap: space(3) }}>
+          {matches.map((m) => {
+            const st = stateOf(m);
+            const [a, b] = m.setup.teams;
+            const line = st.innings
+              .map((i) => `${m.setup.teams[i.batting].short} ${String(i.runs)}/${String(i.wickets)} (${oversText(i.legalBalls, m.setup.rules.ballsPerOver)})`)
+              .join('  ·  ');
+            return (
+              <Pressable key={m.setup.id} onPress={() => router.push(`/match/${m.setup.id}`)}>
+                <Card>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+                    <Text style={{ color: c.text, fontWeight: '700', fontSize: 16, flex: 1 }} numberOfLines={1}>
+                      {a.name} vs {b.name}
+                    </Text>
+                    <Text style={{ color: st.result ? c.muted : c.danger, fontWeight: '700', fontSize: 12 }}>
+                      {st.result ? 'KHATAM' : '● LIVE'}
+                    </Text>
+                  </View>
+                  <Text style={{ color: c.muted, marginTop: 6 }}>{line || 'Abhi shuru nahi hua'}</Text>
+                </Card>
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
+    </Screen>
   );
 }
-
-export default function HomeScreen() {
-  return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
-            Welcome to&nbsp;Expo
-          </ThemedText>
-        </ThemedView>
-
-        <ThemedText type="code" style={styles.code}>
-          get started
-        </ThemedText>
-
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
-          />
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Fresh start"
-            hint={<ThemedText type="code">npm run reset-project</ThemedText>}
-          />
-        </ThemedView>
-
-        {Platform.OS === 'web' && <WebBadge />}
-      </SafeAreaView>
-    </ThemedView>
-  );
-}
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: 'center',
-    flexDirection: 'row',
-  },
-  safeArea: {
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    alignItems: 'center',
-    gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.three,
-    maxWidth: MaxContentWidth,
-  },
-  heroSection: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
-  },
-  title: {
-    textAlign: 'center',
-  },
-  code: {
-    textTransform: 'uppercase',
-  },
-  stepContainer: {
-    gap: Spacing.three,
-    alignSelf: 'stretch',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
-  },
-});

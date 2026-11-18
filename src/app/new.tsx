@@ -1,0 +1,211 @@
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { Pressable, Switch, Text, View } from 'react-native';
+import { DEFAULT_RULES, type MatchSetup, type TeamSetup } from '@/engine/types';
+import { DESIGNS, TEAM_COLOURS } from '@/design/themes';
+import { createMatch } from '@/store/matches';
+import { Button, Card, Choice, Field, Label, Screen, Title } from '@/ui/kit';
+import { radius, space, useColors } from '@/ui/tokens';
+
+const uid = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+
+/** "Lahore Qalandars" → "LQ"; one word → first three letters. */
+function shortName(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length > 1) return words.slice(0, 3).map((w) => w[0]?.toUpperCase() ?? '').join('');
+  return (words[0] ?? 'T').slice(0, 3).toUpperCase();
+}
+
+function buildTeam(name: string, playersText: string, count: number, fallback: string): TeamSetup {
+  const typed = playersText
+    .split('\n')
+    .map((n) => n.trim())
+    .filter(Boolean);
+  const names = typed.length > 0 ? typed : Array.from({ length: count }, (_, i) => `Player ${String(i + 1)}`);
+  const teamName = name.trim() || fallback;
+  return {
+    name: teamName,
+    short: shortName(teamName),
+    players: names.map((n) => ({ id: uid(), name: n })),
+  };
+}
+
+export default function NewMatch() {
+  const c = useColors();
+  const [names, setNames] = useState(['', '']);
+  const [players, setPlayers] = useState(['', '']);
+  const [count, setCount] = useState(11);
+  const [overs, setOvers] = useState('10');
+  const [battingFirst, setBattingFirst] = useState<0 | 1>(0);
+  const [freeHit, setFreeHit] = useState(true);
+  const [lastManStands, setLastManStands] = useState(false);
+  const [wideRuns, setWideRuns] = useState<0 | 1>(1);
+  const [designId, setDesignId] = useState(DESIGNS[0]?.id ?? 'stadium');
+  const [colours, setColours] = useState<[string, string]>([TEAM_COLOURS[0] ?? '#D62828', TEAM_COLOURS[4] ?? '#118AB2']);
+  const [tried, setTried] = useState(false);
+
+  const oversNumber = Number(overs);
+  const lineCount = (i: 0 | 1) => players[i]?.split('\n').filter((l) => l.trim()).length ?? 0;
+  const errors = {
+    overs: Number.isInteger(oversNumber) && oversNumber >= 1 && oversNumber <= 50 ? undefined : '1 se 50 over likhein.',
+    players: [0, 1].map((i) => {
+      const n = lineCount(i as 0 | 1);
+      return n === 1 ? 'Kam az kam 2 players likhein, ya khaali chhor dein.' : undefined;
+    }),
+  };
+
+  const start = async () => {
+    if (errors.overs || errors.players.some(Boolean)) {
+      setTried(true);
+      return;
+    }
+    const teams: [TeamSetup, TeamSetup] = [
+      buildTeam(names[0] ?? '', players[0] ?? '', count, 'Team A'),
+      buildTeam(names[1] ?? '', players[1] ?? '', count, 'Team B'),
+    ];
+    const setup: MatchSetup = {
+      id: uid(),
+      title: `${teams[0].name} vs ${teams[1].name}`,
+      teams,
+      overs: oversNumber,
+      battingFirst,
+      rules: { ...DEFAULT_RULES, freeHit, lastManStands, wideRuns, noBallRuns: 1 },
+    };
+    const m = await createMatch(setup, { designId, teamColours: colours });
+    router.replace(`/match/${m.setup.id}`);
+  };
+
+  const team = (i: 0 | 1) => (
+    <Card style={{ marginBottom: space(4) }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: space(3) }}>
+        <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: colours[i] }} />
+        <Text style={{ color: c.text, fontWeight: '800', fontSize: 16 }}>Team {i === 0 ? 'A' : 'B'}</Text>
+      </View>
+      <Field
+        label="Team ka naam"
+        placeholder={i === 0 ? 'Maslan: Gurmani Lions' : 'Maslan: City Strikers'}
+        value={names[i]}
+        onChangeText={(t) => setNames((all) => all.map((v, k) => (k === i ? t : v)))}
+      />
+      <Field
+        label="Players (har line par ek naam — zaroori nahi)"
+        placeholder={'Moosa\nAli\nUsman'}
+        multiline
+        style={{ minHeight: 110, paddingTop: 12, textAlignVertical: 'top' }}
+        value={players[i]}
+        onChangeText={(t) => setPlayers((all) => all.map((v, k) => (k === i ? t : v)))}
+        error={tried ? errors.players[i] : undefined}
+      />
+      <Label>Team ka rang</Label>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+        {TEAM_COLOURS.map((col) => (
+          <Pressable
+            key={col}
+            accessibilityLabel={`Rang ${col}`}
+            onPress={() => setColours((cur) => (i === 0 ? [col, cur[1]] : [cur[0], col]))}
+            style={{
+              width: 34,
+              height: 34,
+              borderRadius: 17,
+              backgroundColor: col,
+              borderWidth: colours[i] === col ? 3 : 0,
+              borderColor: c.text,
+            }}
+          />
+        ))}
+      </View>
+    </Card>
+  );
+
+  return (
+    <Screen>
+      <Title sub="Sirf zaroori cheezein. Baqi sab default par theek hai.">Naya match</Title>
+      {team(0)}
+      {team(1)}
+
+      <Card style={{ marginBottom: space(4) }}>
+        <Field
+          label="Kitne over"
+          keyboardType="number-pad"
+          value={overs}
+          onChangeText={(t) => setOvers(t.replace(/[^\d]/g, ''))}
+          error={tried ? errors.overs : undefined}
+        />
+        <Label>Players har team mein (agar naam nahi likhe)</Label>
+        <Choice
+          value={count}
+          onChange={setCount}
+          options={[6, 8, 11].map((n) => ({ value: n, label: String(n) }))}
+        />
+        <View style={{ height: space(4) }} />
+        <Label>Pehle batting</Label>
+        <Choice
+          value={battingFirst}
+          onChange={setBattingFirst}
+          options={[
+            { value: 0, label: names[0]?.trim() || 'Team A' },
+            { value: 1, label: names[1]?.trim() || 'Team B' },
+          ]}
+        />
+      </Card>
+
+      <Card style={{ marginBottom: space(4) }}>
+        <Text style={{ color: c.text, fontWeight: '800', fontSize: 16, marginBottom: space(3) }}>Qawaid</Text>
+        <Toggle label="No-ball ke baad free hit" value={freeHit} onChange={setFreeHit} />
+        <Toggle label="Aakhri batter akela khel sake" value={lastManStands} onChange={setLastManStands} />
+        <Label>Wide ka run</Label>
+        <Choice
+          value={wideRuns}
+          onChange={setWideRuns}
+          options={[
+            { value: 1, label: '1 run' },
+            { value: 0, label: 'Koi run nahi (sirf ball dobara)' },
+          ]}
+        />
+      </Card>
+
+      <Card style={{ marginBottom: space(6) }}>
+        <Text style={{ color: c.text, fontWeight: '800', fontSize: 16, marginBottom: space(3) }}>Scoreboard ka design</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+          {DESIGNS.map((d) => {
+            const on = d.id === designId;
+            return (
+              <Pressable
+                key={d.id}
+                onPress={() => setDesignId(d.id)}
+                style={{
+                  width: 104,
+                  borderRadius: radius.md,
+                  overflow: 'hidden',
+                  borderWidth: on ? 3 : 1,
+                  borderColor: on ? c.primary : c.line,
+                }}
+              >
+                <View style={{ height: 44, backgroundColor: d.palette.bg, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, gap: 4 }}>
+                  <View style={{ width: 18, height: 8, borderRadius: 4, backgroundColor: d.palette.accent }} />
+                  <View style={{ width: 10, height: 8, borderRadius: 4, backgroundColor: d.palette.four }} />
+                  <View style={{ width: 10, height: 8, borderRadius: 4, backgroundColor: d.palette.six }} />
+                </View>
+                <Text style={{ color: c.text, fontSize: 12, fontWeight: on ? '800' : '500', padding: 6, textAlign: 'center', backgroundColor: c.surface }}>
+                  {d.name}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </Card>
+
+      <Button title="Match shuru karein" onPress={start} />
+    </Screen>
+  );
+}
+
+function Toggle({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
+  const c = useColors();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: space(4) }}>
+      <Text style={{ color: c.text, fontSize: 15, flex: 1 }}>{label}</Text>
+      <Switch value={value} onValueChange={onChange} trackColor={{ true: c.primary, false: c.line }} />
+    </View>
+  );
+}
