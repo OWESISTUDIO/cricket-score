@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, View } from 'react-native';
 import { loadPlan, savePlan, type LivePlan } from '@/accounts/plan';
 import { LiveSetup } from '@/camera/LiveSetup';
 import { getMatch } from '@/store/matches';
@@ -51,8 +51,8 @@ export function OwnerLivePanel({ matchId }: { matchId: string }) {
         )}
       </View>
       {cam.live ? <Text style={{ color: c.good, fontWeight: '700' }}>Camera phone ko live ka hukm chala gaya.</Text> : null}
-      {edit && keys && plan ? (
-        <View style={{ height: 640 }}>
+      <Modal visible={edit} transparent animationType="fade" onRequestClose={() => setEdit(false)}>
+        {keys && plan ? (
           <LiveSetup
             keys={keys}
             plan={plan}
@@ -66,8 +66,8 @@ export function OwnerLivePanel({ matchId }: { matchId: string }) {
               setEdit(false);
             }}
           />
-        </View>
-      ) : null}
+        ) : null}
+      </Modal>
     </View>
   );
 }
