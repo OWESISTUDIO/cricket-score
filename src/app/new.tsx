@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { rosterNames } from '@/engine/roster';
 import { formFromMatch } from '@/store/matchForm';
@@ -6,7 +7,10 @@ import { useState } from 'react';
 import { Pressable, Switch, View } from 'react-native';
 import { Text } from '@/ui/Text';
 import { DEFAULT_RULES, type MatchSetup, type TeamSetup } from '@/engine/types';
+import { DesignPreview } from '@/design/DesignPreview';
 import { DESIGNS, TEAM_COLOURS } from '@/design/themes';
+import { TossCoin } from '@/scoring/TossCoin';
+import { ColorPicker } from '@/ui/ColorPicker';
 import { createMatch, useMatches } from '@/store/matches';
 import { Button, Card, Choice, Field, Label, Screen, Title } from '@/ui/kit';
 import { radius, space, useColors } from '@/ui/tokens';
@@ -45,6 +49,7 @@ export default function NewMatch() {
   const [designId, setDesignId] = useState(DESIGNS[0]?.id ?? 'stadium');
   const [colours, setColours] = useState<[string, string]>([TEAM_COLOURS[0] ?? '#D62828', TEAM_COLOURS[4] ?? '#118AB2']);
   const [tried, setTried] = useState(false);
+  const [tossOpen, setTossOpen] = useState(false);
   const last = useMatches()[0];
   const fillFromLast = () => {
     if (!last) return;
@@ -120,23 +125,7 @@ export default function NewMatch() {
         error={tried ? errors.players[i] : undefined}
       />
       <Label>Team ka rang</Label>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-        {TEAM_COLOURS.map((col) => (
-          <Pressable
-            key={col}
-            accessibilityLabel={`Rang ${col}`}
-            onPress={() => setColours((cur) => (i === 0 ? [col, cur[1]] : [cur[0], col]))}
-            style={{
-              width: 34,
-              height: 34,
-              borderRadius: 17,
-              backgroundColor: col,
-              borderWidth: colours[i] === col ? 3 : 0,
-              borderColor: c.text,
-            }}
-          />
-        ))}
-      </View>
+      <ColorPicker value={colours[i]} presets={TEAM_COLOURS} onChange={(col) => setColours((cur) => (i === 0 ? [col, cur[1]] : [cur[0], col]))} />
     </Card>
   );
 
@@ -168,6 +157,13 @@ export default function NewMatch() {
           options={[6, 8, 11].map((n) => ({ value: n, label: String(n) }))}
         />
         <View style={{ height: space(4) }} />
+        <Pressable
+          onPress={() => setTossOpen(true)}
+          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 13, borderRadius: radius.pill, backgroundColor: c.accentSoft, marginBottom: space(4), transform: [{ scale: pressed ? 0.98 : 1 }] })}
+        >
+          <Ionicons name="sync-circle" size={20} color={c.accent} />
+          <Text style={{ color: c.accent, fontWeight: '700' }}>Sikka uchhal kar toss karein</Text>
+        </Pressable>
         <Label>Toss kis ne jeeta</Label>
         <Choice
           value={tossWinner}
@@ -183,8 +179,8 @@ export default function NewMatch() {
           value={tossChose}
           onChange={setTossChose}
           options={[
-            { value: 'bat', label: '🏏 Batting' },
-            { value: 'bowl', label: '⚾ Bowling' },
+            { value: 'bat', label: 'Batting' },
+            { value: 'bowl', label: 'Bowling' },
           ]}
         />
         <Text style={{ color: c.muted, marginTop: space(2) }}>
@@ -236,7 +232,25 @@ export default function NewMatch() {
             );
           })}
         </View>
+        <DesignPreview
+          designId={designId}
+          names={[names[0]?.trim() || 'Team A', names[1]?.trim() || 'Team B']}
+          shorts={[shortName(names[0]?.trim() || 'Team A'), shortName(names[1]?.trim() || 'Team B')]}
+          colours={colours}
+        />
       </Card>
+
+      <TossCoin
+        open={tossOpen}
+        names={[names[0]?.trim() || 'Team A', names[1]?.trim() || 'Team B']}
+        colours={colours}
+        onClose={() => setTossOpen(false)}
+        onDone={(w, chose) => {
+          setTossWinner(w);
+          setTossChose(chose);
+          setTossOpen(false);
+        }}
+      />
 
       <Button title="Match shuru karein" onPress={start} />
     </Screen>
