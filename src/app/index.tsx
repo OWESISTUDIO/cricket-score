@@ -83,6 +83,42 @@ function MatchCard({ m, width }: { m: StoredMatch; width?: number }) {
   );
 }
 
+/** A finished match as one calm row: both team dots, the result, both scores. */
+function DoneRow({ m }: { m: StoredMatch }) {
+  const c = useColors();
+  const st = stateOf(m);
+  const bpo = m.setup.rules.ballsPerOver;
+  const scores = st.innings
+    .filter((i) => i.order.length > 0)
+    .map((i) => `${m.setup.teams[i.batting].short} ${String(i.runs)}/${String(i.wickets)} (${oversText(i.legalBalls, bpo)})`)
+    .join('  ·  ');
+  return (
+    <Pressable
+      onPress={() => router.push(`/match/${m.setup.id}`)}
+      onLongPress={() => askDelete(m.setup.id, m.setup.title)}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 14, opacity: pressed ? 0.6 : 1 })}
+    >
+      <View style={{ width: 52, height: 34 }}>
+        <View style={{ position: 'absolute', left: 0 }}>
+          <TeamDot name={m.setup.teams[0].name} colour={m.teamColours[0]} size={34} />
+        </View>
+        <View style={{ position: 'absolute', left: 18, borderRadius: 18, borderWidth: 2, borderColor: c.surface }}>
+          <TeamDot name={m.setup.teams[1].name} colour={m.teamColours[1]} size={32} />
+        </View>
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={{ fontWeight: '700', fontSize: 14 }} numberOfLines={1}>
+          {resultLine(m, st)}
+        </Text>
+        <Text style={{ color: c.muted, fontSize: 12 }} numberOfLines={1}>
+          {scores}
+        </Text>
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={c.muted} />
+    </Pressable>
+  );
+}
+
 /** A big tappable tile: New Match, Tournament. */
 function Tile({ icon, label, onPress }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void }) {
   const c = useColors();
@@ -184,11 +220,13 @@ export default function Home() {
       {done.length ? (
         <>
           <Section title="Khatam Hue Matches" />
-          <View style={{ flexDirection: wide ? 'row' : 'column', flexWrap: 'wrap', gap: space(3) }}>
-            {done.map((m) => (
-              <MatchCard key={m.setup.id} m={m} width={wide ? 320 : undefined} />
+          <Card style={{ padding: 0, overflow: 'hidden' }}>
+            {done.map((m, i) => (
+              <View key={m.setup.id} style={{ borderTopWidth: i ? 1 : 0, borderTopColor: c.line }}>
+                <DoneRow m={m} />
+              </View>
             ))}
-          </View>
+          </Card>
         </>
       ) : null}
       {matches.length ? (

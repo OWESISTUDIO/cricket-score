@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { Text } from '@/ui/Text';
 import { highlights, type Moment, type MomentKind } from '@/engine/highlights';
 import type { MatchEvent, MatchSetup } from '@/engine/types';
-import { Choice } from '@/ui/kit';
+import { Segmented } from '@/ui/kit';
 import { radius, space, useColors, type Colors } from '@/ui/tokens';
 
 type Filter = 'all' | 'four' | 'six' | 'wicket';
@@ -37,11 +37,11 @@ export function HighlightsList({ setup, events, limit, filters = true }: { setup
   return (
     <View style={{ gap: space(3) }}>
       {filters && (
-        <Choice<Filter>
+        <Segmented<Filter>
           value={filter}
           onChange={setFilter}
           options={[
-            { value: 'all', label: `Sab (${String(all.length)})` },
+            { value: 'all', label: `Sab ${String(all.length)}` },
             { value: 'four', label: 'Chauke' },
             { value: 'six', label: 'Chhakke' },
             { value: 'wicket', label: 'Wickets' },
@@ -52,16 +52,25 @@ export function HighlightsList({ setup, events, limit, filters = true }: { setup
       {shown.map((m, i) => {
         const t = tone(c, m.kind);
         return (
-          <View key={`${String(m.innings)}-${m.over}-${m.kind}-${String(i)}`} style={{ flexDirection: 'row', gap: space(3), alignItems: 'center', backgroundColor: c.surface, borderRadius: radius.md, borderWidth: 1, borderColor: c.line, padding: space(3) }}>
-            <View style={{ minWidth: 40, height: 40, borderRadius: radius.pill, backgroundColor: t.bg, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 }}>
-              <Text style={{ color: t.fg, fontWeight: '800' }}>{ICON[m.kind]}</Text>
+          <View
+            key={`${String(m.innings)}-${m.over}-${m.kind}-${String(i)}`}
+            style={{ flexDirection: 'row', gap: space(3), alignItems: 'center', backgroundColor: c.surface, borderRadius: radius.lg, padding: space(4), shadowColor: c.shadow, shadowOpacity: 1, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 1 }}
+          >
+            <View style={{ minWidth: 46, height: 46, borderRadius: 23, backgroundColor: t.bg, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 }}>
+              <Text style={{ color: t.fg, fontWeight: '800', fontSize: 15 }}>{ICON[m.kind]}</Text>
             </View>
-            <View style={{ flex: 1 }}>
-              <Text style={{ color: c.text, fontWeight: '700' }}>{m.title}</Text>
-              <Text style={{ color: c.text }}>{m.text}</Text>
-              <Text style={{ color: c.muted, fontSize: 12, marginTop: 2 }}>
-                {inningsName(m)} · over {m.over}
-              </Text>
+            <View style={{ flex: 1, gap: 2 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Text style={{ color: c.text, fontWeight: '700', flex: 1 }} numberOfLines={1}>
+                  {m.title}
+                </Text>
+                <View style={{ backgroundColor: c.surface2, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 }}>
+                  <Text style={{ color: c.muted, fontSize: 11, fontWeight: '600' }}>
+                    {inningsName(m)} · {m.over}
+                  </Text>
+                </View>
+              </View>
+              <Text style={{ color: c.muted, fontSize: 13 }}>{m.text}</Text>
             </View>
           </View>
         );
