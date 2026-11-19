@@ -36,7 +36,8 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   private val connected = BooleanArray(2)
   private val camera: MultiCamera2
   private val overlayFilter = ImageObjectFilterRender()
-  private val painters = arrayOf(ScorePainter(), ScorePainter())
+  // Sized to the stream when the camera is prepared (upright phone → 720×1280).
+  private var painters = arrayOf(ScorePainter(), ScorePainter())
   private var front = 0
 
   private var urls: List<String> = listOf("", "")
@@ -164,6 +165,8 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   private fun prepare(): Boolean {
     if (prepared) return true
     val rotation = CameraHelper.getCameraOrientation(context)
+    val upright = rotation == 90 || rotation == 270
+    painters = if (upright) arrayOf(ScorePainter(720, 1280), ScorePainter(720, 1280)) else arrayOf(ScorePainter(), ScorePainter())
     prepared = camera.prepareVideo(1280, 720, 30, 2_500_000, rotation) &&
       camera.prepareAudio(128 * 1024, 44100, true)
     if (!prepared) emit("failed", 0, "Is phone par video encoder tayyar nahi hua")

@@ -8,7 +8,6 @@ import { CommentaryFeed } from '@/scoring/CommentaryFeed';
 import { HighlightsList } from '@/scoring/Highlights';
 import { PotmCard } from '@/scoring/PotmCard';
 import { InningsCard } from '@/scoring/Scorecard';
-import { commentary } from '@/engine/commentary';
 import { Card, Empty, Screen } from '@/ui/kit';
 import { space, useColors } from '@/ui/tokens';
 

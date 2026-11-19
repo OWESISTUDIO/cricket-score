@@ -19,17 +19,18 @@ import kotlin.math.pow
 data class Celebration(val label: String, val colour: String, val sub: String, val accent: String, val t: Float)
 
 /**
- * Paints the broadcast scoreboard into a transparent 1280×720 bitmap that RootEncoder lays over
- * the camera picture. The data comes ready-made from the app's score model (same texts, same
- * colours), so the stream looks exactly like the app. Mirrors src/camera/drawScore.ts: slanted
- * team block, score, batters, bowler + this over, and the information strip underneath.
+ * Paints the broadcast scoreboard into a transparent bitmap the size of the stream (1280×720 when
+ * the phone is held sideways, 720×1280 when upright) that RootEncoder lays over the camera
+ * picture. The bitmap always matches the stream's shape, so the bar is never stretched; an upright
+ * stream gets a compact two-row bar that fits its width. The data comes ready-made from the app's
+ * score model (same texts, same colours). Mirrors src/camera/drawScore.ts for the wide layout.
  */
-class ScorePainter {
+class ScorePainter(val W: Int = 1280, val H: Int = 720) {
   companion object {
-    const val W = 1280
-    const val H = 720
     private const val SLANT = 22f
   }
+
+  private val tall = H > W
 
   val bitmap: Bitmap = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
   private val canvas = Canvas(bitmap)
@@ -88,6 +89,152 @@ class ScorePainter {
   }
 
   private fun drawBar(m: JSONObject) {
+    if (tall) drawTall(m) else drawWide(m)
+  }
+
+  /** Upright stream (720 wide): team + score + this over on top, batters and bowler below, strip under. */
+  private fun drawTall(m: JSONObject) {
+    val p = m.optJSONObject("palette") ?: return
+    val bg = color(p.optString("bg"), Color.BLACK)
+    val panel = color(p.optString("panel"), Color.DKGRAY)
+    val ink = color(p.optString("text"))
+    val muted = color(p.optString("muted"), Color.LTGRAY)
+    val accent = color(p.optString("accent"), Color.YELLOW)
+    val strip = m.optJSONArray("strip")
+    val stripCount = strip?.length() ?: 0
+    val corner = 8f
+
+    val x0 = 20f
+    val w = W - 40f
+    val topH = 70f
+    val lowH = 74f
+    val barH = topH + lowH
+    val stripH = if (stripCount > 0) 30f else 0f
+    val y0 = H - 40f - stripH - barH
+    val bar = RectF(x0, y0, x0 + w, y0 + barH)
+
+    fill(bg)
+    paint.setShadowLayer(22f, 0f, 4f, Color.argb(115, 0, 0, 0))
+    canvas.drawRoundRect(bar, corner, corner, paint)
+    paint.clearShadowLayer()
+    canvas.save()
+    canvas.clipPath(Path().apply { addRoundRect(bar, corner, corner, Path.Direction.CW) })
+
+    // Top row: slanted team block, score, this over
+    val team = m.optJSONObject("team")
+    val teamColour = color(team?.optString("colour"), Color.RED)
+    val teamW = 104f
+    fill(teamColour)
+    canvas.drawPath(Path().apply {
+      moveTo(x0, y0)
+      lineTo(x0 + teamW, y0)
+      lineTo(x0 + teamW - SLANT, y0 + topH)
+      lineTo(x0, y0 + topH)
+      close()
+    }, paint)
+    text(30f, heavyItalic, readableOn(teamColour), Paint.Align.CENTER)
+    canvas.drawText((team?.optString("short") ?: "").uppercase(), x0 + (teamW - SLANT) / 2, y0 + topH / 2 + 11f, paint)
+
+    val sx = x0 + teamW + 10f
+    val score = m.optString("score")
+    text(40f, heavy, ink)
+    canvas.drawText(score, sx, y0 + 42f, paint)
+    val scoreW = paint.measureText(score)
+    text(15f, heavy, muted)
+    canvas.drawText("${m.optString("overs")} OV", sx, y0 + 62f, paint)
+
+    val chips = m.optJSONArray("chips")
+    val n = chips?.length() ?: 0
+    val from = max(0, n - 6)
+    var chipsW = 0f
+    for (i in from until n) chipsW += chipWidth(chips!!.getJSONObject(i), if (i == n - 1) 28f else 26f) + 5f
+    var cx = max(sx + scoreW + 16f, x0 + w - 12f - chipsW)
+    for (i in from until n) {
+      val size = if (i == n - 1) 28f else 26f
+      cx += chip(chips!!.getJSONObject(i), cx, y0 + topH / 2 - size / 2, size) + 5f
+    }
+
+    // Lower row on the panel: two batters left, bowler right
+    val ly = y0 + topH
+    fill(panel)
+    canvas.drawRect(x0, ly, x0 + w, ly + lowH, paint)
+    val batW = w * 0.6f
+    val batters = m.optJSONArray("batters")
+    for (i in 0 until (batters?.length() ?: 0)) {
+      val b = batters!!.getJSONObject(i)
+      val y = ly + 30f + i * 28f
+      val onStrike = b.optBoolean("onStrike")
+      if (onStrike) {
+        fill(accent)
+        canvas.drawRect(x0 + 10f, y - 17f, x0 + 14f, y + 4f, paint)
+      }
+      val fig = "${b.optInt("runs")} (${b.optInt("balls")})"
+      text(19f, heavy, ink, Paint.Align.RIGHT)
+      canvas.drawText(fig, x0 + batW - 10f, y, paint)
+      val figW = paint.measureText(fig)
+      text(19f, if (onStrike) heavy else normal, ink)
+      canvas.drawText(fit(b.optString("name").uppercase(), batW - figW - 40f), x0 + 22f, y, paint)
+    }
+    val bx = x0 + batW + 12f
+    fill(bg)
+    canvas.drawRect(x0 + batW, ly + 10f, x0 + batW + 1.5f, ly + lowH - 10f, paint)
+    val bowler = m.optJSONObject("bowler")
+    text(17f, heavy, ink)
+    val bowlerName = (if (bowler != null) bowler.optString("name") else m.optString("opponent")).uppercase()
+    canvas.drawText(fit(bowlerName, w - batW - 24f), bx, ly + 30f, paint)
+    if (bowler != null) {
+      text(19f, heavy, accent)
+      canvas.drawText(bowler.optString("figures"), bx, ly + 58f, paint)
+    }
+
+    fill(teamColour)
+    canvas.drawRect(x0, y0, x0 + w, y0 + 4f, paint)
+    canvas.restore()
+
+    drawStrip(strip, stripCount, x0, y0 + barH + 6f, stripH - 6f, w, bg, panel, ink, accent)
+  }
+
+  /** The information strip; on a narrow frame only what fits is shown, most important first. */
+  private fun drawStrip(
+    strip: org.json.JSONArray?,
+    count: Int,
+    x0: Float,
+    sy: Float,
+    h: Float,
+    maxW: Float,
+    bg: Int,
+    panel: Int,
+    ink: Int,
+    accent: Int,
+  ) {
+    if (count == 0 || strip == null) return
+    text(17f, heavy, ink)
+    val widths = FloatArray(count) { paint.measureText(strip.getJSONObject(it).optString("text")) + 28f }
+    var shown = count
+    while (shown > 1 && widths.take(shown).sum() > maxW) shown--
+    fill(bg)
+    canvas.drawRoundRect(RectF(x0, sy, x0 + widths.take(shown).sum(), sy + h), 4f, 4f, paint)
+    var sx = x0
+    var prevHot = false
+    for (i in 0 until shown) {
+      val s = strip.getJSONObject(i)
+      val hot = s.optBoolean("hot")
+      val sw = widths[i]
+      if (hot) {
+        fill(accent)
+        canvas.drawRect(sx, sy, sx + sw, sy + h, paint)
+      } else if (i > 0 && !prevHot) {
+        fill(panel)
+        canvas.drawRect(sx, sy + 5f, sx + 1.5f, sy + h - 5f, paint)
+      }
+      text(17f, heavy, if (hot) readableOn(accent) else ink)
+      canvas.drawText(s.optString("text"), sx + 14f, sy + h / 2f + 6f, paint)
+      sx += sw
+      prevHot = hot
+    }
+  }
+
+  private fun drawWide(m: JSONObject) {
     val p = m.optJSONObject("palette") ?: return
     val bg = color(p.optString("bg"), Color.BLACK)
     val panel = color(p.optString("panel"), Color.DKGRAY)
@@ -206,33 +353,12 @@ class ScorePainter {
     canvas.drawRect(x0, y0, x0 + w, y0 + 4f, paint)
     canvas.restore()
 
-    // Information strip
-    if (stripCount > 0) {
-      val sy = y0 + barH + 6f
-      val h = stripH - 6f
-      text(17f, heavy, ink)
-      val widths = FloatArray(stripCount) { paint.measureText(strip!!.getJSONObject(it).optString("text")) + 28f }
-      fill(bg)
-      canvas.drawRoundRect(RectF(x0, sy, x0 + widths.sum(), sy + h), 4f, 4f, paint)
-      var sx = x0
-      var prevHot = false
-      for (i in 0 until stripCount) {
-        val s = strip!!.getJSONObject(i)
-        val hot = s.optBoolean("hot")
-        val sw = widths[i]
-        if (hot) {
-          fill(accent)
-          canvas.drawRect(sx, sy, sx + sw, sy + h, paint)
-        } else if (i > 0 && !prevHot) {
-          fill(panel)
-          canvas.drawRect(sx, sy + 5f, sx + 1.5f, sy + h - 5f, paint)
-        }
-        text(17f, heavy, if (hot) readableOn(accent) else ink)
-        canvas.drawText(s.optString("text"), sx + 14f, sy + h / 2f + 6f, paint)
-        sx += sw
-        prevHot = hot
-      }
-    }
+    drawStrip(strip, stripCount, x0, y0 + barH + 6f, stripH - 6f, w, bg, panel, ink, accent)
+  }
+
+  private fun chipWidth(c: JSONObject, size: Float): Float {
+    text(size * 0.5f, heavy, Color.WHITE, Paint.Align.CENTER)
+    return max(size, paint.measureText(c.optString("label")) + size * 0.5f)
   }
 
   private fun chip(c: JSONObject, x: Float, y: Float, size: Float): Float {
@@ -272,8 +398,8 @@ class ScorePainter {
       else -> 0f
     }
     val lag = if (t < inEnd) -w * (1f - easeOut(min(1f, t / (inEnd * 0.8f)))) else offset
-    val cy = H * 0.4f
-    val h = 150f
+    val cy = H * (if (tall) 0.45f else 0.4f)
+    val h = if (tall) 130f else 150f
     val colour = color(c.colour, Color.BLUE)
     val accent = color(c.accent, Color.YELLOW)
 
@@ -314,10 +440,10 @@ class ScorePainter {
 
     val ink = readableOn(colour)
     val hasSub = c.sub.isNotBlank()
-    text(104f, heavyItalic, ink, Paint.Align.CENTER)
+    text(if (tall) 84f else 104f, heavyItalic, ink, Paint.Align.CENTER)
     canvas.drawText(c.label, offset + w / 2, cy + 36f - (if (hasSub) 14f else 0f), paint)
     if (hasSub) {
-      text(26f, heavy, ink, Paint.Align.CENTER)
+      text(if (tall) 22f else 26f, heavy, ink, Paint.Align.CENTER)
       paint.alpha = 235
       canvas.drawText(c.sub, offset + w / 2, cy + 59f, paint)
     }
