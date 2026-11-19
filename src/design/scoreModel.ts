@@ -26,6 +26,22 @@ export interface ScoreModel {
   chips: Chip[];
   /** The line under the bar: result, free hit, or what the chase needs. */
   banner: string | null;
+  /** The thin information strip under the bar, as on TV: rates, target, partnership. */
+  strip: StripItem[];
+}
+
+export interface StripItem {
+  text: string;
+  /** Shown in the accent colour: the one thing that matters most right now. */
+  hot: boolean;
+}
+
+/** A big moment for the full-width sweep: what happened, in whose colour, and who did it. */
+export interface Moment {
+  label: string;
+  colour: string;
+  sub: string;
+  accent: string;
 }
 
 export function chipFor(b: BallMark, p: Palette): Chip {
@@ -74,6 +90,7 @@ export function scoreModel(state: MatchState, designId: string, teamColours: [st
       ? { name: names.get(bowler.player) ?? '', figures: `${String(bowler.wickets)}-${String(bowler.runs)} (${oversText(bowler.balls, state.setup.rules.ballsPerOver)})` }
       : null,
     chips: recent.map((b) => chipFor(b, p)),
+    strip: stripFor(state),
     banner: r
       ? r.kind === 'won'
         ? `${state.setup.teams[r.winner].name} jeet gaye · ${String(r.margin)} ${r.by === 'runs' ? 'run' : 'wicket'} se`
@@ -86,6 +103,89 @@ export function scoreModel(state: MatchState, designId: string, teamColours: [st
           ? `${String(need.runs)} run chahiye · ${String(need.balls)} balls`
           : null,
   };
+}
+
+const rate = (runs: number, balls: number, bpo: number) => (balls > 0 ? (runs * bpo) / balls : 0).toFixed(2);
+
+/** CRR, and in a chase the target, what is needed and the required rate; the partnership. */
+export function stripFor(state: MatchState): StripItem[] {
+  const inn = state.current;
+  const bpo = state.setup.rules.ballsPerOver;
+  const r = state.result;
+  if (r) {
+    const text =
+      r.kind === 'won'
+        ? `${state.setup.teams[r.winner].name.toUpperCase()} WON BY ${String(r.margin)} ${r.by === 'runs' ? 'RUNS' : 'WICKETS'}`
+        : r.kind === 'tie'
+          ? 'MATCH TIED'
+          : 'NO RESULT';
+    return [{ text, hot: true }];
+  }
+  const out: StripItem[] = [];
+  if (inn.freeHit) out.push({ text: 'FREE HIT', hot: true });
+  const need = chase(state);
+  if (need && state.target !== null) {
+    out.push({ text: `NEED ${String(need.runs)} OFF ${String(need.balls)}`, hot: !inn.freeHit });
+    out.push({ text: `TARGET ${String(state.target)}`, hot: false });
+  }
+  if (inn.legalBalls > 0) out.push({ text: `CRR ${rate(inn.runs, inn.legalBalls, bpo)}`, hot: false });
+  if (need && need.balls > 0) out.push({ text: `RRR ${rate(need.runs, need.balls, bpo)}`, hot: false });
+  const last = inn.fallOfWickets[inn.fallOfWickets.length - 1];
+  const pRuns = inn.runs - (last?.runs ?? 0);
+  const pBalls = inn.legalBalls - (last?.balls ?? 0);
+  if (inn.legalBalls > 0) out.push({ text: `P'SHIP ${String(pRuns)} (${String(pBalls)})`, hot: false });
+  return out;
+}
+
+const HOW: Record<string, string> = {
+  bowled: 'BOWLED',
+  caught: 'CAUGHT',
+  lbw: 'LBW',
+  stumped: 'STUMPED',
+  runout: 'RUN OUT',
+  hitwicket: 'HIT WICKET',
+  obstructing: 'OBSTRUCTING',
+  handled: 'HANDLED BALL',
+};
+
+/**
+ * The moment the last ball made, for the full-width sweep on the app and the stream: a fifty or
+ * hundred first (it is the bigger story), then six, four, wicket. Retiring is not a wicket taken.
+ */
+export function momentFor(state: MatchState, p: Palette): Moment | null {
+  for (let i = state.innings.length - 1; i >= 0; i--) {
+    const inn = state.innings[i];
+    if (!inn) continue;
+    const b = inn.thisOver[inn.thisOver.length - 1] ?? inn.overs[inn.overs.length - 1]?.at(-1);
+    if (!b) continue;
+    const names = new Map(state.setup.teams.flatMap((t) => t.players.map((x) => [x.id, x.name] as const)));
+    const card = inn.batters.find((c) => c.player === b.batter);
+    const name = (names.get(b.batter ?? '') ?? '').toUpperCase();
+    const gained = b.kind === 'run' || b.kind === 'four' || b.kind === 'six' ? b.runs : 0;
+    if (card && gained > 0) {
+      for (const [mark, label] of [[100, 'HUNDRED'], [50, 'FIFTY']] as const) {
+        if (card.runs >= mark && card.runs - gained < mark) {
+          return { label, colour: p.accent, sub: `${name} · ${String(card.runs)} (${String(card.balls)})`, accent: p.panel };
+        }
+      }
+    }
+    if (b.kind === 'six') return { label: 'SIX', colour: p.six, sub: name, accent: p.accent };
+    if (b.kind === 'four') return { label: 'FOUR', colour: p.four, sub: name, accent: p.accent };
+    if (b.kind === 'wicket' && b.dismissal !== 'retired') {
+      const outId = inn.fallOfWickets[inn.fallOfWickets.length - 1]?.player ?? b.batter ?? '';
+      const outCard = inn.batters.find((c) => c.player === outId);
+      const who = (names.get(outId) ?? '').toUpperCase();
+      const how = HOW[b.dismissal ?? ''] ?? 'OUT';
+      return {
+        label: 'WICKET',
+        colour: p.wicket,
+        sub: outCard ? `${who} · ${how} · ${String(outCard.runs)} (${String(outCard.balls)})` : `${who} · ${how}`,
+        accent: p.accent,
+      };
+    }
+    return null;
+  }
+  return null;
 }
 
 /** The ball that just happened, if it deserves a celebration. */

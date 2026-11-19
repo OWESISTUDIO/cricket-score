@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { failureText } from './failureText';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { celebrationFor, deliveries, lastBall, scoreModel } from '@/design/scoreModel';
+import { deliveries, momentFor, scoreModel, type Moment } from '@/design/scoreModel';
 import { ScoringPanel } from '@/scoring/ScoringPanel';
 import { stateOf, type StoredMatch } from '@/store/matches';
 import { drawCelebration, drawScore, FRAME } from './drawScore';
@@ -44,14 +44,14 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
   const [landscape, setLandscape] = useState(() => window.innerWidth > window.innerHeight);
 
   // Celebration: started whenever a new 4 / 6 / wicket is recorded (never on undo).
-  const celebration = useRef<{ label: string; colour: string; start: number } | null>(null);
+  const celebration = useRef<(Moment & { start: number }) | null>(null);
   const seen = useRef(deliveries(state));
   useEffect(() => {
     const count = deliveries(state);
     const forward = count > seen.current;
     seen.current = count;
     if (!forward) return;
-    const c = celebrationFor(lastBall(state), model.palette);
+    const c = momentFor(state, model.palette);
     if (c) celebration.current = { ...c, start: performance.now() };
   }, [state, model.palette]);
 
@@ -120,7 +120,7 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
       if (c) {
         const t = (now - c.start) / CELEBRATE_MS;
         if (t >= 1) celebration.current = null;
-        else drawCelebration(ctx, c.label, c.colour, t);
+        else drawCelebration(ctx, c, t);
       }
       frame = requestAnimationFrame(draw);
     };

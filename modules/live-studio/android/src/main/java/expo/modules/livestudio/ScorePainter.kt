@@ -3,35 +3,45 @@ package expo.modules.livestudio
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import org.json.JSONObject
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 
+/** A big moment to sweep across the picture; `t` is its progress 0..1. */
+data class Celebration(val label: String, val colour: String, val sub: String, val accent: String, val t: Float)
+
 /**
  * Paints the broadcast scoreboard into a transparent 1280×720 bitmap that RootEncoder lays over
  * the camera picture. The data comes ready-made from the app's score model (same texts, same
- * colours), so the stream looks exactly like the app. Mirrors src/camera/drawScore.ts.
+ * colours), so the stream looks exactly like the app. Mirrors src/camera/drawScore.ts: slanted
+ * team block, score, batters, bowler + this over, and the information strip underneath.
  */
 class ScorePainter {
   companion object {
     const val W = 1280
     const val H = 720
+    private const val SLANT = 22f
   }
 
   val bitmap: Bitmap = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
   private val canvas = Canvas(bitmap)
   private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-  private val bold = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-  private val normal = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
+  // Roboto Condensed ships with Android as "sans-serif-condensed": the TV-graphics face.
+  private val heavy = Typeface.create("sans-serif-condensed", Typeface.BOLD)
+  private val heavyItalic = Typeface.create("sans-serif-condensed", Typeface.BOLD_ITALIC)
+  private val normal = Typeface.create("sans-serif-condensed", Typeface.NORMAL)
 
   private fun color(hex: String?, fallback: Int = Color.WHITE): Int =
     try {
-      if (hex.isNullOrBlank() || hex == "transparent") fallback else Color.parseColor(hex)
+      if (hex.isNullOrBlank() || hex == "transparent" || hex == "null") fallback else Color.parseColor(hex)
     } catch (_: IllegalArgumentException) {
       fallback
     }
@@ -57,6 +67,12 @@ class ScorePainter {
     paint.textAlign = align
   }
 
+  private fun fill(c: Int) {
+    paint.reset()
+    paint.isAntiAlias = true
+    paint.color = c
+  }
+
   private fun fit(s: String, maxWidth: Float): String {
     if (paint.measureText(s) <= maxWidth) return s
     var t = s
@@ -64,11 +80,11 @@ class ScorePainter {
     return "$t…"
   }
 
-  /** Clears and redraws. `celebration` is (label, colour, progress 0..1) or null. */
-  fun paint(model: JSONObject?, celebration: Triple<String, String, Float>?) {
+  /** Clears and redraws. */
+  fun paint(model: JSONObject?, celebration: Celebration?) {
     canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
     if (model != null) drawBar(model)
-    if (celebration != null) drawCelebration(celebration.first, color(celebration.second), celebration.third)
+    if (celebration != null) drawCelebration(celebration)
   }
 
   private fun drawBar(m: JSONObject) {
@@ -78,145 +94,232 @@ class ScorePainter {
     val ink = color(p.optString("text"))
     val muted = color(p.optString("muted"), Color.LTGRAY)
     val accent = color(p.optString("accent"), Color.YELLOW)
-    val banner = m.optString("banner", "").takeIf { it.isNotBlank() && it != "null" }
-    val corner = min(m.optDouble("corner", 14.0).toFloat(), 18f)
+    val strip = m.optJSONArray("strip")
+    val stripCount = strip?.length() ?: 0
+    val corner = min(m.optDouble("corner", 8.0).toFloat(), 8f)
 
-    val barH = 92f
+    val barH = 84f
+    val stripH = if (stripCount > 0) 30f else 0f
     val x0 = 40f
     val w = W - 80f
-    val y0 = H - barH - (if (banner != null) 64f else 30f)
+    val y0 = H - 28f - stripH - barH
     val bar = RectF(x0, y0, x0 + w, y0 + barH)
 
     // Shadow + background
-    paint.reset()
-    paint.isAntiAlias = true
-    paint.color = bg
-    paint.setShadowLayer(18f, 0f, 4f, Color.argb(90, 0, 0, 0))
+    fill(bg)
+    paint.setShadowLayer(22f, 0f, 4f, Color.argb(115, 0, 0, 0))
     canvas.drawRoundRect(bar, corner, corner, paint)
     paint.clearShadowLayer()
 
     canvas.save()
-    val clip = android.graphics.Path().apply { addRoundRect(bar, corner, corner, android.graphics.Path.Direction.CW) }
+    val clip = Path().apply { addRoundRect(bar, corner, corner, Path.Direction.CW) }
     canvas.clipPath(clip)
 
-    // Team block
+    // Team block with a slanted right edge
     val team = m.optJSONObject("team")
     val teamColour = color(team?.optString("colour"), Color.RED)
-    val teamW = 120f
-    paint.reset()
-    paint.color = teamColour
-    canvas.drawRect(x0, y0, x0 + teamW, y0 + barH, paint)
-    text(34f, bold, readableOn(teamColour), Paint.Align.CENTER)
-    canvas.drawText(team?.optString("short") ?: "", x0 + teamW / 2, y0 + barH / 2 + 12f, paint)
+    val teamW = 132f
+    fill(teamColour)
+    val slant = Path().apply {
+      moveTo(x0, y0)
+      lineTo(x0 + teamW, y0)
+      lineTo(x0 + teamW - SLANT, y0 + barH)
+      lineTo(x0, y0 + barH)
+      close()
+    }
+    canvas.drawPath(slant, paint)
+    text(36f, heavyItalic, readableOn(teamColour), Paint.Align.CENTER)
+    canvas.drawText((team?.optString("short") ?: "").uppercase(), x0 + (teamW - SLANT) / 2, y0 + barH / 2 + 13f, paint)
 
     // Score and overs
-    var x = x0 + teamW + 22f
+    var x = x0 + teamW + 14f
     val score = m.optString("score")
-    text(44f, bold, ink)
-    canvas.drawText(score, x, y0 + 52f, paint)
+    text(48f, heavy, ink)
+    canvas.drawText(score, x, y0 + 50f, paint)
     val scoreW = paint.measureText(score)
-    text(18f, normal, muted)
-    canvas.drawText("${m.optString("overs")} ov", x, y0 + 78f, paint)
-    x += max(scoreW, 110f) + 24f
+    text(17f, heavy, muted)
+    val overs = "${m.optString("overs")} OV · v ${m.optString("opponent").uppercase()}"
+    canvas.drawText(overs, x, y0 + 72f, paint)
+    x += max(scoreW, paint.measureText(overs)) + 26f
 
     // Batters panel
-    val bowlerW = 330f
+    val bowlerW = 340f
     val batW = x0 + w - bowlerW - x
-    paint.reset()
-    paint.color = panel
+    fill(panel)
     canvas.drawRect(x, y0, x + batW, y0 + barH, paint)
     val batters = m.optJSONArray("batters")
     for (i in 0 until (batters?.length() ?: 0)) {
       val b = batters!!.getJSONObject(i)
-      val y = y0 + 34f + i * 32f
+      val y = y0 + 34f + i * 30f
       val onStrike = b.optBoolean("onStrike")
       if (onStrike) {
-        paint.reset()
-        paint.isAntiAlias = true
-        paint.color = accent
-        canvas.drawCircle(x + 18f, y - 7f, 5f, paint)
+        fill(accent)
+        canvas.drawRect(x + 12f, y - 19f, x + 16f, y + 5f, paint)
       }
-      text(22f, if (onStrike) bold else normal, ink, Paint.Align.RIGHT)
-      val fig = "${b.optInt("runs")} (${b.optInt("balls")})"
-      canvas.drawText(fig, x + batW - 16f, y, paint)
-      val figW = paint.measureText(fig)
-      text(22f, if (onStrike) bold else normal, ink)
-      canvas.drawText(fit(b.optString("name"), batW - figW - 60f), x + 32f, y, paint)
+      val balls = b.optInt("balls").toString()
+      text(18f, normal, muted, Paint.Align.RIGHT)
+      val ballsW = paint.measureText(balls)
+      canvas.drawText(balls, x + batW - 16f, y, paint)
+      val runs = b.optInt("runs").toString()
+      text(24f, heavy, ink, Paint.Align.RIGHT)
+      canvas.drawText(runs, x + batW - 22f - ballsW, y, paint)
+      val figW = paint.measureText(runs) + ballsW + 10f
+      text(22f, if (onStrike) heavy else normal, ink)
+      canvas.drawText(fit(b.optString("name").uppercase(), batW - figW - 50f), x + 26f, y, paint)
     }
 
     // Bowler + this over
-    val bx = x0 + w - bowlerW + 16f
-    text(19f, bold, ink)
+    val bx = x0 + w - bowlerW + 18f
     val bowler = m.optJSONObject("bowler")
-    val bowlerLine = if (bowler != null) "${bowler.optString("name")}  ${bowler.optString("figures")}" else m.optString("opponent")
-    canvas.drawText(fit(bowlerLine, bowlerW - 32f), bx, y0 + 32f, paint)
+    val bowlerName = (if (bowler != null) bowler.optString("name") else m.optString("opponent")).uppercase()
+    val figures = bowler?.optString("figures") ?: ""
+    text(19f, heavy, accent)
+    val figW = if (figures.isNotEmpty()) paint.measureText(figures) + 10f else 0f
+    text(19f, heavy, ink)
+    val shown = fit(bowlerName, bowlerW - 36f - figW)
+    canvas.drawText(shown, bx, y0 + 30f, paint)
+    if (figures.isNotEmpty()) {
+      val nameW = paint.measureText(shown)
+      text(19f, heavy, accent)
+      canvas.drawText(figures, bx + nameW + 10f, y0 + 30f, paint)
+    }
     var cx = bx
     val chips = m.optJSONArray("chips")
-    val from = max(0, (chips?.length() ?: 0) - 8)
-    for (i in from until (chips?.length() ?: 0)) cx += chip(chips!!.getJSONObject(i), cx, y0 + 48f, 30f) + 6f
+    val n = chips?.length() ?: 0
+    val from = max(0, n - 8)
+    for (i in from until n) {
+      val size = if (i == n - 1) 32f else 30f
+      cx += chip(chips!!.getJSONObject(i), cx, y0 + 44f - (size - 30f) / 2f, size) + 6f
+    }
+
+    // Light from above, team colour along the top edge
+    paint.reset()
+    paint.shader = LinearGradient(
+      0f, y0, 0f, y0 + barH,
+      intArrayOf(Color.argb(26, 255, 255, 255), Color.argb(0, 255, 255, 255), Color.argb(46, 0, 0, 0)),
+      floatArrayOf(0f, 0.5f, 1f),
+      Shader.TileMode.CLAMP,
+    )
+    canvas.drawRect(bar, paint)
+    paint.shader = null
+    fill(teamColour)
+    canvas.drawRect(x0, y0, x0 + w, y0 + 4f, paint)
     canvas.restore()
 
-    // Banner under the bar
-    if (banner != null) {
-      text(20f, bold, readableOn(accent))
-      val bw = paint.measureText(banner) + 32f
-      paint.reset()
-      paint.isAntiAlias = true
-      paint.color = accent
-      val r = RectF(x0, y0 + barH + 10f, x0 + bw, y0 + barH + 46f)
-      canvas.drawRoundRect(r, 12f, 12f, paint)
-      text(20f, bold, readableOn(accent))
-      canvas.drawText(banner, x0 + 16f, y0 + barH + 35f, paint)
+    // Information strip
+    if (stripCount > 0) {
+      val sy = y0 + barH + 6f
+      val h = stripH - 6f
+      text(17f, heavy, ink)
+      val widths = FloatArray(stripCount) { paint.measureText(strip!!.getJSONObject(it).optString("text")) + 28f }
+      fill(bg)
+      canvas.drawRoundRect(RectF(x0, sy, x0 + widths.sum(), sy + h), 4f, 4f, paint)
+      var sx = x0
+      var prevHot = false
+      for (i in 0 until stripCount) {
+        val s = strip!!.getJSONObject(i)
+        val hot = s.optBoolean("hot")
+        val sw = widths[i]
+        if (hot) {
+          fill(accent)
+          canvas.drawRect(sx, sy, sx + sw, sy + h, paint)
+        } else if (i > 0 && !prevHot) {
+          fill(panel)
+          canvas.drawRect(sx, sy + 5f, sx + 1.5f, sy + h - 5f, paint)
+        }
+        text(17f, heavy, if (hot) readableOn(accent) else ink)
+        canvas.drawText(s.optString("text"), sx + 14f, sy + h / 2f + 6f, paint)
+        sx += sw
+        prevHot = hot
+      }
     }
   }
 
   private fun chip(c: JSONObject, x: Float, y: Float, size: Float): Float {
     val label = c.optString("label")
-    text(size * 0.48f, bold, color(c.optString("fg")), Paint.Align.CENTER)
+    text(size * 0.5f, heavy, color(c.optString("fg")), Paint.Align.CENTER)
     val w = max(size, paint.measureText(label) + size * 0.5f)
     val r = RectF(x, y, x + w, y + size)
     val bg = c.optString("bg")
     if (bg != "transparent") {
-      paint.reset()
-      paint.isAntiAlias = true
-      paint.color = color(bg)
+      fill(color(bg))
       canvas.drawRoundRect(r, size / 2, size / 2, paint)
     }
     val border = c.optString("border", "")
     if (border.isNotBlank() && border != "null") {
-      paint.reset()
-      paint.isAntiAlias = true
+      fill(color(border))
       paint.style = Paint.Style.STROKE
       paint.strokeWidth = 2f
-      paint.color = color(border)
       canvas.drawRoundRect(r, size / 2, size / 2, paint)
     }
-    text(size * 0.48f, bold, color(c.optString("fg")), Paint.Align.CENTER)
-    canvas.drawText(label, x + w / 2, y + size / 2 + size * 0.17f, paint)
+    text(size * 0.5f, heavy, color(c.optString("fg")), Paint.Align.CENTER)
+    canvas.drawText(label, x + w / 2, y + size / 2 + size * 0.18f, paint)
     return w
   }
 
-  private fun drawCelebration(label: String, colour: Int, t: Float) {
-    val appear = min(1f, t / 0.18f)
-    val leave = if (t > 0.82f) (1f - t) / 0.18f else 1f
-    val alpha = max(0f, min(appear, leave))
-    val back = 1.7f
-    val k = appear - 1f
-    val scale = 0.6f + 0.4f * (1f + (back + 1f) * k.pow(3) + back * k.pow(2))
-    canvas.save()
-    canvas.translate(W / 2f, H * 0.42f)
-    canvas.scale(scale, scale)
-    text(96f, bold, readableOn(colour), Paint.Align.CENTER)
-    val w = paint.measureText(label) + 120f
-    paint.reset()
-    paint.isAntiAlias = true
-    paint.color = colour
-    paint.alpha = (alpha * 255).toInt()
-    paint.setShadowLayer(30f, 0f, 6f, Color.argb((alpha * 100).toInt(), 0, 0, 0))
-    canvas.drawRoundRect(RectF(-w / 2, -76f, w / 2, 76f), 76f, 76f, paint)
-    text(96f, bold, readableOn(colour), Paint.Align.CENTER)
-    paint.alpha = (alpha * 255).toInt()
-    canvas.drawText(label, 0f, 34f, paint)
-    canvas.restore()
+  private fun easeOut(t: Float) = 1f - (1f - t).pow(3)
+  private fun easeIn(t: Float) = t.pow(3)
+
+  /** Full-width sweep: accent stripe and colour band in from the left, hold with a glint, out right. */
+  private fun drawCelebration(c: Celebration) {
+    val t = c.t
+    val inEnd = 0.16f
+    val outStart = 0.84f
+    val w = W.toFloat()
+    val offset = when {
+      t < inEnd -> -w * (1f - easeOut(t / inEnd))
+      t > outStart -> w * easeIn((t - outStart) / (1f - outStart))
+      else -> 0f
+    }
+    val lag = if (t < inEnd) -w * (1f - easeOut(min(1f, t / (inEnd * 0.8f)))) else offset
+    val cy = H * 0.4f
+    val h = 150f
+    val colour = color(c.colour, Color.BLUE)
+    val accent = color(c.accent, Color.YELLOW)
+
+    fill(accent)
+    paint.alpha = 242
+    canvas.drawPath(Path().apply {
+      moveTo(lag - 10f, cy - h / 2 - 10f)
+      lineTo(lag + w + 30f, cy - h / 2 - 10f)
+      lineTo(lag + w - 30f, cy + h / 2 + 10f)
+      lineTo(lag - 70f, cy + h / 2 + 10f)
+      close()
+    }, paint)
+
+    fill(colour)
+    paint.setShadowLayer(30f, 0f, 6f, Color.argb(115, 0, 0, 0))
+    canvas.drawPath(Path().apply {
+      moveTo(offset - 20f, cy - h / 2)
+      lineTo(offset + w + 100f, cy - h / 2)
+      lineTo(offset + w + 20f, cy + h / 2)
+      lineTo(offset - 100f, cy + h / 2)
+      close()
+    }, paint)
+    paint.clearShadowLayer()
+
+    if (t > inEnd && t < outStart) {
+      val g = (t - inEnd) / (outStart - inEnd)
+      val gx = offset - 200f + g * (w + 400f)
+      paint.reset()
+      paint.shader = LinearGradient(
+        gx - 120f, 0f, gx + 120f, 0f,
+        intArrayOf(Color.argb(0, 255, 255, 255), Color.argb(56, 255, 255, 255), Color.argb(0, 255, 255, 255)),
+        null,
+        Shader.TileMode.CLAMP,
+      )
+      canvas.drawRect(offset, cy - h / 2, offset + w, cy + h / 2, paint)
+      paint.shader = null
+    }
+
+    val ink = readableOn(colour)
+    val hasSub = c.sub.isNotBlank()
+    text(104f, heavyItalic, ink, Paint.Align.CENTER)
+    canvas.drawText(c.label, offset + w / 2, cy + 36f - (if (hasSub) 14f else 0f), paint)
+    if (hasSub) {
+      text(26f, heavy, ink, Paint.Align.CENTER)
+      paint.alpha = 235
+      canvas.drawText(c.sub, offset + w / 2, cy + 59f, paint)
+    }
   }
 }

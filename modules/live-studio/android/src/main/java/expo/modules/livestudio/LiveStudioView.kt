@@ -24,7 +24,7 @@ import org.json.JSONObject
  *   streaming  – true to go live, false to stop
  *   facing     – "back" | "front"
  *   overlay    – JSON of the app's score model
- *   celebration– JSON {id,label,colour}; a new id plays the FOUR / SIX / WICKET banner once
+ *   celebration– JSON {id,label,colour,sub,accent}; a new id plays the FOUR / SIX / WICKET sweep once
  * and reports back through onStatus.
  */
 class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(context, appContext), SurfaceHolder.Callback {
@@ -43,7 +43,7 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   private var wantLive = false
   private var facing = CameraHelper.Facing.BACK
   private var model: JSONObject? = null
-  private var celebration: Triple<String, String, Float>? = null
+  private var celebration: Celebration? = null
   private var lastCelebrationId: String? = null
   private var animator: ValueAnimator? = null
   private var surfaceReady = false
@@ -129,12 +129,14 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     if (first) return // the banner state present when the view opens is history, not news
     val label = c.optString("label")
     val colour = c.optString("colour")
+    val sub = c.optString("sub", "")
+    val accent = c.optString("accent", "")
     animator?.cancel()
     animator = ValueAnimator.ofFloat(0f, 1f).apply {
       duration = 2400
       interpolator = LinearInterpolator()
       addUpdateListener {
-        celebration = Triple(label, colour, it.animatedValue as Float)
+        celebration = Celebration(label, colour, sub, accent, it.animatedValue as Float)
         repaint()
       }
       addListener(object : android.animation.AnimatorListenerAdapter() {

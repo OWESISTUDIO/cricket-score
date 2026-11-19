@@ -51,3 +51,45 @@ describe('score bar on the stream', () => {
     expect(celebrationFor(lastBall(st), P)).toBeNull();
   });
 });
+
+describe('broadcast strip and big moments', () => {
+  const P2 = { six: '#7c3aed', four: '#2563a8', wicket: '#c2412d', accent: '#f4c430', panel: '#15244b' } as never;
+  const long: MatchSetup = { ...setup, overs: 20 };
+  function playLong(events: MatchEvent[]) {
+    const done: MatchEvent[] = [];
+    for (const e of events) {
+      const p = problemWith(replay(long, done), e);
+      if (p) throw new Error(`${p}: ${JSON.stringify(e)}`);
+      done.push(e);
+    }
+    return replay(long, done);
+  }
+
+  it('strip shows the run rate and the partnership since the last wicket', async () => {
+    const { stripFor } = await import('../src/design/scoreModel');
+    const st = playLong([open, ball(4, { boundary: true }), ball(2), ball(0, { wicket: { kind: 'bowled', out: 'A1' } }), { type: 'batter', player: 'A3', onStrike: true }, ball(1)]);
+    const texts = stripFor(st).map((s) => s.text);
+    expect(texts).toContain('CRR 10.50'); // 7 runs off 4 balls
+    expect(texts).toContain("P'SHIP 1 (1)");
+  });
+
+  it('a fifty beats the six that made it; the sweep names who did it', async () => {
+    const { momentFor } = await import('../src/design/scoreModel');
+    const six = ball(6, { boundary: true });
+    // Over 1: A1 hits six sixes (36). Over 2: A2 takes a single, A1 hits 6, 6 (48) then a four (52).
+    const st = playLong([open, six, six, six, six, six, six, { type: 'bowler', player: 'B2' }, ball(1), six, six, ball(4, { boundary: true })]);
+    const m = momentFor(st, P2);
+    expect(m?.label).toBe('FIFTY');
+    expect(m?.sub).toBe('A 1 · 52 (9)');
+  });
+
+  it('a six names the batter; a wicket says how; retired says nothing', async () => {
+    const { momentFor } = await import('../src/design/scoreModel');
+    expect(momentFor(playLong([open, ball(6, { boundary: true })]), P2)).toMatchObject({ label: 'SIX', sub: 'A 1' });
+    expect(momentFor(playLong([open, ball(0, { wicket: { kind: 'caught', out: 'A1', fielder: 'B3' } })]), P2)).toMatchObject({
+      label: 'WICKET',
+      sub: 'A 1 · CAUGHT · 0 (1)',
+    });
+    expect(momentFor(playLong([open, ball(1)]), P2)).toBeNull();
+  });
+});

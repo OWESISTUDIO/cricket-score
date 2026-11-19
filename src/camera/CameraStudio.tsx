@@ -3,7 +3,7 @@ import { failureText } from './failureText';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { PermissionsAndroid, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { LiveStudioView, type LiveStatusEvent } from '../../modules/live-studio';
-import { celebrationFor, deliveries, lastBall, scoreModel } from '@/design/scoreModel';
+import { deliveries, momentFor, scoreModel } from '@/design/scoreModel';
 import { ScoringPanel } from '@/scoring/ScoringPanel';
 import { stateOf, type StoredMatch } from '@/store/matches';
 import { ingestUrls, loadStreamKeys, saveStreamKeys, type StreamKeys } from '@/store/streamKeys';
@@ -35,8 +35,8 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
   useEffect(() => {
     const forward = count > seen.current;
     seen.current = count;
-    const c = forward ? celebrationFor(lastBall(state), model.palette) : null;
-    if (c) setCelebration(JSON.stringify({ id: `${String(count)}-${String(Date.now())}`, label: c.label, colour: c.colour }));
+    const c = forward ? momentFor(state, model.palette) : null;
+    if (c) setCelebration(JSON.stringify({ id: `${String(count)}-${String(Date.now())}`, ...c }));
   }, [count, state, model.palette]);
 
   useEffect(() => {

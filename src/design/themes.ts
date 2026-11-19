@@ -27,6 +27,13 @@ export interface Design {
 
 export const DESIGNS: Design[] = [
   {
+    // TV-style default: deep navy, gold for what matters, sharp edges.
+    id: 'broadcast',
+    name: 'Broadcast',
+    shape: 'sharp',
+    palette: { bg: '#0A1430', panel: '#15244B', text: '#FFFFFF', muted: '#A7B4D4', accent: '#F4C430', four: '#1A6FD1', six: '#7E3FD8', wicket: '#D7263D' },
+  },
+  {
     id: 'stadium',
     name: 'Stadium',
     shape: 'soft',
