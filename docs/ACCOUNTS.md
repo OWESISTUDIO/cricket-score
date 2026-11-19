@@ -53,3 +53,12 @@ Stream key wala raasta "Advanced" mein rahega aur bilkul kaam karta rahega.
 
 Login ke tokens phone ke secure storage mein rakhe jayenge (doosri apps nahi parh saktin). Koi
 password ya secret app ke code mein nahi hoga.
+
+## Status (19 Nov 2026)
+
+- Google Cloud project "cricket-with-moosa" and Meta app "Cricket with Moosa" (App ID 1442839851358172) are set up, both in **testing** mode. Public IDs live in `src/accounts/config.ts`.
+- In the app: camera, then **Jagah**. For each of YouTube and Facebook choose *Band*, *Account se* (connect once, no stream key) or *Stream key* (with a link to where the key is).
+- Facebook Login for Business: create a configuration (User access token; publish_video, pages_manage_posts, pages_read_engagement, pages_show_list, public_profile) and put its ID in `META.configId`. Until then the classic scope list is sent.
+- Redirect for Facebook: `fb1442839851358172://authorize` (registered as an app scheme).
+- Next APK needs `npx expo prebuild` first (new native modules: Google sign-in, secure store).
+- Open for everyone needs the website + privacy policy, then Google verification and Meta business verification + App Review (about 1 to 6 weeks).

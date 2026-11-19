@@ -1,5 +1,6 @@
 import { router } from 'expo-router';
 import { failureText } from './failureText';
+import { LiveSetup } from './LiveSetup';
 import { OverlayCapture } from './OverlayCapture';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { PermissionsAndroid, Platform, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
@@ -10,6 +11,10 @@ import { ScoringPanel } from '@/scoring/ScoringPanel';
 import { useVoiceCommentary, useVoicePrefs, setVoicePrefs } from '@/scoring/Voice';
 import { stateOf, type StoredMatch } from '@/store/matches';
 import { ingestUrls, loadStreamKeys, saveStreamKeys, type StreamKeys } from '@/store/streamKeys';
+import { facebookSaved, loadPlan, savePlan, youTubeToken, type LivePlan } from '@/accounts/auth';
+import { AccountError, accountText } from '@/accounts/errors';
+import { startFacebook } from '@/accounts/facebookApi';
+import { startYouTube, type LiveSession } from '@/accounts/youtubeApi';
 
 type Dest = 'youtube' | 'facebook';
 type DestState = LiveStatusEvent['state'] | 'off';
@@ -26,7 +31,13 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
   useVoiceCommentary(match.setup, match.events);
   const [granted, setGranted] = useState(Platform.OS !== 'android');
   const [keys, setKeys] = useState<StreamKeys | null>(null);
+  const [plan, setPlan] = useState<LivePlan | null>(null);
+  const [title, setTitle] = useState(`${match.setup.teams[0].name} vs ${match.setup.teams[1].name}`);
   const [editKeys, setEditKeys] = useState(false);
+  // The addresses the stream is sent to, fixed when "Live" is pressed (accounts make new ones).
+  const [liveUrls, setLiveUrls] = useState<[string, string]>(['', '']);
+  const [preparing, setPreparing] = useState(false);
+  const sessions = useRef<LiveSession[]>([]);
   const [streaming, setStreaming] = useState(false);
   const [facing, setFacing] = useState<'back' | 'front'>('back');
   const [scoring, setScoring] = useState(true);
@@ -50,7 +61,10 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
   }, [count, state, model.palette]);
 
   useEffect(() => {
-    void loadStreamKeys().then(setKeys);
+    void loadStreamKeys().then(async (k) => {
+      setKeys(k);
+      setPlan(await loadPlan({ youtube: !!k.youtube.trim(), facebook: !!k.facebook.trim() }));
+    });
     if (Platform.OS === 'android') {
       void PermissionsAndroid.requestMultiple([PermissionsAndroid.PERMISSIONS.CAMERA, PermissionsAndroid.PERMISSIONS.RECORD_AUDIO]).then((r) =>
         setGranted(Object.values(r).every((v) => v === PermissionsAndroid.RESULTS.GRANTED)),
@@ -63,6 +77,62 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
     }
   }, []);
 
+  /**
+   * Works out where the video goes: a stream key is used as it is; a connected account first
+   * creates the live on YouTube / Facebook. One platform failing never stops the other.
+   */
+  async function goLive() {
+    if (preparing || !plan || !keys) return;
+    if (plan.youtube === 'off' && plan.facebook === 'off') {
+      setEditKeys(true);
+      return;
+    }
+    setPreparing(true);
+    setMessage(null);
+    const u: [string, string] = ['', ''];
+    const made: LiveSession[] = [];
+    const problems: string[] = [];
+    const keyed = ingestUrls(keys);
+    if (plan.youtube === 'key') u[0] = keyed[0];
+    if (plan.facebook === 'key') u[1] = keyed[1];
+    if (plan.youtube === 'account') {
+      try {
+        const s = await startYouTube(await youTubeToken(), { title, privacy: plan.privacy });
+        made.push(s);
+        u[0] = s.url;
+      } catch (e) {
+        problems.push(accountText('YouTube', e));
+      }
+    }
+    if (plan.facebook === 'account') {
+      try {
+        const target = (await facebookSaved()).find((t) => t.id === plan.fbTargetId);
+        if (!target) throw new AccountError('no-target');
+        const s = await startFacebook(target, title);
+        made.push(s);
+        u[1] = s.url;
+      } catch (e) {
+        problems.push(accountText('Facebook', e));
+      }
+    }
+    sessions.current = made;
+    setPreparing(false);
+    if (problems.length) setMessage(problems.join('\n'));
+    if (!u[0] && !u[1]) {
+      if (!problems.length) setEditKeys(true);
+      return;
+    }
+    setLiveUrls(u);
+    setStreaming(true);
+  }
+
+  function stop() {
+    setStreaming(false);
+    const ending = sessions.current;
+    sessions.current = [];
+    for (const s of ending) void s.end();
+  }
+
   if (!granted) {
     return (
       <Center>
@@ -72,10 +142,9 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
     );
   }
 
-  const urls = keys ? ingestUrls(keys) : (['', ''] as [string, string]);
   const anyLive = dest.youtube === 'live' || dest.facebook === 'live';
   const badge = (d: Dest) => {
-    if (!urls[d === 'youtube' ? 0 : 1]) return '—';
+    if (!plan || plan[d] === 'off') return '—';
     const s = dest[d];
     return s === 'live' ? 'LIVE' : s === 'connecting' || s === 'retrying' ? '…' : s === 'failed' ? '!' : '○';
   };
@@ -84,7 +153,7 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
     <View style={{ flex: 1, backgroundColor: '#000' }}>
       <LiveStudioView
         style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
-        urls={urls}
+        urls={liveUrls}
         streaming={streaming}
         facing={facing}
         overlay={JSON.stringify(model)}
@@ -106,19 +175,12 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
         <Badge text={`FB ${badge('facebook')}`} live={dest.facebook === 'live'} />
         <View style={{ flex: 1 }} />
         <Ctl label="⟲" onPress={() => setFacing((f) => (f === 'back' ? 'front' : 'back'))} />
-        <Ctl label="Keys" onPress={() => setEditKeys(true)} />
+        <Ctl label="Jagah" onPress={() => setEditKeys(true)} />
         <Ctl label={voice.on ? "Aawaz on" : "Aawaz off"} tone={voice.on ? "#D10F25" : undefined} onPress={() => setVoicePrefs({ on: !voice.on })} />
         {streaming ? (
-          <Ctl label="■ Band" tone="#E5383B" onPress={() => setStreaming(false)} />
+          <Ctl label="■ Band" tone="#E5383B" onPress={stop} />
         ) : (
-          <Ctl
-            label="● Live"
-            tone="#1E7A4C"
-            onPress={() => {
-              if (!urls[0] && !urls[1]) setEditKeys(true);
-              else setStreaming(true);
-            }}
-          />
+          <Ctl label={preparing ? 'Tayyari…' : '● Live'} tone="#1E7A4C" onPress={() => void goLive()} />
         )}
       </View>
       {message ? (
@@ -148,13 +210,18 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
         </View>
       )}
 
-      {editKeys && keys ? (
-        <KeysForm
+      {editKeys && keys && plan ? (
+        <LiveSetup
           keys={keys}
+          plan={plan}
+          title={title}
           onClose={() => setEditKeys(false)}
-          onSave={async (k) => {
+          onSave={async (k, pl, name) => {
             await saveStreamKeys(k);
+            await savePlan(pl);
             setKeys(k);
+            setPlan(pl);
+            setTitle(name);
             setEditKeys(false);
           }}
         />
@@ -163,35 +230,6 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
   );
 }
 
-function KeysForm({ keys, onSave, onClose }: { keys: StreamKeys; onSave: (k: StreamKeys) => Promise<void>; onClose: () => void }) {
-  const [yt, setYt] = useState(keys.youtube);
-  const [fb, setFb] = useState(keys.facebook);
-  const field = (label: string, hint: string, value: string, set: (v: string) => void) => (
-    <View style={{ gap: 4 }}>
-      <Text style={{ fontWeight: '800' }}>{label}</Text>
-      <Text style={{ color: '#56645C', fontSize: 12 }}>{hint}</Text>
-      <TextInput value={value} onChangeText={set} autoCapitalize="none" autoCorrect={false} secureTextEntry placeholder="Stream key paste karein" style={{ borderWidth: 1, borderColor: '#DCE3D8', borderRadius: 12, padding: 12 }} />
-    </View>
-  );
-  return (
-    <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.7)', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-      <ScrollView style={{ width: '100%', maxWidth: 480 }} contentContainerStyle={{ backgroundColor: '#FFF', borderRadius: 18, padding: 18, gap: 14 }}>
-        <Text style={{ fontWeight: '900', fontSize: 18 }}>Stream keys</Text>
-        {field('YouTube', 'YouTube Studio → Create → Go live → Stream key', yt, setYt)}
-        {field('Facebook', 'Facebook → Live video → Streaming software → Stream key', fb, setFb)}
-        <Text style={{ color: '#56645C', fontSize: 12 }}>Jo khaali chhorenge wahan live nahi jayega. Keys sirf is phone mein rehti hain.</Text>
-        <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10 }}>
-          <Pressable onPress={onClose} style={{ padding: 12 }}>
-            <Text style={{ fontWeight: '700' }}>Rehne dein</Text>
-          </Pressable>
-          <Pressable onPress={() => void onSave({ youtube: yt, facebook: fb })} style={{ backgroundColor: '#1E7A4C', paddingHorizontal: 18, paddingVertical: 12, borderRadius: 12 }}>
-            <Text style={{ color: '#FFF', fontWeight: '800' }}>Mehfooz karein</Text>
-          </Pressable>
-        </View>
-      </ScrollView>
-    </View>
-  );
-}
 
 function Center({ children }: { children: ReactNode }) {
   return <View style={{ flex: 1, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center', padding: 24 }}>{children}</View>;

@@ -1,0 +1,62 @@
+import { AccountError } from './errors';
+
+/** A live started through an account: where to send the video, and how to finish it there. */
+export interface LiveSession {
+  url: string;
+  watchUrl: string;
+  end: () => Promise<void>;
+}
+
+export type Privacy = 'public' | 'unlisted';
+type Fetch = typeof fetch;
+const YT = 'https://www.googleapis.com/youtube/v3';
+
+function youTubeError(status: number, body: unknown): AccountError {
+  const err = (body as { error?: { errors?: Array<{ reason?: string }>; message?: string } } | null)?.error;
+  const reason = err?.errors?.[0]?.reason ?? '';
+  if (status === 401) return new AccountError('expired', reason);
+  if (/liveStreamingNotEnabled|livePermissionBlocked|insufficientLivePermissions|liveBroadcastNotEnabled/i.test(reason)) return new AccountError('not-enabled', reason);
+  if (status === 403) return new AccountError('denied', reason || (err?.message ?? ''));
+  return new AccountError('other', reason || String(status));
+}
+
+async function call<T>(f: Fetch, token: string, method: string, path: string, body?: unknown): Promise<T> {
+  const r = await f(`${YT}${path}`, {
+    method,
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const json: unknown = await r.json().catch(() => null);
+  if (!r.ok) throw youTubeError(r.status, json);
+  return json as T;
+}
+
+/**
+ * Makes a broadcast on the signed-in channel, a stream for it, binds the two and returns the
+ * RTMP address. The broadcast starts by itself when video arrives and ends when it stops.
+ */
+export async function startYouTube(token: string, opts: { title: string; privacy: Privacy }, f: Fetch = fetch): Promise<LiveSession> {
+  const title = opts.title.trim().slice(0, 100) || 'Cricket live';
+  const broadcast = await call<{ id: string }>(f, token, 'POST', '/liveBroadcasts?part=snippet,status,contentDetails', {
+    snippet: { title, scheduledStartTime: new Date().toISOString() },
+    status: { privacyStatus: opts.privacy, selfDeclaredMadeForKids: false },
+    contentDetails: { enableAutoStart: true, enableAutoStop: true, latencyPreference: 'low', monitorStream: { enableMonitorStream: false } },
+  });
+  const stream = await call<{ id: string; cdn: { ingestionInfo: { ingestionAddress: string; streamName: string } } }>(
+    f,
+    token,
+    'POST',
+    '/liveStreams?part=snippet,cdn,contentDetails',
+    { snippet: { title }, cdn: { ingestionType: 'rtmp', resolution: 'variable', frameRate: 'variable' }, contentDetails: { isReusable: false } },
+  );
+  await call(f, token, 'POST', `/liveBroadcasts/bind?id=${encodeURIComponent(broadcast.id)}&part=id,contentDetails&streamId=${encodeURIComponent(stream.id)}`);
+  const info = stream.cdn.ingestionInfo;
+  return {
+    url: `${info.ingestionAddress.replace(/\/$/, '')}/${info.streamName}`,
+    watchUrl: `https://youtu.be/${broadcast.id}`,
+    end: async () => {
+      // Auto-stop also ends it once the video stops; this just makes it immediate.
+      await call(f, token, 'POST', `/liveBroadcasts/transition?broadcastStatus=complete&id=${encodeURIComponent(broadcast.id)}&part=status`).catch(() => undefined);
+    },
+  };
+}
