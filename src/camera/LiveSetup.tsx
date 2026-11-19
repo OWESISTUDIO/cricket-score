@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Linking, Pressable, ScrollView, View } from 'react-native';
 import {
@@ -148,7 +149,12 @@ export function LiveSetup({
             <Text style={{ color: RED, fontWeight: '600' }}>{note}</Text>
           </View>
         ) : null}
-        <Text style={{ color: MUTED, fontSize: 12 }}>Login aur keys sirf is phone mein rehti hain.</Text>
+        <Text style={{ color: MUTED, fontSize: 12 }}>
+          Login aur keys sirf is phone mein rehti hain.{' '}
+          <Text style={{ color: MUTED, fontSize: 12, textDecorationLine: 'underline' }} onPress={() => router.push('/privacy')}>
+            Privacy policy
+          </Text>
+        </Text>
 
         <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10 }}>
           <Pressable onPress={onClose} style={{ paddingHorizontal: 16, paddingVertical: 12 }}>
