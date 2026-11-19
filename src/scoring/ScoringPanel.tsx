@@ -1,5 +1,5 @@
 import { type ReactNode, useRef, useState } from 'react';
-import { Alert, Modal, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Alert, Modal, Platform, Pressable, ScrollView, Vibration, View } from 'react-native';
 import { Text } from '@/ui/Text';
 import type { DismissalKind, Extra, MatchEvent, MatchState, NoBallRunsFrom, PlayerId } from '@/engine/types';
 import { readableOn } from '@/design/themes';
@@ -147,26 +147,39 @@ export function ScoringPanel({ match, state, compact }: { match: StoredMatch; st
   );
 }
 
-function Key({ label, sub, onPress, bg, fg, big }: { label: string; sub?: string; onPress: () => void; bg: string; fg: string; big?: boolean }) {
+/** A short tick under the finger on phones, so a scorer feels every entry go in. */
+function tick(strong = false): void {
+  if (Platform.OS === 'android') Vibration.vibrate(strong ? 35 : 12);
+}
+
+function Key({ label, sub, onPress, bg, fg, big, strong }: { label: string; sub?: string; onPress: () => void; bg: string; fg: string; big?: boolean; strong?: boolean }) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={sub ? `${label} ${sub}` : label}
-      onPress={onPress}
+      onPress={() => {
+        tick(strong);
+        onPress();
+      }}
       style={({ pressed }) => ({
         flexGrow: 1,
         flexBasis: '22%',
-        height: big ? 66 : 52,
-        borderRadius: radius.md,
+        height: big ? 70 : 54,
+        borderRadius: 20,
         backgroundColor: bg,
         alignItems: 'center',
         justifyContent: 'center',
-        opacity: pressed ? 0.8 : 1,
-        transform: [{ scale: pressed ? 0.96 : 1 }],
+        opacity: pressed ? 0.85 : 1,
+        transform: [{ scale: pressed ? 0.94 : 1 }],
+        shadowColor: '#000',
+        shadowOpacity: pressed ? 0.04 : 0.1,
+        shadowRadius: 8,
+        shadowOffset: { width: 0, height: 3 },
+        elevation: pressed ? 1 : 3,
       })}
     >
-      <Text style={{ color: fg, fontSize: big ? 26 : 16, fontWeight: '900' }}>{label}</Text>
-      {sub ? <Text style={{ color: fg, fontSize: 10, fontWeight: '700', opacity: 0.8 }}>{sub}</Text> : null}
+      <Text style={{ color: fg, fontSize: big ? 28 : 16, fontWeight: '800' }}>{label}</Text>
+      {sub ? <Text style={{ color: fg, fontSize: 10, fontWeight: '700', opacity: 0.85, letterSpacing: 1 }}>{sub}</Text> : null}
     </Pressable>
   );
 }
@@ -188,13 +201,13 @@ function Keypad({
     <View style={{ gap: 8 }}>
       <View style={{ flexDirection: 'row', gap: 8 }}>
         {[0, 1, 2, 3].map((r) => (
-          <Key key={r} big={!compact} label={r === 0 ? '0' : String(r)} sub={r === 0 ? 'dot' : undefined} bg={c.surface2} fg={c.text} onPress={() => onRuns(r)} />
+          <Key key={r} big={!compact} label={r === 0 ? '0' : String(r)} sub={r === 0 ? 'dot' : undefined} bg={c.surface} fg={c.text} onPress={() => onRuns(r)} />
         ))}
       </View>
       <View style={{ flexDirection: 'row', gap: 8 }}>
-        <Key big={!compact} label="4" sub="FOUR" bg={c.four} fg={readableOn(c.four)} onPress={() => onRuns(4)} />
-        <Key big={!compact} label="6" sub="SIX" bg={c.six} fg={readableOn(c.six)} onPress={() => onRuns(6)} />
-        <Key big={!compact} label="OUT" bg={c.danger} fg={readableOn(c.danger)} onPress={onWicket} />
+        <Key big={!compact} strong label="4" sub="FOUR" bg={c.four} fg={readableOn(c.four)} onPress={() => onRuns(4)} />
+        <Key big={!compact} strong label="6" sub="SIX" bg={c.six} fg={readableOn(c.six)} onPress={() => onRuns(6)} />
+        <Key big={!compact} strong label="OUT" bg={c.danger} fg={readableOn(c.danger)} onPress={onWicket} />
       </View>
       <View style={{ flexDirection: 'row', gap: 8 }}>
         <Key label="Wide" bg={c.accentSoft} fg={c.accent} onPress={() => onExtra('wide')} />

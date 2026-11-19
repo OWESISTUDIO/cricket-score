@@ -9,6 +9,7 @@ import {
   Poppins_800ExtraBold_Italic,
   useFonts,
 } from '@expo-google-fonts/poppins';
+import { Ionicons } from '@expo/vector-icons';
 import { Stack, router, type ErrorBoundaryProps } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
@@ -32,6 +33,9 @@ export default function RootLayout() {
     Poppins_700Bold_Italic,
     Poppins_800ExtraBold,
     Poppins_800ExtraBold_Italic,
+    // Icon font loads with the rest, so a slow first fetch is waited for (or skipped) here
+    // instead of surfacing as an error from inside an icon.
+    ...Ionicons.font,
   });
 
   useEffect(() => {

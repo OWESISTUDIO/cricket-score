@@ -51,7 +51,8 @@
             "minSdkVersion": 24
           }
         }
-      ]
+      ],
+      "expo-audio"
     ],
     "experiments": {
       "typedRoutes": true,
