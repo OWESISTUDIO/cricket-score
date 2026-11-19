@@ -66,6 +66,7 @@ function check(st: MatchState, where: string) {
 describe('engine fuzz', () => {
   it('200 random matches keep the scorebook consistent after every entry', () => {
     let finished = 0;
+    let totalUndos = 0;
     for (let seed = 1; seed <= 200; seed++) {
       const r = rng(seed);
       const n = 2 + Math.floor(r() * 10);
@@ -79,17 +80,39 @@ describe('engine fuzz', () => {
       };
       const events: MatchEvent[] = [];
       let st = replay(setup, events);
+      let undos = 0;
+      // The scorebook as it stood after each number of entries, to compare an undo against.
+      const before: MatchState[] = [st];
       for (let i = 0; i < 400 && !st.result; i++) {
+        // Now and then the scorer undoes the last entry; the state must be exactly what the
+        // shorter list gives, and the next entry starts from there.
+        if (events.length > 1 && r() < 0.08) {
+          events.pop();
+          undos++;
+          const back = replay(setup, events);
+          expect(back, `seed ${String(seed)} undo`).toEqual(before[events.length]);
+          before.length = events.length + 1;
+          st = back;
+          check(st, `seed ${String(seed)} after undo ${String(i)}`);
+          continue;
+        }
         let e = next(st, r);
         if (problemWith(st, e)) e = { type: 'ball', runs: 0 };
         if (problemWith(st, e)) break;
         events.push(e);
         st = replay(setup, events);
+        before[events.length] = st;
         check(st, `seed ${String(seed)} event ${String(i)} ${JSON.stringify(e)}`);
       }
       if (st.result) finished++;
+      totalUndos += undos;
+      // What the phone stores and the live link sends is JSON: the same events must rebuild the
+      // same scorebook on the other side.
+      const sent = JSON.parse(JSON.stringify({ setup, events })) as { setup: MatchSetup; events: MatchEvent[] };
+      expect(replay(sent.setup, sent.events), `seed ${String(seed)} round trip`).toEqual(st);
     }
     // Almost every random match should reach a result; if not, the driver is stuck somewhere.
     expect(finished).toBeGreaterThan(190);
+    expect(totalUndos).toBeGreaterThan(500);
   });
 });
