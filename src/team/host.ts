@@ -1,0 +1,118 @@
+import { useSyncExternalStore } from 'react';
+import { loadPlan } from '@/accounts/plan';
+import { prepareLive } from '@/accounts/prepare';
+import type { LiveSession } from '@/accounts/youtubeApi';
+import { allMatches, getMatch, record, subscribeMatches, undo } from '@/store/matches';
+import { loadStreamKeys } from '@/store/streamKeys';
+import { applyCommand } from './apply';
+import { TeamHost } from './link';
+import type { CamOrder } from './protocol';
+
+/** What the owner's phone knows about the camera phone of a match. */
+export interface CamState {
+  /** Last time the helper phone was heard from. */
+  seenAt?: number;
+  /** The camera phone asked to go live / stop. */
+  asked?: 'request' | 'stop';
+  /** True while the owner's phone is preparing the live (making it on YouTube / Facebook). */
+  preparing?: boolean;
+  /** The order last sent to the camera phone (addresses never kept here). */
+  live?: boolean;
+  problems?: string[];
+}
+
+const hosts = new Map<string, { host: TeamHost; secret: string }>();
+const sessions = new Map<string, LiveSession[]>();
+let cams = new Map<string, CamState>();
+const camListeners = new Set<() => void>();
+
+function setCam(id: string, patch: Partial<CamState>): void {
+  cams = new Map(cams);
+  cams.set(id, { ...cams.get(id), ...patch });
+  for (const l of camListeners) l();
+}
+
+function order(id: string, o: Omit<CamOrder, 'at'>): void {
+  hosts.get(id)?.host.sendCam({ ...o, at: Date.now() });
+  setCam(id, { live: o.live, problems: o.note ? [o.note] : [] });
+}
+
+/** Owner side of "Sirf scoring": make the live with this phone's accounts, send it to the camera. */
+export async function startCameraLive(id: string): Promise<void> {
+  const m = getMatch(id);
+  if (!m || cams.get(id)?.preparing) return;
+  setCam(id, { preparing: true, problems: [] });
+  try {
+    const keys = await loadStreamKeys();
+    const plan = await loadPlan({ youtube: !!keys.youtube.trim(), facebook: !!keys.facebook.trim() });
+    const title = `${m.setup.teams[0].name} vs ${m.setup.teams[1].name}`;
+    const p = await prepareLive(plan, keys, title);
+    sessions.set(id, p.sessions);
+    const any = !!(p.urls[0] || p.urls[1]);
+    const note = p.problems.join('\n') || (any ? undefined : 'Live ki jagah set nahi. Pehle "Live ki jagah" mein YouTube/Facebook chunein.');
+    order(id, { urls: p.urls, live: any, ...(note ? { note } : {}) });
+  } finally {
+    setCam(id, { preparing: false, asked: undefined });
+  }
+}
+
+export function stopCameraLive(id: string): void {
+  const ending = sessions.get(id) ?? [];
+  sessions.delete(id);
+  for (const s of ending) void s.end();
+  order(id, { urls: ['', ''], live: false });
+  setCam(id, { asked: undefined });
+}
+
+function hostFor(id: string, liveCode: string, secret: string): TeamHost {
+  return new TeamHost(liveCode, secret, (c) => {
+    setCam(id, { seenAt: Date.now() });
+    return applyCommand(c, {
+      count: () => getMatch(id)?.events.length ?? null,
+      record: (ev) => record(id, ev),
+      undo: () => undo(id),
+      camera: (ask) => {
+        setCam(id, { asked: ask });
+        // The camera phone asks; this phone (which has the accounts) makes the live and answers.
+        if (ask === 'request') void startCameraLive(id);
+        else stopCameraLive(id);
+      },
+    });
+  });
+}
+
+/** Keeps one listener per match that has a second phone, while the app runs. */
+function sync(): void {
+  const recent = Date.now() - 2 * 24 * 3600_000;
+  const want = new Map(allMatches().filter((m) => m.team && m.updatedAt > recent).map((m) => [m.setup.id, m]));
+  for (const [id, h] of hosts) {
+    const m = want.get(id);
+    if (!m?.team || m.team.secret !== h.secret) {
+      h.host.close();
+      hosts.delete(id);
+    }
+  }
+  for (const [id, m] of want) {
+    if (!hosts.has(id) && m.team) hosts.set(id, { host: hostFor(id, m.liveCode, m.team.secret), secret: m.team.secret });
+  }
+}
+
+let started = false;
+export function startTeamHosts(): void {
+  if (started) return;
+  started = true;
+  sync();
+  subscribeMatches(sync);
+}
+
+export function useCamState(id: string): CamState {
+  return useSyncExternalStore(
+    (l) => {
+      camListeners.add(l);
+      return () => camListeners.delete(l);
+    },
+    () => cams.get(id) ?? EMPTY,
+    () => EMPTY,
+  );
+}
+const EMPTY: CamState = {};

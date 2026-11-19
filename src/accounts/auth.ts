@@ -1,4 +1,3 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { GoogleSignin, isSuccessResponse } from '@react-native-google-signin/google-signin';
 import * as Crypto from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
@@ -6,7 +5,6 @@ import * as WebBrowser from 'expo-web-browser';
 import { GOOGLE, META } from './config';
 import { AccountError } from './errors';
 import { facebookTargets, type FbTarget } from './facebookApi';
-import type { Privacy } from './youtubeApi';
 
 /* ---------------------------------------------------------------------------------------------
  * YouTube: the phone's own Google sign-in. Google keeps the login; we only ask for a fresh token.
@@ -109,30 +107,4 @@ export async function disconnectFacebook(): Promise<void> {
   await SecureStore.deleteItemAsync(FB_TARGETS).catch(() => undefined);
 }
 
-/* ---------------------------------------------------------------------------------------------
- * Where to go live (no secrets): per platform off / account / stream key, plus small choices.
- * ------------------------------------------------------------------------------------------- */
-
-export type Route = 'off' | 'account' | 'key';
-export interface LivePlan {
-  youtube: Route;
-  facebook: Route;
-  privacy: Privacy;
-  fbTargetId: string;
-}
-
-const PLAN = 'cwm:livePlan';
-
-export async function loadPlan(hasKey: { youtube: boolean; facebook: boolean }): Promise<LivePlan> {
-  try {
-    const raw = await AsyncStorage.getItem(PLAN);
-    if (raw) return { youtube: 'off', facebook: 'off', privacy: 'public', fbTargetId: '', ...(JSON.parse(raw) as Partial<LivePlan>) };
-  } catch {
-    // fall through to the default
-  }
-  return { youtube: hasKey.youtube ? 'key' : 'off', facebook: hasKey.facebook ? 'key' : 'off', privacy: 'public', fbTargetId: '' };
-}
-
-export async function savePlan(p: LivePlan): Promise<void> {
-  await AsyncStorage.setItem(PLAN, JSON.stringify(p));
-}
+export { loadPlan, savePlan, type LivePlan, type Route } from './plan';

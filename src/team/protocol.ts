@@ -1,0 +1,131 @@
+import { xchacha20poly1305 } from '@noble/ciphers/chacha';
+import { bytesToUtf8 } from '@noble/ciphers/utils';
+import { hmac } from '@noble/hashes/hmac';
+import { pbkdf2 } from '@noble/hashes/pbkdf2';
+import { sha256 } from '@noble/hashes/sha2';
+import { bytesToHex, hexToBytes, utf8ToBytes } from '@noble/hashes/utils';
+import type { MatchEvent } from '@/engine/types';
+
+/**
+ * Two phones on one match. The phone that made the match (the owner) keeps it and decides every
+ * ball; a helper joins with a code "LIVECODE-SECRET". The live code alone only lets people watch.
+ * The secret signs the helper's commands (so watchers cannot score) and locks the stream address
+ * the owner sends to a helper's camera (so watchers cannot take the stream).
+ */
+
+/** What the owner's phone does; the helper does the rest. */
+export type OwnerRole = 'both' | 'score';
+/** The helper's part, as watchers and helpers see it. */
+export type HelperRole = 'score' | 'camera';
+export const helperRoleFor = (owner: OwnerRole): HelperRole => (owner === 'both' ? 'score' : 'camera');
+
+const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+export const SECRET_LENGTH = 10;
+
+export function newSecret(random: (n: number) => Uint8Array): string {
+  return Array.from(random(SECRET_LENGTH), (b) => ALPHABET[b % ALPHABET.length]).join('');
+}
+
+/** "K7M3PX-ABCDEFGHJK" (any case, spaces or dashes) → its parts, or null. */
+export function parseJoinCode(text: string): { liveCode: string; secret: string } | null {
+  const clean = text.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (clean.length !== 6 + SECRET_LENGTH) return null;
+  const all = [...clean].every((ch) => ALPHABET.includes(ch));
+  return all ? { liveCode: clean.slice(0, 6), secret: clean.slice(6) } : null;
+}
+
+export const joinCode = (liveCode: string, secret: string) => `${liveCode}-${secret}`;
+
+export interface TeamKeys {
+  mac: Uint8Array;
+  box: Uint8Array;
+}
+
+/** Both keys from the secret, slowed down so a guessed secret costs real time. */
+export function teamKeys(liveCode: string, secret: string): TeamKeys {
+  const k = pbkdf2(sha256, utf8ToBytes(secret), utf8ToBytes(`cricketwithmoosa:${liveCode}`), { c: 4000, dkLen: 64 });
+  return { mac: k.slice(0, 32), box: k.slice(32) };
+}
+
+export const topics = (liveCode: string) => {
+  const base = `cricketwithmoosa/v1/${liveCode.toUpperCase()}`;
+  return { cmd: `${base}/cmd`, ack: `${base}/ack`, cam: `${base}/cam` };
+};
+
+/* ---------------------------------------------------------------------------------------------
+ * Helper → owner: signed commands.
+ * ------------------------------------------------------------------------------------------- */
+
+export type CommandBody =
+  | { op: 'ball'; base: number; ev: MatchEvent }
+  | { op: 'undo'; base: number }
+  | { op: 'cam'; cam: 'request' | 'stop' }
+  | { op: 'hello' };
+
+export type Command = CommandBody & { v: 1; n: string; at: number; mac: string };
+
+function signature(keys: TeamKeys, body: Omit<Command, 'mac'>): string {
+  return bytesToHex(hmac(sha256, keys.mac, utf8ToBytes(JSON.stringify(body))));
+}
+
+export function signCommand(keys: TeamKeys, body: CommandBody, nonce: string, at = Date.now()): Command {
+  const unsigned = { v: 1 as const, n: nonce, at, ...body };
+  return { ...unsigned, mac: signature(keys, unsigned) };
+}
+
+/** Owner side: a command is accepted once, if signed with this match's secret and recent. */
+export class CommandGate {
+  private readonly seen = new Map<string, number>();
+  constructor(private readonly keys: TeamKeys) {}
+
+  check(raw: unknown, now = Date.now()): Command | null {
+    const c = raw as Partial<Command> | null;
+    if (!c || c.v !== 1 || typeof c.n !== 'string' || typeof c.at !== 'number' || typeof c.mac !== 'string') return null;
+    if (Math.abs(now - c.at) > 120_000 || this.seen.has(c.n)) return null;
+    const { mac, ...rest } = c as Command;
+    const want = signature(this.keys, rest);
+    if (want.length !== mac.length) return null;
+    let diff = 0;
+    for (let i = 0; i < want.length; i++) diff |= want.charCodeAt(i) ^ mac.charCodeAt(i);
+    if (diff !== 0) return null;
+    this.seen.set(c.n, now);
+    for (const [n, t] of this.seen) if (now - t > 300_000) this.seen.delete(n);
+    return c as Command;
+  }
+}
+
+/** Owner → helper, not secret: whether a command was taken, and why not. */
+export interface Ack {
+  n: string;
+  ok: boolean;
+  why?: string;
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * Owner → camera helper: the stream addresses, locked with the secret.
+ * ------------------------------------------------------------------------------------------- */
+
+export interface CamOrder {
+  /** YouTube and Facebook addresses ('' when that one is off). */
+  urls: [string, string];
+  /** True while the owner wants the camera phone streaming. */
+  live: boolean;
+  at: number;
+  note?: string;
+}
+
+export function lockCam(keys: TeamKeys, order: CamOrder, nonce24: Uint8Array): string {
+  const box = xchacha20poly1305(keys.box, nonce24).encrypt(utf8ToBytes(JSON.stringify(order)));
+  return JSON.stringify({ v: 1, iv: bytesToHex(nonce24), box: bytesToHex(box) });
+}
+
+export function openCam(keys: TeamKeys, payload: string): CamOrder | null {
+  try {
+    const p = JSON.parse(payload) as { v?: number; iv?: string; box?: string };
+    if (p.v !== 1 || !p.iv || !p.box) return null;
+    const plain = xchacha20poly1305(keys.box, hexToBytes(p.iv)).decrypt(hexToBytes(p.box));
+    return JSON.parse(bytesToUtf8(plain)) as CamOrder;
+  } catch {
+    return null;
+  }
+}

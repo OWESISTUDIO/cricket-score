@@ -12,10 +12,12 @@ export interface LiveSnapshot {
   designId: string;
   teamColours: [string, string];
   updatedAt: number;
+  /** When a second phone is joined, what that phone does ('score' or 'camera'). */
+  helper?: 'score' | 'camera';
 }
 
 /** Two free public brokers; the scorer publishes to both, viewers read whichever is newer. */
-const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
+export const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
 
 const topicFor = (code: string) => `cricketwithmoosa/v1/${code.toUpperCase()}/state`;
 
@@ -32,7 +34,7 @@ export function newLiveCode(): string {
   return Array.from({ length: 6 }, () => alphabet[randomInt(alphabet.length)]).join('');
 }
 
-const randomId = (prefix: string) => `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
+export const randomId = (prefix: string) => `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
 
 export function isSnapshot(value: unknown): value is LiveSnapshot {
   const v = value as Partial<LiveSnapshot> | null;

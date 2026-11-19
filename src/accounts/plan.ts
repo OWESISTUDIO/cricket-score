@@ -1,0 +1,30 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import type { Privacy } from './youtubeApi';
+
+/* ---------------------------------------------------------------------------------------------
+ * Where to go live (no secrets): per platform off / account / stream key, plus small choices.
+ * ------------------------------------------------------------------------------------------- */
+
+export type Route = 'off' | 'account' | 'key';
+export interface LivePlan {
+  youtube: Route;
+  facebook: Route;
+  privacy: Privacy;
+  fbTargetId: string;
+}
+
+const PLAN = 'cwm:livePlan';
+
+export async function loadPlan(hasKey: { youtube: boolean; facebook: boolean }): Promise<LivePlan> {
+  try {
+    const raw = await AsyncStorage.getItem(PLAN);
+    if (raw) return { youtube: 'off', facebook: 'off', privacy: 'public', fbTargetId: '', ...(JSON.parse(raw) as Partial<LivePlan>) };
+  } catch {
+    // fall through to the default
+  }
+  return { youtube: hasKey.youtube ? 'key' : 'off', facebook: hasKey.facebook ? 'key' : 'off', privacy: 'public', fbTargetId: '' };
+}
+
+export async function savePlan(p: LivePlan): Promise<void> {
+  await AsyncStorage.setItem(PLAN, JSON.stringify(p));
+}

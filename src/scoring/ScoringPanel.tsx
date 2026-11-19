@@ -25,7 +25,20 @@ type Sheet = { kind: 'extra'; extra: Extra } | { kind: 'wicket' } | null;
  * Everything the scorer touches: who comes in, the keypad, extras, wickets, undo. Used on the
  * scoring screen and on top of the camera, so both behave exactly the same.
  */
-export function ScoringPanel({ match, state, compact }: { match: StoredMatch; state: MatchState; compact?: boolean }) {
+/** Where a scored ball goes: this phone's match (the default), or the owner's phone over the net. */
+export interface ScoreActions {
+  record: (event: MatchEvent) => Promise<string | null>;
+  undo: () => Promise<string | null>;
+}
+
+export function ScoringPanel({ match, state, compact, actions }: { match: StoredMatch; state: MatchState; compact?: boolean; actions?: ScoreActions }) {
+  const act: ScoreActions = actions ?? {
+    record: (event) => record(match.setup.id, event),
+    undo: async () => {
+      await undo(match.setup.id);
+      return null;
+    },
+  };
   const c = useColors();
   const [sheet, setSheet] = useState<Sheet>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -47,7 +60,7 @@ export function ScoringPanel({ match, state, compact }: { match: StoredMatch; st
       if (now - lastBallAt.current < 400) return;
       lastBallAt.current = now;
     }
-    const problem = await record(match.setup.id, event);
+    const problem = await act.record(event);
     setMessage(problem);
     if (!problem) setSheet(null);
   };
@@ -100,7 +113,7 @@ export function ScoringPanel({ match, state, compact }: { match: StoredMatch; st
             onPress={async () => {
               const ev = undone;
               setUndone(null);
-              if (ev) setMessage(await record(match.setup.id, ev));
+              if (ev) setMessage(await act.record(ev));
             }}
           >
             <Text style={{ color: c.primary, fontWeight: '800' }}>Wapas lao</Text>
@@ -121,7 +134,7 @@ export function ScoringPanel({ match, state, compact }: { match: StoredMatch; st
           onPress={async () => {
             setMessage(null);
             setUndone(match.events[match.events.length - 1] ?? null);
-            await undo(match.setup.id);
+            setMessage(await act.undo());
           }}
         />
         {!state.result && inn.striker && inn.nonStriker ? (

@@ -4,6 +4,7 @@ import { problemWith, replay } from '@/engine/replay';
 import { rosterChangeProblem } from '@/engine/roster';
 import type { MatchEvent, MatchSetup, MatchState } from '@/engine/types';
 import { LivePublisher, newLiveCode, type LiveSnapshot } from '@/live/sync';
+import { helperRoleFor, type OwnerRole } from '@/team/protocol';
 
 /**
  * Matches live on the phone first: every ball is saved the moment it is recorded, so a closed
@@ -17,6 +18,8 @@ export interface StoredMatch {
   teamColours: [string, string];
   createdAt: number;
   updatedAt: number;
+  /** Set when a second phone is joined: the secret of the join code and this phone's part. */
+  team?: { secret: string; ownerRole: OwnerRole };
 }
 
 const INDEX_KEY = 'cwm:matches';
@@ -109,6 +112,7 @@ function snapshot(m: StoredMatch): LiveSnapshot {
     designId: m.designId,
     teamColours: m.teamColours,
     updatedAt: m.updatedAt,
+    ...(m.team ? { helper: helperRoleFor(m.team.ownerRole) } : {}),
   };
 }
 
@@ -160,6 +164,26 @@ export async function updateLook(id: string, look: Partial<Pick<StoredMatch, 'de
   const m = matches.get(id);
   if (!m) return;
   await save({ ...m, ...look, updatedAt: Math.max(Date.now(), m.updatedAt + 1) });
+}
+
+/** Turns a second phone on (with this phone's part) or off for a match. */
+export async function setTeam(id: string, team: StoredMatch['team'] | null): Promise<void> {
+  const m = matches.get(id);
+  if (!m) return;
+  const next: StoredMatch = { ...m, updatedAt: Math.max(Date.now(), m.updatedAt + 1) };
+  if (team) next.team = team;
+  else delete next.team;
+  await save(next);
+}
+
+/** For code outside React that follows the matches (the owner's helper link). */
+export function subscribeMatches(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+export function allMatches(): StoredMatch[] {
+  return [...matches.values()];
 }
 
 export async function deleteMatch(id: string): Promise<void> {
