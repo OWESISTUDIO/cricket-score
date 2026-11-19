@@ -16,7 +16,7 @@ export const META = {
    * Facebook Login for Business asks for permissions through a saved configuration. While it is
    * empty, the classic scope list is sent instead.
    */
-  configId: '',
+  configId: '1699376455041152',
   scopes: ['public_profile', 'publish_video', 'pages_show_list', 'pages_read_engagement', 'pages_manage_posts'],
   graph: 'https://graph.facebook.com/v22.0',
 };
