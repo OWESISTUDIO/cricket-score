@@ -166,7 +166,7 @@ function KeysForm({ keys, onSave, onClose }: { keys: StreamKeys; onSave: (k: Str
             <Text style={{ fontWeight: '700' }}>Rehne dein</Text>
           </Pressable>
           <Pressable onPress={() => void onSave({ youtube: yt, facebook: fb })} style={{ backgroundColor: '#1E7A4C', paddingHorizontal: 18, paddingVertical: 12, borderRadius: 12 }}>
-            <Text style={{ color: '#FFF', fontWeight: '800' }}>Save</Text>
+            <Text style={{ color: '#FFF', fontWeight: '800' }}>Mehfooz karein</Text>
           </Pressable>
         </View>
       </ScrollView>

@@ -15,7 +15,7 @@ function askDelete(id: string, title: string): void {
   }
   Alert.alert('Match delete karein?', `"${title}" aur us ka saara score hamesha ke liye mit jayega.`, [
     { text: 'Nahi', style: 'cancel' },
-    { text: 'Delete', style: 'destructive', onPress: go },
+    { text: 'Haan, mita dein', style: 'destructive', onPress: go },
   ]);
 }
 
