@@ -4,6 +4,7 @@ import * as ScreenOrientation from 'expo-screen-orientation';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Linking, Modal, PermissionsAndroid, Platform, Pressable, ScrollView, Share, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { noteProblem } from '@/accounts/errors';
 import { loadPlan, savePlan, type FbPrivacy, type LivePlan } from '@/accounts/plan';
 import { prepareLive } from '@/accounts/prepare';
 import type { LiveSession } from '@/accounts/youtubeApi';
@@ -221,7 +222,10 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
         onStatus={(e) => {
           const s = e.nativeEvent;
           if (s.state !== 'preview') setDest((d) => ({ ...d, [s.destination]: s.state }));
-          if (s.state === 'failed' && s.message) setMessage(`${s.destination === 'youtube' ? 'YouTube' : 'Facebook'}: ${failureText(s.message)}`);
+          if (s.state === 'failed' && s.message) {
+            noteProblem(`${s.destination} stream: ${s.message}`);
+            setMessage(`${s.destination === 'youtube' ? 'YouTube' : 'Facebook'}: ${failureText(s.message)}`);
+          }
           if (s.state === 'live') setMessage(null);
         }}
       />

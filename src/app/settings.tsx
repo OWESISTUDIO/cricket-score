@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Stack, router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Linking, Pressable, View } from 'react-native';
+import { lastAccountProblem } from '@/accounts/errors';
 import { loadPlan, savePlan, type LivePlan } from '@/accounts/plan';
 import { VoiceControls } from '@/scoring/Voice';
 import { loadStreamKeys } from '@/store/streamKeys';
@@ -85,6 +86,14 @@ export default function Settings() {
               <Ionicons name="chevron-forward" size={18} color={c.muted} />
             </Pressable>
           ))}
+          {lastAccountProblem() ? (
+            <View style={{ backgroundColor: c.surface2, borderRadius: radius.md, padding: space(3), marginTop: space(2) }}>
+              <Text style={{ fontWeight: '700', fontSize: 13 }}>Aakhri masle ki tafseel (madad ke liye bhejein)</Text>
+              <Text selectable style={{ color: c.muted, fontSize: 12, marginTop: 4 }}>
+                {new Date(lastAccountProblem()?.at ?? 0).toLocaleTimeString()} · {lastAccountProblem()?.text}
+              </Text>
+            </View>
+          ) : null}
         </Card>
       </View>
     </Screen>

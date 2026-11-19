@@ -10,7 +10,19 @@ export class AccountError extends Error {
   }
 }
 
+/**
+ * The last account problem in full (platform, reason, the service's own words), kept only in
+ * memory for Settings → Madad, so a failed live can be understood later. The live screen itself
+ * only ever shows the plain line below.
+ */
+let last: { at: number; text: string } | null = null;
+export const lastAccountProblem = () => last;
+export const noteProblem = (text: string) => {
+  last = { at: Date.now(), text };
+};
+
 export function accountText(platform: 'YouTube' | 'Facebook', e: unknown): string {
+  last = { at: Date.now(), text: `${platform}: ${e instanceof AccountError ? e.reason : 'error'} — ${e instanceof Error ? e.message : String(e)}` };
   const reason: AccountReason = e instanceof AccountError ? e.reason : e instanceof TypeError ? 'network' : 'other';
   switch (reason) {
     case 'signin':
