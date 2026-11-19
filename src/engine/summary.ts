@@ -1,7 +1,17 @@
 import { highlights, highlightsText } from './highlights';
 import { chase, oversText } from './replay';
 import { playerOfTheMatch } from './potm';
-import type { MatchEvent, MatchState } from './types';
+import type { MatchEvent, MatchSetup, MatchState, Toss } from './types';
+
+/** The side that bats first after a toss. */
+export const battingFirstAfter = (toss: Toss): 0 | 1 => (toss.chose === 'bat' ? toss.winner : toss.winner === 0 ? 1 : 0);
+
+/** 'Team A ne toss jeet kar bowling chuni', or null for a match saved without a toss. */
+export function tossText(setup: MatchSetup): string | null {
+  if (!setup.toss) return null;
+  const team = setup.teams[setup.toss.winner].name;
+  return `${team} ne toss jeet kar ${setup.toss.chose === 'bat' ? 'batting' : 'bowling'} chuni`;
+}
 
 /** A short scorecard for WhatsApp: totals, top batters and bowlers, and the result. */
 export function summaryText(state: MatchState, link?: string, events?: readonly MatchEvent[]): string {
@@ -9,6 +19,8 @@ export function summaryText(state: MatchState, link?: string, events?: readonly 
   const bpo = setup.rules.ballsPerOver;
   const names = new Map(setup.teams.flatMap((t) => t.players.map((p) => [p.id, p.name] as const)));
   const lines: string[] = [`🏏 *${setup.teams[0].name} vs ${setup.teams[1].name}*`];
+  const toss = tossText(setup);
+  if (toss) lines.push(`🪙 ${toss}`);
 
   for (const inn of state.innings) {
     if (inn.order.length === 0) continue;

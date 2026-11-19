@@ -46,6 +46,13 @@ export interface MatchSetup {
   /** Index of the team batting first. */
   battingFirst: 0 | 1;
   rules: Rules;
+  /** Who won the toss and what they chose. Older matches have none. */
+  toss?: Toss;
+}
+
+export interface Toss {
+  winner: 0 | 1;
+  chose: 'bat' | 'bowl';
 }
 
 export type Extra = 'wide' | 'noball' | 'bye' | 'legbye';

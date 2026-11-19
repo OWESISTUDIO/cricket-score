@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { rosterNames } from '@/engine/roster';
 import { formFromMatch } from '@/store/matchForm';
+import { battingFirstAfter } from '@/engine/summary';
 import { useState } from 'react';
 import { Pressable, Switch, Text, View } from 'react-native';
 import { DEFAULT_RULES, type MatchSetup, type TeamSetup } from '@/engine/types';
@@ -34,7 +35,9 @@ export default function NewMatch() {
   const [players, setPlayers] = useState(['', '']);
   const [count, setCount] = useState(11);
   const [overs, setOvers] = useState('10');
-  const [battingFirst, setBattingFirst] = useState<0 | 1>(0);
+  const [tossWinner, setTossWinner] = useState<0 | 1>(0);
+  const [tossChose, setTossChose] = useState<'bat' | 'bowl'>('bat');
+  const battingFirst = battingFirstAfter({ winner: tossWinner, chose: tossChose });
   const [freeHit, setFreeHit] = useState(true);
   const [lastManStands, setLastManStands] = useState(false);
   const [wideRuns, setWideRuns] = useState<0 | 1>(1);
@@ -86,6 +89,7 @@ export default function NewMatch() {
       teams,
       overs: oversNumber,
       battingFirst,
+      toss: { winner: tossWinner, chose: tossChose },
       rules: { ...DEFAULT_RULES, freeHit, lastManStands, wideRuns, noBallRuns: 1 },
     };
     const m = await createMatch(setup, { designId, teamColours: colours });
@@ -163,15 +167,28 @@ export default function NewMatch() {
           options={[6, 8, 11].map((n) => ({ value: n, label: String(n) }))}
         />
         <View style={{ height: space(4) }} />
-        <Label>Pehle batting</Label>
+        <Label>Toss kis ne jeeta</Label>
         <Choice
-          value={battingFirst}
-          onChange={setBattingFirst}
+          value={tossWinner}
+          onChange={setTossWinner}
           options={[
             { value: 0, label: names[0]?.trim() || 'Team A' },
             { value: 1, label: names[1]?.trim() || 'Team B' },
           ]}
         />
+        <View style={{ height: space(3) }} />
+        <Label>Kya chuna</Label>
+        <Choice
+          value={tossChose}
+          onChange={setTossChose}
+          options={[
+            { value: 'bat', label: '🏏 Batting' },
+            { value: 'bowl', label: '⚾ Bowling' },
+          ]}
+        />
+        <Text style={{ color: c.muted, marginTop: space(2) }}>
+          Pehle batting: {names[battingFirst]?.trim() || (battingFirst === 0 ? 'Team A' : 'Team B')}
+        </Text>
       </Card>
 
       <Card style={{ marginBottom: space(4) }}>

@@ -129,3 +129,17 @@ describe('WhatsApp summary', () => {
     expect(text).toContain('chhakka');
   });
 });
+
+describe('toss', () => {
+  it('decides who bats first and is told in the summary; old matches have no toss line', async () => {
+    const { battingFirstAfter, summaryText, tossText } = await import('../src/engine/summary');
+    expect(battingFirstAfter({ winner: 0, chose: 'bat' })).toBe(0);
+    expect(battingFirstAfter({ winner: 0, chose: 'bowl' })).toBe(1);
+    expect(battingFirstAfter({ winner: 1, chose: 'bowl' })).toBe(0);
+    const s = { ...mk({ overs: 1 }), toss: { winner: 0 as const, chose: 'bowl' as const } };
+    expect(tossText(s)).toBe('Team A ne toss jeet kar bowling chuni');
+    expect(summaryText(play(s, [open]))).toContain('🪙 Team A ne toss jeet kar bowling chuni');
+    expect(tossText(mk({ overs: 1 }))).toBeNull();
+    expect(summaryText(play(mk({ overs: 1 }), [open]))).not.toContain('toss');
+  });
+});

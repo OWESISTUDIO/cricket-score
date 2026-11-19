@@ -1,7 +1,7 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useMemo } from 'react';
 import { Share, Text } from 'react-native';
-import { summaryText } from '@/engine/summary';
+import { summaryText, tossText } from '@/engine/summary';
 import { PotmCard } from '@/scoring/PotmCard';
 import { InningsCard } from '@/scoring/Scorecard';
 import { stateOf, useMatch } from '@/store/matches';
@@ -22,6 +22,9 @@ export default function Scorecard() {
       <Title sub={r ? (r.kind === 'won' ? `${state.setup.teams[r.winner].name} jeet gaye — ${String(r.margin)} ${r.by === 'runs' ? 'run' : 'wicket'} se` : r.kind === 'tie' ? 'Match tie' : 'Match roka gaya') : 'Match jaari hai'}>
         {state.setup.title}
       </Title>
+      {tossText(state.setup) ? (
+        <Text style={{ color: c.muted, marginBottom: space(3) }}>🪙 {tossText(state.setup)}</Text>
+      ) : null}
       <PotmCard state={state} />
       {state.innings.filter((i) => i.order.length > 0).map((inn, i) => (
         <InningsCard key={i} state={state} inn={inn} />
