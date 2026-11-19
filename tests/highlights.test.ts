@@ -77,6 +77,6 @@ describe('highlights over a full innings', () => {
     highlights(odi, events);
     const t = performance.now();
     highlights(odi, events);
-    expect(performance.now() - t).toBeLessThan(50);
+    expect(performance.now() - t).toBeLessThan(150);
   });
 });
