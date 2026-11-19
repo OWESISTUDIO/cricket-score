@@ -10,6 +10,11 @@ import { ScoreHeader } from '@/scoring/ScoreHeader';
 import { ScoringPanel } from '@/scoring/ScoringPanel';
 import { stateOf, useMatch } from '@/store/matches';
 import { MatchCentre } from '@/scoring/MatchCentre';
+import { useVoiceCommentary, VoiceControls } from '@/scoring/Voice';
+import { DEFAULT_RULES, type MatchEvent, type MatchSetup } from '@/engine/types';
+
+const NO_EVENTS: MatchEvent[] = [];
+const EMPTY_SETUP: MatchSetup = { id: '', title: '', overs: 1, battingFirst: 0, rules: DEFAULT_RULES, teams: [{ name: '', short: '', players: [] }, { name: '', short: '', players: [] }] };
 import { Backdrop, Button, Empty, Screen, Segmented } from '@/ui/kit';
 import { radius, space, useColors } from '@/ui/tokens';
 
@@ -21,6 +26,7 @@ export default function Scoring() {
   const state = useMemo(() => (match ? stateOf(match) : null), [match]);
   const [note, setNote] = useState<string | null>(null);
   const [tab, setTab] = useState<'scoring' | 'scorecard' | 'commentary'>('scoring');
+  useVoiceCommentary(match?.setup ?? EMPTY_SETUP, match?.events ?? NO_EVENTS);
 
   if (!match || !state) {
     return (
@@ -76,6 +82,7 @@ export default function Scoring() {
         />
         {tab === 'scoring' ? (
           <>
+            <VoiceControls />
             <ScoreHeader match={match} state={state} />
             <PotmCard state={state} />
             <ScoringPanel match={match} state={state} />

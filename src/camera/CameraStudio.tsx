@@ -6,6 +6,7 @@ import { Text, TextInput } from '@/ui/Text';
 import { LiveStudioView, type LiveStatusEvent } from '../../modules/live-studio';
 import { deliveries, momentFor, scoreModel } from '@/design/scoreModel';
 import { ScoringPanel } from '@/scoring/ScoringPanel';
+import { useVoiceCommentary, useVoicePrefs, setVoicePrefs } from '@/scoring/Voice';
 import { stateOf, type StoredMatch } from '@/store/matches';
 import { ingestUrls, loadStreamKeys, saveStreamKeys, type StreamKeys } from '@/store/streamKeys';
 
@@ -20,6 +21,8 @@ type DestState = LiveStatusEvent['state'] | 'off';
 export function CameraStudio({ match }: { match: StoredMatch }) {
   const state = useMemo(() => stateOf(match), [match]);
   const model = useMemo(() => scoreModel(state, match.designId, match.teamColours), [state, match.designId, match.teamColours]);
+  const voice = useVoicePrefs();
+  useVoiceCommentary(match.setup, match.events);
   const [granted, setGranted] = useState(Platform.OS !== 'android');
   const [keys, setKeys] = useState<StreamKeys | null>(null);
   const [editKeys, setEditKeys] = useState(false);
@@ -90,6 +93,7 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
         <View style={{ flex: 1 }} />
         <Ctl label="⟲" onPress={() => setFacing((f) => (f === 'back' ? 'front' : 'back'))} />
         <Ctl label="Keys" onPress={() => setEditKeys(true)} />
+        <Ctl label={voice.on ? "Aawaz on" : "Aawaz off"} tone={voice.on ? "#D10F25" : undefined} onPress={() => setVoicePrefs({ on: !voice.on })} />
         {streaming ? (
           <Ctl label="■ Band" tone="#E5383B" onPress={() => setStreaming(false)} />
         ) : (
