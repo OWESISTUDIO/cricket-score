@@ -49,6 +49,11 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
       void PermissionsAndroid.requestMultiple([PermissionsAndroid.PERMISSIONS.CAMERA, PermissionsAndroid.PERMISSIONS.RECORD_AUDIO]).then((r) =>
         setGranted(Object.values(r).every((v) => v === PermissionsAndroid.RESULTS.GRANTED)),
       );
+      // Separate, so saying no to notifications never blocks the camera. Without it the stream
+      // still runs; only the "Live chal raha hai" notice is hidden.
+      if (typeof Platform.Version === 'number' && Platform.Version >= 33) {
+        void PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS).catch(() => undefined);
+      }
     }
   }, []);
 

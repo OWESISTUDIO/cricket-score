@@ -35,7 +35,8 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   private val destinations = arrayOf("youtube", "facebook")
   private val connected = BooleanArray(2)
   private val camera: MultiCamera2
-  private val overlayFilter = ImageObjectFilterRender()
+  // A new GL surface (screen back on) needs its own filter, so this is replaced, not reused.
+  private var overlayFilter = ImageObjectFilterRender()
   // Sized to the stream when the camera is prepared (upright phone → 720×1280).
   private var painters = arrayOf(ScorePainter(), ScorePainter())
   private var front = 0
@@ -51,6 +52,8 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   private var prepared = false
 
   init {
+    // The studio screen never dims or locks by itself while it is open.
+    keepScreenOn = true
     addView(glView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     camera = MultiCamera2(glView, arrayOf(checker(0), checker(1)), null, null, null)
     glView.holder.addCallback(this)
@@ -178,14 +181,20 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     if (!prepare()) return
     try {
       camera.startPreview(facing, 1280, 720, CameraHelper.getCameraOrientation(context))
-      camera.getGlInterface().addFilter(overlayFilter)
-      overlayFilter.setScale(100f, 100f)
-      overlayFilter.setPosition(0f, 0f)
-      repaint()
+      attachOverlay()
       emit("preview", 0, null)
     } catch (e: Exception) {
       emit("failed", 0, "Camera nahi khula: ${e.message}")
     }
+  }
+
+  /** Puts the score overlay on whatever the camera is drawing into now. */
+  private fun attachOverlay() {
+    overlayFilter = ImageObjectFilterRender()
+    camera.getGlInterface().addFilter(overlayFilter)
+    overlayFilter.setScale(100f, 100f)
+    overlayFilter.setPosition(0f, 0f)
+    repaint()
   }
 
   private fun startLive() {
@@ -197,6 +206,7 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
       emit("failed", 0, "Pehle Settings mein YouTube ya Facebook ki stream key daalein")
       return
     }
+    LiveService.start(context)
     for ((i, url) in targets) {
       camera.getStreamClient(MultiType.RTMP, i).setReTries(1000)
       camera.startStream(MultiType.RTMP, i, url)
@@ -211,17 +221,38 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
       }
       connected[i] = false
     }
+    LiveService.stop(context)
   }
 
   override fun surfaceCreated(holder: SurfaceHolder) {}
 
   override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
     surfaceReady = true
+    if (camera.isStreaming) {
+      // Screen back on while live: show the picture again without touching the stream.
+      try {
+        camera.replaceView(glView)
+        attachOverlay()
+      } catch (e: Exception) {
+        emit("failed", 0, "Preview wapas nahi aaya: ${e.message}")
+      }
+      return
+    }
     startPreview()
   }
 
   override fun surfaceDestroyed(holder: SurfaceHolder) {
     surfaceReady = false
+    if (wantLive && camera.isStreaming) {
+      // Screen off or app in the background while live: keep streaming off-screen.
+      try {
+        camera.replaceView(context)
+        attachOverlay()
+        return
+      } catch (_: Exception) {
+        // Could not move off-screen; fall through and stop cleanly.
+      }
+    }
     if (camera.isStreaming) stopLive()
     if (camera.isOnPreview) camera.stopPreview()
   }
