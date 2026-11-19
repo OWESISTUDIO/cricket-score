@@ -6,7 +6,7 @@ import { ScoreBar } from '@/design/ScoreBar';
 import { useLive } from '@/live/useLive';
 import { tossText } from '@/engine/summary';
 import { MatchCentre, type CentreTab } from '@/scoring/MatchCentre';
-import { Empty, LiveBadge, Screen, Segmented } from '@/ui/kit';
+import { Card, Empty, LiveBadge, Screen, Segmented, TeamDot } from '@/ui/kit';
 import { space, useColors } from '@/ui/tokens';
 
 /** Anyone with the link: works in a browser and inside the app. */
@@ -52,13 +52,48 @@ export default function LiveViewer() {
   return (
     <Screen>
       <Stack.Screen options={{ title: `${snapshot.setup.teams[0].short} vs ${snapshot.setup.teams[1].short}` }} />
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: space(3) }}>
-        {live.connected ? <LiveBadge /> : <Text style={{ color: c.accent, fontWeight: '700' }}>Connection gaya — dobara jor raha hai…</Text>}
-        <Text style={{ color: c.muted, fontSize: 13, flex: 1, textAlign: 'right' }} numberOfLines={1}>
-          {snapshot.setup.overs} overs{tossText(state.setup) ? ` · ${tossText(state.setup) ?? ''}` : ''}
-        </Text>
-      </View>
-      <View style={{ marginTop: space(10), marginBottom: space(5) }}>
+      {/* Match-up: both sides face to face, with the state of play */}
+      <Card style={{ gap: space(3) }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          {state.result ? (
+            <Text style={{ color: c.primary, fontWeight: '700', fontSize: 12, letterSpacing: 1.2 }}>RESULT</Text>
+          ) : live.connected ? (
+            <LiveBadge small />
+          ) : (
+            <Text style={{ color: c.accent, fontWeight: '700', fontSize: 12 }}>Dobara jor raha hai…</Text>
+          )}
+          <Text style={{ color: c.muted, fontSize: 12 }}>{snapshot.setup.overs} overs</Text>
+        </View>
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          {[0, 'vs', 1].map((s) => {
+            if (s === 'vs') {
+              return (
+                <Text key="vs" style={{ color: c.muted, fontWeight: '800', fontSize: 13, paddingHorizontal: 6 }}>
+                  vs
+                </Text>
+              );
+            }
+            const side = s as 0 | 1;
+            const team = snapshot.setup.teams[side];
+            const inn = state.innings.find((i) => i.batting === side && i.order.length > 0);
+            return (
+              <View key={side} style={{ flex: 1, alignItems: 'center', gap: 6 }}>
+                <TeamDot name={team.name} colour={snapshot.teamColours[side]} size={52} />
+                <Text style={{ fontWeight: '700', fontSize: 14, textAlign: 'center' }} numberOfLines={2}>
+                  {team.name}
+                </Text>
+                <Text style={{ fontWeight: '800', fontSize: 18 }}>{inn ? `${String(inn.runs)}/${String(inn.wickets)}` : '—'}</Text>
+              </View>
+            );
+          })}
+        </View>
+        {tossText(state.setup) ? (
+          <Text style={{ color: c.muted, fontSize: 12, textAlign: 'center' }} numberOfLines={2}>
+            {tossText(state.setup)}
+          </Text>
+        ) : null}
+      </Card>
+      <View style={{ marginTop: space(12), marginBottom: space(5) }}>
         <ScoreBar state={state} designId={snapshot.designId} teamColours={snapshot.teamColours} />
       </View>
       <Segmented
