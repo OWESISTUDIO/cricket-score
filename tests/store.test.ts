@@ -66,3 +66,17 @@ describe('loading saved tournaments', () => {
     expect(kept?.[1]).toBe('{broken');
   });
 });
+
+describe('new match like the last one', () => {
+  it('fills the form from an earlier match, leaving out names the app made up', async () => {
+    const { formFromMatch } = await import('../src/store/matchForm');
+    const m = JSON.parse(record('m1')) as Parameters<typeof formFromMatch>[0];
+    m.setup.teams[0].players.push({ id: 'A3', name: 'Player 3' });
+    m.setup.rules = { ...m.setup.rules, freeHit: false, lastManStands: true, wideRuns: 0 } as typeof m.setup.rules;
+    const f = formFromMatch(m);
+    expect(f.names).toEqual(['A', 'B']);
+    expect(f.players).toEqual(['A1\nA2', 'B1\nB2']);
+    expect(f.count).toBe(3);
+    expect(f).toMatchObject({ overs: '1', freeHit: false, lastManStands: true, wideRuns: 0, designId: 'classic' });
+  });
+});

@@ -1,10 +1,11 @@
 import { router } from 'expo-router';
 import { rosterNames } from '@/engine/roster';
+import { formFromMatch } from '@/store/matchForm';
 import { useState } from 'react';
 import { Pressable, Switch, Text, View } from 'react-native';
 import { DEFAULT_RULES, type MatchSetup, type TeamSetup } from '@/engine/types';
 import { DESIGNS, TEAM_COLOURS } from '@/design/themes';
-import { createMatch } from '@/store/matches';
+import { createMatch, useMatches } from '@/store/matches';
 import { Button, Card, Choice, Field, Label, Screen, Title } from '@/ui/kit';
 import { radius, space, useColors } from '@/ui/tokens';
 
@@ -40,6 +41,20 @@ export default function NewMatch() {
   const [designId, setDesignId] = useState(DESIGNS[0]?.id ?? 'stadium');
   const [colours, setColours] = useState<[string, string]>([TEAM_COLOURS[0] ?? '#D62828', TEAM_COLOURS[4] ?? '#118AB2']);
   const [tried, setTried] = useState(false);
+  const last = useMatches()[0];
+  const fillFromLast = () => {
+    if (!last) return;
+    const f = formFromMatch(last);
+    setNames(f.names);
+    setPlayers(f.players);
+    setCount(f.count);
+    setOvers(f.overs);
+    setFreeHit(f.freeHit);
+    setLastManStands(f.lastManStands);
+    setWideRuns(f.wideRuns);
+    setDesignId(f.designId);
+    setColours(f.colours);
+  };
 
   const oversNumber = Number(overs);
   const lineCount = (i: 0 | 1) => players[i]?.split('\n').filter((l) => l.trim()).length ?? 0;
@@ -123,6 +138,13 @@ export default function NewMatch() {
   return (
     <Screen>
       <Title sub="Sirf zaroori cheezein. Baqi sab default par theek hai.">Naya match</Title>
+      {last ? (
+        <Button
+          title={`↺ Pichle match jaisa (${last.setup.teams[0].short} vs ${last.setup.teams[1].short})`}
+          tone="secondary"
+          onPress={fillFromLast}
+        />
+      ) : null}
       {team(0)}
       {team(1)}
 
