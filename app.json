@@ -61,6 +61,14 @@
       "@react-native-google-signin/google-signin",
       "expo-secure-store",
       [
+        "expo-camera",
+        {
+          "cameraPermission": "QR code scan karne ke liye camera chahiye.",
+          "recordAudioAndroid": false
+        }
+      ],
+      "expo-screen-orientation",
+      [
         "expo-media-library",
         {
           "savePhotosPermission": "Scorecard ki tasveerein gallery mein save karne ke liye.",

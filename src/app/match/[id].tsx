@@ -34,7 +34,8 @@ export default function Scoring() {
   const [obsCopied, setObsCopied] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [imagesOpen, setImagesOpen] = useState(false);
-  const [teamOpen, setTeamOpen] = useState(false);
+  const params = useLocalSearchParams<{ team?: string }>();
+  const [teamOpen, setTeamOpen] = useState(params.team === '1');
   const voice = useVoicePrefs();
   useVoiceCommentary(match?.setup ?? EMPTY_SETUP, match?.events ?? NO_EVENTS);
 

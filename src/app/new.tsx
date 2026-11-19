@@ -13,7 +13,9 @@ import { DesignThumb } from '@/design/DesignThumb';
 import { DESIGNS, TEAM_COLOURS } from '@/design/themes';
 import { TossCoin } from '@/scoring/TossCoin';
 import { ColorPicker } from '@/ui/ColorPicker';
-import { createMatch, useMatches } from '@/store/matches';
+import { createMatch, setTeam, useMatches } from '@/store/matches';
+import { getRandomBytes } from 'expo-crypto';
+import { newSecret } from '@/team/protocol';
 import { Button, Card, Choice, Field, Label, Screen, Title } from '@/ui/kit';
 import { radius, space, useColors } from '@/ui/tokens';
 
@@ -53,6 +55,8 @@ export default function NewMatch() {
   const [tried, setTried] = useState(false);
   const [tossOpen, setTossOpen] = useState(false);
   const [step, setStep] = useState(0);
+  // One phone, or two phones and what this one does.
+  const [phones, setPhones] = useState<'one' | 'both' | 'score'>('one');
   const [showPlayers, setShowPlayers] = useState<[boolean, boolean]>([false, false]);
   const [showRules, setShowRules] = useState(false);
   const last = useMatches()[0];
@@ -104,7 +108,8 @@ export default function NewMatch() {
       rules: { ...DEFAULT_RULES, freeHit, lastManStands, wideRuns, noBallRuns: 1 },
     };
     const m = await createMatch(setup, { designId, teamColours: colours });
-    router.replace(`/match/${m.setup.id}`);
+    if (phones !== 'one') await setTeam(m.setup.id, { secret: newSecret(getRandomBytes), ownerRole: phones });
+    router.replace(phones === 'one' ? `/match/${m.setup.id}` : (`/match/${m.setup.id}?team=1` as never));
   };
 
   const team = (i: 0 | 1) => (
@@ -208,6 +213,30 @@ export default function NewMatch() {
               <Field label="Ya apne over likhein" keyboardType="number-pad" value={overs} onChangeText={(t) => setOvers(t.replace(/[^\d]/g, ''))} error={tried ? errors.overs : undefined} />
               <Label>Har team mein kitne khiladi</Label>
               <Choice value={count} onChange={setCount} options={[6, 8, 11].map((n) => ({ value: n, label: String(n) }))} />
+            </Card>
+
+            <Card style={{ gap: space(3) }}>
+              <Text style={{ fontWeight: '800', fontSize: 17 }}>Kaise khelna hai?</Text>
+              {(
+                [
+                  ['one', 'phone-portrait', 'Ek phone', 'Isi phone se live (camera) aur scoring'],
+                  ['both', 'videocam', 'Do phone: yeh live + scoring', 'Doosra phone sirf scoring karega'],
+                  ['score', 'create', 'Do phone: yeh sirf scoring', 'Doosra phone camera se live karega (aap ke account par)'],
+                ] as const
+              ).map(([v, icon, label, sub]) => {
+                const on = phones === v;
+                return (
+                  <Pressable key={v} onPress={() => setPhones(v)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: space(3), borderRadius: radius.lg, borderWidth: 2, borderColor: on ? c.primary : c.line, backgroundColor: on ? c.primarySoft : c.surface }}>
+                    <Ionicons name={icon} size={22} color={on ? c.primary : c.text} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontWeight: '800', color: on ? c.primary : c.text }}>{label}</Text>
+                      <Text style={{ color: c.muted, fontSize: 13 }}>{sub}</Text>
+                    </View>
+                    <Ionicons name={on ? 'radio-button-on' : 'radio-button-off'} size={20} color={on ? c.primary : c.muted} />
+                  </Pressable>
+                );
+              })}
+              {phones !== 'one' ? <Text style={{ color: c.muted, fontSize: 13 }}>Match bante hi ek code milega. Doosre phone par Home → "Code se judein" → code likhein ya QR scan karein.</Text> : null}
             </Card>
 
             <Card style={{ gap: space(3) }}>

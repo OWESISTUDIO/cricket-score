@@ -193,7 +193,9 @@ function Key({ label, sub, onPress, bg, fg, big, strong }: { label: string; sub?
         elevation: pressed ? 1 : 3,
       })}
     >
-      <Text style={{ color: fg, fontSize: big ? 28 : 16, fontWeight: '800' }}>{label}</Text>
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={{ color: fg, fontSize: big ? 28 : 16, fontWeight: '800', paddingHorizontal: 4 }}>
+        {label}
+      </Text>
       {sub ? <Text style={{ color: fg, fontSize: 10, fontWeight: '700', opacity: 0.85, letterSpacing: 1 }}>{sub}</Text> : null}
     </Pressable>
   );

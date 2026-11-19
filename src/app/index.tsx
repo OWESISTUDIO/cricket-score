@@ -196,6 +196,28 @@ export default function Home() {
         </Pressable>
       </Modal>
 
+      <View style={{ flexDirection: 'row', gap: space(3), marginBottom: space(2) }}>
+        <Pressable
+          accessibilityLabel="Code se judein"
+          onPress={() => router.push('/join' as never)}
+          style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, padding: space(4), borderRadius: radius.lg, backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, opacity: pressed ? 0.8 : 1 })}
+        >
+          <Ionicons name="people" size={22} color={c.primary} />
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontWeight: '800' }}>Code se judein</Text>
+            <Text style={{ color: c.muted, fontSize: 12 }}>Doosre phone se scoring / camera</Text>
+          </View>
+        </Pressable>
+        <Pressable
+          accessibilityLabel="Settings"
+          onPress={() => router.push('/settings' as never)}
+          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, padding: space(4), borderRadius: radius.lg, backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, opacity: pressed ? 0.8 : 1 })}
+        >
+          <Ionicons name="settings-sharp" size={22} color={c.text} />
+          <Text style={{ fontWeight: '800' }}>Settings</Text>
+        </Pressable>
+      </View>
+
       <Section title="Live Matches" />
       {live.length === 0 ? (
         <Card>

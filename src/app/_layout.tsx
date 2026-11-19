@@ -63,6 +63,8 @@ export default function RootLayout() {
         <Stack.Screen name="new" options={{ title: 'Naya match' }} />
         <Stack.Screen name="voice" options={{ title: 'Apni aawaz' }} />
         <Stack.Screen name="privacy" options={{ title: 'Privacy policy' }} />
+        <Stack.Screen name="settings" options={{ title: 'Settings' }} />
+        <Stack.Screen name="join" options={{ title: 'Code se judein' }} />
         <Stack.Screen name="authorize" options={{ headerShown: false, animation: 'none' }} />
         <Stack.Screen name="stats" options={{ title: 'Players', headerShown: false }} />
         <Stack.Screen name="tournaments/index" options={{ title: 'Tournaments', headerShown: false }} />
