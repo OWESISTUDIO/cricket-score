@@ -6,7 +6,7 @@ import { Text } from '@/ui/Text';
 import { radius, useColors } from '@/ui/tokens';
 
 /** Plays one recorded clip and resolves when it ends (or after a safety timeout). */
-export function playClip(uri: string): Promise<void> {
+export function playClip(uri: string | number): Promise<void> {
   return new Promise((resolve) => {
     let done = false;
     const player = createAudioPlayer(uri);

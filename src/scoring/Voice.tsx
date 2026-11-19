@@ -16,10 +16,15 @@ export interface VoicePrefs {
   on: boolean;
   lang: VoiceLang;
   everyBall: boolean;
+  /** A soft crowd cheer under fours, sixes, wickets and milestones. */
+  crowd: boolean;
 }
 
+const CROWD = require('../../assets/sounds/crowd.wav') as number;
+const CHEER_FOR = new Set(['six', 'four', 'bowled', 'caught', 'runout', 'lbw', 'stumped', 'out', 'fifty', 'hundred', 'result']);
+
 const KEY = 'voice-prefs-v1';
-let prefs: VoicePrefs = { on: false, lang: 'ur', everyBall: false };
+let prefs: VoicePrefs = { on: false, lang: 'ur', everyBall: false, crowd: true };
 const listeners = new Set<() => void>();
 let loaded = false;
 
@@ -89,7 +94,10 @@ export function useVoiceCommentary(setup: MatchSetup, events: readonly MatchEven
       chain.current = Promise.resolve();
       return;
     }
-    for (const u of speakLatest(setup, events, p.lang, p.everyBall)) {
+    const said = speakLatest(setup, events, p.lang, p.everyBall);
+    // The crowd rises once per big moment, alongside (not in the queue of) the commentary.
+    if (p.crowd && said.some((u) => u.clip && CHEER_FOR.has(u.clip))) void playClip(CROWD).catch(() => undefined);
+    for (const u of said) {
       chain.current = chain.current
         .then(async () => {
           const clips = clipsNow();
@@ -107,7 +115,7 @@ export function useVoiceCommentary(setup: MatchSetup, events: readonly MatchEven
         })
         .catch(() => undefined);
     }
-  }, [events, setup, p.on, p.lang, p.everyBall]);
+  }, [events, setup, p.on, p.lang, p.everyBall, p.crowd]);
 }
 
 /** On/off, Urdu/English and "every ball" — one compact row. */
@@ -131,6 +139,7 @@ export function VoiceControls() {
           {chip(p.lang === 'ur', 'Urdu', () => setVoicePrefs({ lang: 'ur' }))}
           {chip(p.lang === 'en', 'English', () => setVoicePrefs({ lang: 'en' }))}
           {chip(p.everyBall, 'Har ball', () => setVoicePrefs({ everyBall: !p.everyBall }))}
+          {chip(p.crowd, 'Crowd', () => setVoicePrefs({ crowd: !p.crowd }), 'people')}
         </>
       ) : null}
       {chip(false, 'Apni aawaz record karein', () => router.push('/voice' as never), 'mic')}
