@@ -1,0 +1,55 @@
+# YouTube aur Facebook connect (bina stream key) — setup guide
+
+Maqsad: app mein "YouTube se connect karein" / "Facebook se connect karein" dabayein, login karein,
+aur app khud live broadcast bana kar shuru kar de — Prism Live / Streamlabs ki tarah.
+
+Is ke liye do developer app banane hain, **aap ke apne accounts par** (Google aur Meta). Yeh muft
+hain. Code main likhunga; aap ko sirf neeche wali cheezein bana kar mujhe 2–3 IDs deni hain.
+
+> Ahem: jab tak Google aur Meta in apps ko review nahi karte, sirf woh log connect kar sakenge jinke
+> email/account aap "test users" mein daalenge. Aam logon ke liye review zaroori hai (aam tor par
+> 1–4 hafte). Apne match ke liye test user hi kaafi hai.
+
+---
+
+## 1. YouTube (Google Cloud)
+
+1. https://console.cloud.google.com par jayein → naya project: `cricket-with-moosa`.
+2. **APIs & Services → Library** → "YouTube Data API v3" → **Enable**.
+3. **OAuth consent screen**:
+   - User type: **External**
+   - App name: Cricket with Moosa, support email: aap ka email
+   - Scopes: `.../auth/youtube` (live broadcast banane ke liye zaroori)
+   - **Test users**: apna (aur scorer ka) Gmail daalein
+4. **Credentials → Create credentials → OAuth client ID**:
+   - Type **Android**: package `com.owesistudio.cricketwithmoosa`, aur SHA-1 (main aap ko de dunga — release key se)
+   - Type **Web application** bhi ek: web version ke liye (redirect URL main dunga)
+5. Mujhe dein: **Android client ID** aur **Web client ID** (yeh secret nahi hote).
+
+YouTube channel par ek dafa live streaming on karni hoti hai (studio.youtube.com → Go live). Pehli
+dafa on karne mein **24 ghante** lag sakte hain — isay pehle se kar lein.
+
+App kya karegi: login → `liveBroadcasts.insert` (title: "Team A vs Team B") → `liveStreams.insert`
+→ `bind` → stream address khud mil jata hai → camera wahan bhejti hai → `transition` se "live".
+
+## 2. Facebook (Meta for Developers)
+
+1. https://developers.facebook.com → **My Apps → Create App** → type: Business (ya "Other").
+2. **Facebook Login for Business** add karein.
+3. Permissions (Live Video API ke liye — Meta inhein waqt ke saath badalta hai, setup ke waqt check karein):
+   - Page par live: `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`
+   - Profile par live ka API Meta ne mehdood kar diya hai — **Page par live** hi pakka raasta hai.
+4. **Roles → Testers**: apna Facebook account daalein.
+5. Mujhe dein: **App ID** (secret nahi). App Secret kabhi app mein nahi jata.
+
+App kya karegi: login → aap ke Pages ki list → Page chunein → `POST /{page-id}/live_videos`
+(status LIVE_NOW) → `stream_url` khud mil jata hai → camera wahan bhejti hai.
+
+## 3. Jab tak yeh tayyar nahi
+
+Stream key wala raasta "Advanced" mein rahega aur bilkul kaam karta rahega.
+
+## 4. Mehfooz rakhna
+
+Login ke tokens phone ke secure storage mein rakhe jayenge (doosri apps nahi parh saktin). Koi
+password ya secret app ke code mein nahi hoga.
