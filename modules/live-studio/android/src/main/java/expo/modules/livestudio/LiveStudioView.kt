@@ -45,6 +45,8 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   private var wantLive = false
   private var facing = CameraHelper.Facing.BACK
   private var model: JSONObject? = null
+  /** The scoreboard as the app drew it (any design); null falls back to the native painter. */
+  private var overlayBitmap: android.graphics.Bitmap? = null
   private var celebration: Celebration? = null
   private var lastCelebrationId: String? = null
   private var animator: ValueAnimator? = null
@@ -120,6 +122,15 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     repaint()
   }
 
+  fun setOverlayImage(uri: String?) {
+    overlayBitmap = try {
+      if (uri.isNullOrBlank()) null else android.graphics.BitmapFactory.decodeFile(uri.removePrefix("file://"))
+    } catch (_: Exception) {
+      null
+    }
+    repaint()
+  }
+
   fun setCelebration(json: String?) {
     val c = try {
       if (json.isNullOrBlank()) null else JSONObject(json)
@@ -158,7 +169,7 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   /** Double-buffered: paint the hidden bitmap, hand it to the GL thread, swap. */
   private fun repaint() {
     val back = painters[1 - front]
-    back.paint(model, celebration)
+    back.paint(model, celebration, overlayBitmap)
     overlayFilter.setImage(back.bitmap)
     front = 1 - front
   }

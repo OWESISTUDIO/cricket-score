@@ -13,8 +13,13 @@ export interface LiveStudioViewProps extends ViewProps {
   urls: [string, string];
   streaming: boolean;
   facing: 'back' | 'front';
-  /** JSON of the score model (src/design/scoreModel.ts). */
+  /** JSON of the score model (src/design/scoreModel.ts) — drawn natively if no image is given. */
   overlay: string;
+  /**
+   * A PNG (file:// uri) of the scoreboard drawn by the app in the match's design, the size of the
+   * stream frame with a transparent background. When set it is laid over the picture as is.
+   */
+  overlayImage?: string;
   /** JSON {id,label,colour}; a new id plays the celebration once. */
   celebration: string;
   onStatus?: (event: { nativeEvent: LiveStatusEvent }) => void;

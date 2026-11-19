@@ -1,7 +1,8 @@
 import { router } from 'expo-router';
 import { failureText } from './failureText';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { PermissionsAndroid, Platform, Pressable, ScrollView, View } from 'react-native';
+import { OverlayCapture } from './OverlayCapture';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { PermissionsAndroid, Platform, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { Text, TextInput } from '@/ui/Text';
 import { LiveStudioView, type LiveStatusEvent } from '../../modules/live-studio';
 import { deliveries, momentFor, scoreModel } from '@/design/scoreModel';
@@ -31,6 +32,11 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
   const [scoring, setScoring] = useState(true);
   const [dest, setDest] = useState<Record<Dest, DestState>>({ youtube: 'off', facebook: 'off' });
   const [message, setMessage] = useState<string | null>(null);
+  // The app-drawn scoreboard picture for the stream (null → native painter draws the bar).
+  const [overlayImage, setOverlayImage] = useState<string | null>(null);
+  const onImage = useCallback((uri: string | null) => setOverlayImage(uri), []);
+  const { width: winW, height: winH } = useWindowDimensions();
+  const upright = winH > winW;
 
   // A celebration id that changes only when a new 4 / 6 / wicket is added (never on undo).
   const count = deliveries(state);
@@ -82,6 +88,7 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
         streaming={streaming}
         facing={facing}
         overlay={JSON.stringify(model)}
+        overlayImage={overlayImage ?? ''}
         celebration={celebration}
         onStatus={(e) => {
           const s = e.nativeEvent;
@@ -90,6 +97,8 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
           if (s.state === 'live') setMessage(null);
         }}
       />
+
+      <OverlayCapture state={state} designId={match.designId} teamColours={match.teamColours} upright={upright} onImage={onImage} />
 
       <View style={{ position: 'absolute', top: 12, left: 10, right: 10, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <Ctl label="←" onPress={() => router.back()} />

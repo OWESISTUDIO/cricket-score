@@ -81,10 +81,17 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720) {
     return "$t…"
   }
 
-  /** Clears and redraws. */
-  fun paint(model: JSONObject?, celebration: Celebration?) {
+  /** Clears and redraws: the app's own picture of the scoreboard if given, else the native bar. */
+  fun paint(model: JSONObject?, celebration: Celebration?, image: Bitmap? = null) {
     canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
-    if (model != null) drawBar(model)
+    if (image != null) {
+      paint.reset()
+      paint.isAntiAlias = true
+      paint.isFilterBitmap = true
+      canvas.drawBitmap(image, null, RectF(0f, 0f, W.toFloat(), H.toFloat()), paint)
+    } else if (model != null) {
+      drawBar(model)
+    }
     if (celebration != null) drawCelebration(celebration)
   }
 

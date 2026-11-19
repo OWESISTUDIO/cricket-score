@@ -15,10 +15,13 @@ export function ScoreBar({
   state,
   designId,
   teamColours,
+  still,
 }: {
   state: MatchState;
   designId: string;
   teamColours: [string, string];
+  /** No big-moment sweep (the stream picture is still; the stream plays its own sweep). */
+  still?: boolean;
 }) {
   const m = scoreModel(state, designId, teamColours);
   const [width, setWidth] = useState(0);
@@ -40,7 +43,7 @@ export function ScoreBar({
     );
   return (
     <View style={{ width: '100%', maxWidth: 1100, alignSelf: 'center' }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-      <Sweep state={state} model={m} width={width} />
+      {still ? null : <Sweep state={state} model={m} width={width} />}
       {body}
       {m.layout === 'ticker' || m.layout === 'corner' ? null : <Strip m={m} />}
     </View>

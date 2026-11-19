@@ -14,6 +14,7 @@ class LiveStudioModule : Module() {
       Prop("streaming") { view: LiveStudioView, on: Boolean? -> view.setStreaming(on == true) }
       Prop("facing") { view: LiveStudioView, facing: String? -> view.setFacing(facing ?: "back") }
       Prop("overlay") { view: LiveStudioView, json: String? -> view.setOverlay(json) }
+      Prop("overlayImage") { view: LiveStudioView, uri: String? -> view.setOverlayImage(uri) }
       Prop("celebration") { view: LiveStudioView, json: String? -> view.setCelebration(json) }
 
       OnViewDestroys { view: LiveStudioView -> view.release() }
