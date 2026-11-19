@@ -17,6 +17,7 @@ import { Pressable, View } from 'react-native';
 import { Text } from '@/ui/Text';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { loadMatches } from '@/store/matches';
+import { startTeamHosts } from '@/team/host';
 import { loadTournaments } from '@/store/tournaments';
 import { useColors } from '@/ui/tokens';
 
@@ -38,7 +39,9 @@ export default function RootLayout() {
   });
 
   useEffect(() => {
-    loadMatches().catch((e: unknown) => console.error(e));
+    loadMatches()
+      .then(startTeamHosts)
+      .catch((e: unknown) => console.error(e));
     loadTournaments().catch((e: unknown) => console.error(e));
   }, []);
 

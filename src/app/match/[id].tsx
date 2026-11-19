@@ -9,6 +9,7 @@ import { PotmCard } from '@/scoring/PotmCard';
 import { ScoreHeader } from '@/scoring/ScoreHeader';
 import { ScoringPanel } from '@/scoring/ScoringPanel';
 import { ShareImages } from '@/scoring/ShareImage';
+import { TeamSheet } from '@/team/TeamSheet';
 import { stateOf, useMatch } from '@/store/matches';
 import { MatchCentre } from '@/scoring/MatchCentre';
 import { setVoicePrefs, useVoiceCommentary, useVoicePrefs, VoiceControls } from '@/scoring/Voice';
@@ -33,6 +34,7 @@ export default function Scoring() {
   const [obsCopied, setObsCopied] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [imagesOpen, setImagesOpen] = useState(false);
+  const [teamOpen, setTeamOpen] = useState(false);
   const voice = useVoicePrefs();
   useVoiceCommentary(match?.setup ?? EMPTY_SETUP, match?.events ?? NO_EVENTS);
 
@@ -74,6 +76,7 @@ export default function Scoring() {
   };
 
   const sheetRows: Array<{ icon: keyof typeof Ionicons.glyphMap; label: string; sub: string; onPress: () => void }> = [
+    { icon: 'phone-portrait', label: 'Doosra phone jorein', sub: match.team ? 'Juda hua — code aur camera live' : 'Ek phone live, doosra scoring (ek code se)', onPress: () => setTeamOpen(true) },
     { icon: 'link', label: 'Live link share karein', sub: 'Log app ya browser mein score dekhein', onPress: () => void share() },
     { icon: 'qr-code', label: 'QR code', sub: 'Ground par scan karke live dekhein', onPress: () => setQrOpen(true) },
     { icon: 'desktop', label: 'OBS / Streamlabs', sub: 'Transparent score overlay ka link', onPress: () => setObsOpen(true) },
@@ -178,6 +181,7 @@ export default function Scoring() {
           </Pressable>
         </Pressable>
       </Modal>
+      <TeamSheet match={match} visible={teamOpen} onClose={() => setTeamOpen(false)} />
       <ShareImages visible={imagesOpen} onClose={() => setImagesOpen(false)} state={state} colours={match.teamColours} link={liveUrl(match.liveCode)} />
       <Modal visible={qrOpen} transparent animationType="fade" onRequestClose={() => setQrOpen(false)}>
         <Pressable onPress={() => setQrOpen(false)} style={{ flex: 1, backgroundColor: 'rgba(10,10,12,0.72)', alignItems: 'center', justifyContent: 'center', padding: space(5) }}>

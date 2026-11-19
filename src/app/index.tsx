@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { parseJoinCode } from '@/team/protocol';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Modal, Platform, Pressable, ScrollView, View } from 'react-native';
@@ -141,6 +142,8 @@ export default function Home() {
   const [code, setCode] = useState('');
   const [watchOpen, setWatchOpen] = useState(false);
   const cleanCode = code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const join = parseJoinCode(code);
+  const canGo = cleanCode.length === 6 || !!join;
   const live = matches.filter((m) => !stateOf(m).result);
   const done = matches.filter((m) => !!stateOf(m).result);
 
@@ -169,7 +172,7 @@ export default function Home() {
         <Pressable onPress={() => setWatchOpen(false)} style={{ flex: 1, backgroundColor: 'rgba(10,10,12,0.55)', justifyContent: 'center', padding: space(5) }}>
           <Pressable onPress={() => undefined} style={{ backgroundColor: c.surface, borderRadius: radius.xl, padding: space(5), gap: space(3), maxWidth: 420, width: '100%', alignSelf: 'center' }}>
             <Text style={{ fontWeight: '800', fontSize: 20 }}>Live match dekhein</Text>
-            <Text style={{ color: c.muted }}>Scorer se 6 harf ka code lein.</Text>
+            <Text style={{ color: c.muted }}>6 harf ka code: score dekhein. Lamba (16 harf) code: team ka doosra phone ban kar judein.</Text>
       <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 }}>
         <Ionicons name="radio-outline" size={22} color={c.live} />
         <TextInput
@@ -178,15 +181,15 @@ export default function Home() {
           autoCapitalize="characters"
           value={code}
           onChangeText={setCode}
-          maxLength={8}
+          maxLength={20}
           style={{ flex: 1, color: c.text, fontSize: 15, paddingVertical: 8 }}
         />
         <Pressable
-          disabled={cleanCode.length !== 6}
-          onPress={() => router.push(`/live/${cleanCode}`)}
-          style={{ backgroundColor: cleanCode.length === 6 ? c.live : c.surface2, borderRadius: radius.pill, paddingHorizontal: 16, paddingVertical: 9 }}
+          disabled={!canGo}
+          onPress={() => (join ? router.push(`/remote/${join.liveCode}-${join.secret}` as never) : router.push(`/live/${cleanCode}`))}
+          style={{ backgroundColor: canGo ? c.live : c.surface2, borderRadius: radius.pill, paddingHorizontal: 16, paddingVertical: 9 }}
         >
-          <Text style={{ color: cleanCode.length === 6 ? '#FFFFFF' : c.muted, fontWeight: '700' }}>Dekhein</Text>
+          <Text style={{ color: canGo ? '#FFFFFF' : c.muted, fontWeight: '700' }}>{join ? 'Judein' : 'Dekhein'}</Text>
         </Pressable>
       </Card>
           </Pressable>

@@ -11,10 +11,11 @@ import { ScoringPanel } from '@/scoring/ScoringPanel';
 import { useVoiceCommentary, useVoicePrefs, setVoicePrefs } from '@/scoring/Voice';
 import { stateOf, type StoredMatch } from '@/store/matches';
 import { ingestUrls, loadStreamKeys, saveStreamKeys, type StreamKeys } from '@/store/streamKeys';
-import { facebookSaved, loadPlan, savePlan, youTubeToken, type LivePlan } from '@/accounts/auth';
-import { AccountError, accountText } from '@/accounts/errors';
-import { startFacebook } from '@/accounts/facebookApi';
-import { startYouTube, type LiveSession } from '@/accounts/youtubeApi';
+import { loadPlan, savePlan, type LivePlan } from '@/accounts/plan';
+import { prepareLive } from '@/accounts/prepare';
+import type { LiveSession } from '@/accounts/youtubeApi';
+import type { ScoreActions } from '@/scoring/ScoringPanel';
+import type { CamOrder } from '@/team/protocol';
 
 type Dest = 'youtube' | 'facebook';
 type DestState = LiveStatusEvent['state'] | 'off';
@@ -24,7 +25,17 @@ type DestState = LiveStatusEvent['state'] | 'off';
  * (YouTube and Facebook) all run natively. The scoring drawer opens on top while the stream
  * keeps going underneath.
  */
-export function CameraStudio({ match }: { match: StoredMatch }) {
+/**
+ * A camera phone joined to someone else's match: the score comes from the owner's phone, balls go
+ * back to it, and the stream address comes locked from the owner (it has the accounts).
+ */
+export interface RemoteCamera {
+  actions: ScoreActions;
+  cam: CamOrder | null;
+  askCam: (ask: 'request' | 'stop') => Promise<string | null>;
+}
+
+export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: RemoteCamera }) {
   const state = useMemo(() => stateOf(match), [match]);
   const model = useMemo(() => scoreModel(state, match.designId, match.teamColours), [state, match.designId, match.teamColours]);
   const voice = useVoicePrefs();
@@ -60,6 +71,20 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
     if (c) setCelebration(JSON.stringify({ id: `${String(count)}-${String(Date.now())}`, ...c }));
   }, [count, state, model.palette]);
 
+  const camOrder = remote?.cam ?? null;
+  useEffect(() => {
+    if (!camOrder) return;
+    if (camOrder.note) setMessage(camOrder.note);
+    if (camOrder.live && (camOrder.urls[0] || camOrder.urls[1])) {
+      setPreparing(false);
+      setLiveUrls(camOrder.urls);
+      setStreaming(true);
+    } else if (!camOrder.live) {
+      setPreparing(false);
+      setStreaming(false);
+    }
+  }, [camOrder]);
+
   useEffect(() => {
     void loadStreamKeys().then(async (k) => {
       setKeys(k);
@@ -77,57 +102,46 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
     }
   }, []);
 
-  /**
-   * Works out where the video goes: a stream key is used as it is; a connected account first
-   * creates the live on YouTube / Facebook. One platform failing never stops the other.
-   */
   async function goLive() {
-    if (preparing || !plan || !keys) return;
+    if (preparing) return;
+    setMessage(null);
+    if (remote) {
+      // The owner's phone makes the live with its accounts and sends the address (locked).
+      if (remote.cam?.live && (remote.cam.urls[0] || remote.cam.urls[1])) {
+        setLiveUrls(remote.cam.urls);
+        setStreaming(true);
+        return;
+      }
+      setPreparing(true);
+      const problem = await remote.askCam('request');
+      if (problem) {
+        setPreparing(false);
+        setMessage(problem);
+      }
+      // Otherwise the order arrives below and starts the stream.
+      return;
+    }
+    if (!plan || !keys) return;
     if (plan.youtube === 'off' && plan.facebook === 'off') {
       setEditKeys(true);
       return;
     }
     setPreparing(true);
-    setMessage(null);
-    const u: [string, string] = ['', ''];
-    const made: LiveSession[] = [];
-    const problems: string[] = [];
-    const keyed = ingestUrls(keys);
-    if (plan.youtube === 'key') u[0] = keyed[0];
-    if (plan.facebook === 'key') u[1] = keyed[1];
-    if (plan.youtube === 'account') {
-      try {
-        const s = await startYouTube(await youTubeToken(), { title, privacy: plan.privacy });
-        made.push(s);
-        u[0] = s.url;
-      } catch (e) {
-        problems.push(accountText('YouTube', e));
-      }
-    }
-    if (plan.facebook === 'account') {
-      try {
-        const target = (await facebookSaved()).find((t) => t.id === plan.fbTargetId);
-        if (!target) throw new AccountError('no-target');
-        const s = await startFacebook(target, title);
-        made.push(s);
-        u[1] = s.url;
-      } catch (e) {
-        problems.push(accountText('Facebook', e));
-      }
-    }
-    sessions.current = made;
+    const p = await prepareLive(plan, keys, title);
+    sessions.current = p.sessions;
     setPreparing(false);
-    if (problems.length) setMessage(problems.join('\n'));
-    if (!u[0] && !u[1]) {
-      if (!problems.length) setEditKeys(true);
+    if (p.problems.length) setMessage(p.problems.join('\n'));
+    if (!p.urls[0] && !p.urls[1]) {
+      if (!p.problems.length) setEditKeys(true);
       return;
     }
-    setLiveUrls(u);
+    setLiveUrls(p.urls);
     setStreaming(true);
   }
 
   function stop() {
     setStreaming(false);
+    if (remote) void remote.askCam('stop');
     const ending = sessions.current;
     sessions.current = [];
     for (const s of ending) void s.end();
@@ -175,7 +189,7 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
         <Badge text={`FB ${badge('facebook')}`} live={dest.facebook === 'live'} />
         <View style={{ flex: 1 }} />
         <Ctl label="⟲" onPress={() => setFacing((f) => (f === 'back' ? 'front' : 'back'))} />
-        <Ctl label="Jagah" onPress={() => setEditKeys(true)} />
+        {remote ? null : <Ctl label="Jagah" onPress={() => setEditKeys(true)} />}
         <Ctl label={voice.on ? "Aawaz on" : "Aawaz off"} tone={voice.on ? "#D10F25" : undefined} onPress={() => setVoicePrefs({ on: !voice.on })} />
         {streaming ? (
           <Ctl label="■ Band" tone="#E5383B" onPress={stop} />
@@ -201,7 +215,7 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
               <Text style={{ color: '#ECF3EE', fontWeight: '900', fontSize: 17, flex: 1 }}>Scoring</Text>
               <Ctl label="Chhupayein ▸" onPress={() => setScoring(false)} />
             </View>
-            <ScoringPanel match={match} state={state} compact />
+            <ScoringPanel match={match} state={state} compact {...(remote ? { actions: remote.actions } : {})} />
           </ScrollView>
         </View>
       ) : (

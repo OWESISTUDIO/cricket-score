@@ -1,0 +1,73 @@
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, View } from 'react-native';
+import { loadPlan, savePlan, type LivePlan } from '@/accounts/plan';
+import { LiveSetup } from '@/camera/LiveSetup';
+import { getMatch } from '@/store/matches';
+import { loadStreamKeys, saveStreamKeys, type StreamKeys } from '@/store/streamKeys';
+import { Text } from '@/ui/Text';
+import { radius, space, useColors } from '@/ui/tokens';
+import { startCameraLive, stopCameraLive, useCamState } from './host';
+
+/**
+ * "Sirf scoring" on the owner's phone: where the camera phone's live goes (this phone's YouTube /
+ * Facebook or stream keys), and start / stop. The camera phone can also ask; this phone answers.
+ */
+export function OwnerLivePanel({ matchId }: { matchId: string }) {
+  const c = useColors();
+  const cam = useCamState(matchId);
+  const [keys, setKeys] = useState<StreamKeys | null>(null);
+  const [plan, setPlan] = useState<LivePlan | null>(null);
+  const [edit, setEdit] = useState(false);
+  const m = getMatch(matchId);
+
+  useEffect(() => {
+    void loadStreamKeys().then(async (k) => {
+      setKeys(k);
+      setPlan(await loadPlan({ youtube: !!k.youtube.trim(), facebook: !!k.facebook.trim() }));
+    });
+  }, []);
+
+  const where = plan ? [plan.youtube !== 'off' ? 'YouTube' : '', plan.facebook !== 'off' ? 'Facebook' : ''].filter(Boolean).join(' + ') || 'kahin nahi' : '…';
+
+  return (
+    <View style={{ borderWidth: 1, borderColor: c.line, borderRadius: radius.lg, padding: space(4), gap: space(3) }}>
+      <Text style={{ fontWeight: '800', fontSize: 16 }}>Camera phone ka live</Text>
+      <Text style={{ color: c.muted, fontSize: 13 }}>Live aap ke account par jayega: {where}</Text>
+      {cam.asked === 'request' && !cam.live ? <Text style={{ color: c.primary, fontWeight: '700' }}>Camera phone live maang raha hai…</Text> : null}
+      {cam.problems?.length ? <Text style={{ color: c.danger }}>{cam.problems.join('\n')}</Text> : null}
+      <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+        <Pressable onPress={() => setEdit(true)} style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: radius.pill, backgroundColor: c.surface2 }}>
+          <Text style={{ fontWeight: '700' }}>Live ki jagah</Text>
+        </Pressable>
+        {cam.live ? (
+          <Pressable onPress={() => stopCameraLive(matchId)} style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: radius.pill, backgroundColor: c.danger }}>
+            <Text style={{ color: '#FFFFFF', fontWeight: '800' }}>■ Live band</Text>
+          </Pressable>
+        ) : (
+          <Pressable disabled={cam.preparing} onPress={() => void startCameraLive(matchId)} style={{ flexDirection: 'row', gap: 6, alignItems: 'center', paddingHorizontal: 14, paddingVertical: 10, borderRadius: radius.pill, backgroundColor: c.good, opacity: cam.preparing ? 0.7 : 1 }}>
+            {cam.preparing ? <ActivityIndicator color="#FFFFFF" size="small" /> : null}
+            <Text style={{ color: '#FFFFFF', fontWeight: '800' }}>{cam.preparing ? 'Tayyari…' : '● Camera phone ko live karein'}</Text>
+          </Pressable>
+        )}
+      </View>
+      {cam.live ? <Text style={{ color: c.good, fontWeight: '700' }}>Camera phone ko live ka hukm chala gaya.</Text> : null}
+      {edit && keys && plan ? (
+        <View style={{ height: 640 }}>
+          <LiveSetup
+            keys={keys}
+            plan={plan}
+            title={m ? `${m.setup.teams[0].name} vs ${m.setup.teams[1].name}` : ''}
+            onClose={() => setEdit(false)}
+            onSave={async (k, pl) => {
+              await saveStreamKeys(k);
+              await savePlan(pl);
+              setKeys(k);
+              setPlan(pl);
+              setEdit(false);
+            }}
+          />
+        </View>
+      ) : null}
+    </View>
+  );
+}
