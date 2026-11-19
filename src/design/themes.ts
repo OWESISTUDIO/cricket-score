@@ -71,7 +71,7 @@ export function designById(id: string | undefined): Design {
 /** Team colours people can pick from; free hex is allowed too. */
 export const TEAM_COLOURS = [
   '#D62828', '#F77F00', '#FCBF49', '#2A9D8F', '#118AB2', '#073B4C',
-  '#6A4C93', '#E5383B', '#38B000', '#0077B6', '#FF006E', '#3A0CA3',
+  '#6A4C93', '#D93036', '#38B000', '#0077B6', '#FF006E', '#3A0CA3',
 ];
 
 /** Picks black or white text for a background so a chosen team colour is always readable. */
@@ -84,5 +84,9 @@ export function readableOn(hex: string): string {
     return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
   }) as [number, number, number];
   const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  return luminance > 0.4 ? '#111111' : '#FFFFFF';
+  // Whichever of near-black and white contrasts more (WCAG). A fixed brightness cut sent white
+  // text onto mid colours like orange (2.6:1) where black reads at 7:1.
+  const onWhite = 1.05 / (luminance + 0.05);
+  const onBlack = (luminance + 0.05) / (0.0056 + 0.05); // #111111
+  return onBlack >= onWhite ? '#111111' : '#FFFFFF';
 }

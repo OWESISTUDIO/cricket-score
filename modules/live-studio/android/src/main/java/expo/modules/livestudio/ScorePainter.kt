@@ -36,9 +36,16 @@ class ScorePainter {
       fallback
     }
 
+  /** Near-black or white, whichever contrasts more (WCAG) — same rule as the app's readableOn. */
   private fun readableOn(c: Int): Int {
-    val l = (0.299 * Color.red(c) + 0.587 * Color.green(c) + 0.114 * Color.blue(c)) / 255
-    return if (l > 0.6) Color.parseColor("#111111") else Color.WHITE
+    fun lin(v: Int): Double {
+      val s = v / 255.0
+      return if (s <= 0.03928) s / 12.92 else Math.pow((s + 0.055) / 1.055, 2.4)
+    }
+    val l = 0.2126 * lin(Color.red(c)) + 0.7152 * lin(Color.green(c)) + 0.0722 * lin(Color.blue(c))
+    val onWhite = 1.05 / (l + 0.05)
+    val onBlack = (l + 0.05) / (0.0056 + 0.05)
+    return if (onBlack >= onWhite) Color.parseColor("#111111") else Color.WHITE
   }
 
   private fun text(size: Float, face: Typeface, c: Int, align: Paint.Align = Paint.Align.LEFT) {
