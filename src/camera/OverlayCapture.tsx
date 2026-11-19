@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ComponentRef } from 'react';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 import { captureRef } from 'react-native-view-shot';
 import { ScoreBar } from '@/design/ScoreBar';
 import type { MatchState } from '@/engine/types';
@@ -33,7 +33,7 @@ export function OverlayCapture({
     const mine = ++turn.current;
     const t = setTimeout(() => {
       const target = frame as unknown as Parameters<typeof captureRef>[0];
-      captureRef(target, { format: 'png', quality: 1, result: 'tmpfile', width: w * 2, height: h * 2 })
+      captureRef(target, { format: 'png', quality: 1, result: Platform.OS === 'web' ? 'data-uri' : 'tmpfile', width: w * 2, height: h * 2 })
         .then((uri) => {
           if (mine === turn.current) onImage(uri);
         })

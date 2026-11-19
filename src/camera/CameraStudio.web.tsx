@@ -1,12 +1,13 @@
 import { router } from 'expo-router';
 import { failureText } from './failureText';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { Text, TextInput } from '@/ui/Text';
 import { deliveries, momentFor, scoreModel, type Moment } from '@/design/scoreModel';
 import { ScoringPanel } from '@/scoring/ScoringPanel';
 import { stateOf, type StoredMatch } from '@/store/matches';
 import { drawCelebration, drawScore, FRAME } from './drawScore';
+import { OverlayCapture } from './OverlayCapture';
 import { readRelay, saveRelay } from './relay';
 
 type LiveStatus =
@@ -35,6 +36,17 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
   const model = useMemo(() => scoreModel(state, match.designId, match.teamColours), [state, match.designId, match.teamColours]);
   const modelRef = useRef(model);
   modelRef.current = model;
+  // The scoreboard picture in the match's design (same as the app); drawn over the camera.
+  const overlayImg = useRef<HTMLImageElement | null>(null);
+  const onImage = useCallback((uri: string | null) => {
+    if (!uri) {
+      overlayImg.current = null;
+      return;
+    }
+    const img = new Image();
+    img.onload = () => (overlayImg.current = img);
+    img.src = uri;
+  }, []);
 
   const [facing, setFacing] = useState<'environment' | 'user'>('environment');
   const [cameraError, setCameraError] = useState<string | null>(null);
@@ -116,7 +128,8 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
         const h = v.videoHeight * scale;
         ctx.drawImage(v, (FRAME.w - w) / 2, (FRAME.h - h) / 2, w, h);
       }
-      drawScore(ctx, modelRef.current);
+      if (overlayImg.current) ctx.drawImage(overlayImg.current, 0, 0, FRAME.w, FRAME.h);
+      else drawScore(ctx, modelRef.current);
       const c = celebration.current;
       if (c) {
         const t = (now - c.start) / CELEBRATE_MS;
@@ -219,6 +232,7 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
   return (
     <View style={{ flex: 1, backgroundColor: '#000' }}>
       <video ref={video} playsInline muted autoPlay style={{ display: 'none' }} />
+      <OverlayCapture state={state} designId={match.designId} teamColours={match.teamColours} upright={false} onImage={onImage} />
       <canvas
         ref={canvas}
         width={FRAME.w}
