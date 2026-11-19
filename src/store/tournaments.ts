@@ -20,9 +20,19 @@ async function persist(): Promise<void> {
 
 export async function loadTournaments(): Promise<void> {
   if (loaded) return;
+  const raw = await AsyncStorage.getItem(KEY);
   try {
-    list = JSON.parse((await AsyncStorage.getItem(KEY)) ?? '[]') as Tournament[];
+    const parsed: unknown = JSON.parse(raw ?? '[]');
+    if (!Array.isArray(parsed)) throw new Error('not a list');
+    // Keep only tournaments whole enough to show; a half-written one is skipped, not shown.
+    list = parsed.filter(
+      (x): x is Tournament =>
+        !!x && typeof (x as Tournament).id === 'string' && Array.isArray((x as Tournament).teams) && Array.isArray((x as Tournament).fixtures),
+    );
   } catch {
+    // Unreadable: set the old text aside before the next save writes over it, so it can be
+    // recovered by hand instead of being lost for good.
+    if (raw) await AsyncStorage.setItem(`${KEY}:damaged:${String(Date.now())}`, raw);
     list = [];
   }
   loaded = true;

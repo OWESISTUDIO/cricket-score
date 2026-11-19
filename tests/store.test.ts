@@ -56,3 +56,13 @@ describe('loading saved matches', () => {
     expect(['m1', 'm2'].map((id) => Boolean(store.getMatch(id)))).toEqual([true, true]);
   });
 });
+
+describe('loading saved tournaments', () => {
+  it('sets unreadable data aside instead of letting the next save erase it', async () => {
+    disk.set('cwm:tournaments', '{broken');
+    const store = await import('../src/store/tournaments');
+    await store.loadTournaments();
+    const kept = [...disk.entries()].find(([k]) => k.startsWith('cwm:tournaments:damaged:'));
+    expect(kept?.[1]).toBe('{broken');
+  });
+});
