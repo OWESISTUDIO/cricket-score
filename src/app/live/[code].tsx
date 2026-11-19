@@ -1,8 +1,10 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 import { ScoreBar } from '@/design/ScoreBar';
 import { useLive } from '@/live/useLive';
 import { HighlightsList } from '@/scoring/Highlights';
+import { PotmCard } from '@/scoring/PotmCard';
 import { InningsCard } from '@/scoring/Scorecard';
 import { commentary } from '@/engine/commentary';
 import { Card, Empty, Screen } from '@/ui/kit';
@@ -13,6 +15,12 @@ export default function LiveViewer() {
   const { code } = useLocalSearchParams<{ code: string }>();
   const c = useColors();
   const live = useLive(code);
+  // Nothing for two minutes usually means a mistyped code or a scorer who has not started.
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setSlow(true), 120_000);
+    return () => clearTimeout(t);
+  }, [code]);
 
   if (live.status === 'connecting') {
     return (
@@ -27,7 +35,15 @@ export default function LiveViewer() {
   if (live.status === 'waiting') {
     return (
       <Screen>
-        <Empty emoji="⏳" title={`Match ${code ?? ''} abhi shuru nahi hua`} text="Scorer ke pehli ball likhte hi score yahan khud aa jayega." />
+        <Empty
+          emoji="⏳"
+          title={`Match ${code ?? ''} abhi shuru nahi hua`}
+          text={
+            slow
+              ? 'Kaafi der se kuch nahi aaya. Code dobara dekh lein (6 harf), ya scorer se poochein ke scoring shuru hui hai aur unka internet chal raha hai.'
+              : 'Scorer ke pehli ball likhte hi score yahan khud aa jayega.'
+          }
+        />
       </Screen>
     );
   }
@@ -44,6 +60,7 @@ export default function LiveViewer() {
       <View style={{ marginTop: space(10), marginBottom: space(6) }}>
         <ScoreBar state={state} designId={snapshot.designId} teamColours={snapshot.teamColours} />
       </View>
+      <PotmCard state={state} />
       <Card style={{ marginBottom: space(4) }}>
         <Text style={{ color: c.text, fontWeight: '800', fontSize: 16, marginBottom: space(2) }}>Commentary</Text>
         {commentary(state, 10).map((l, i) => (
