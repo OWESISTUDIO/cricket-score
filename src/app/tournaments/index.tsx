@@ -10,7 +10,7 @@ import { space, useColors } from '@/ui/tokens';
 export default function Tournaments() {
   const c = useColors();
   const all = useTournaments();
-  const [creating, setCreating] = useState(all.length === 0);
+  const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
   const [overs, setOvers] = useState('10');
   const [teams, setTeams] = useState('');
@@ -44,13 +44,19 @@ export default function Tournaments() {
           />
           {error ? <Text style={{ color: c.danger, marginBottom: space(3) }}>{error}</Text> : null}
           <Button title="Tournament banayein" onPress={create} />
+          <Button title="Band karein" tone="ghost" onPress={() => setCreating(false)} style={{ marginTop: space(2) }} />
         </Card>
-      ) : (
+      ) : all.length ? (
         <Button title="+ Naya tournament" onPress={() => setCreating(true)} style={{ marginBottom: space(5) }} />
-      )}
-      {all.length === 0 ? (
+      ) : null}
+      {creating ? null : all.length === 0 ? (
         <Card>
-          <Empty emoji="🏆" title="Abhi koi tournament nahi" text="Teams likhein — har team ka har team se match khud ban jayega." />
+          <Empty
+            emoji="🏆"
+            title="Abhi koi tournament nahi"
+            text="Teams likhein — har team ka har team se match aur points table khud ban jayenge."
+            action={<Button title="Pehla tournament banayein" onPress={() => setCreating(true)} />}
+          />
         </Card>
       ) : (
         <View style={{ gap: space(3) }}>
