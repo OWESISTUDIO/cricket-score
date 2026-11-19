@@ -36,7 +36,7 @@ function loadGsi(): Promise<GoogleGsi> {
 
 function ffmpegLine(url: string, label: string): string {
   const text = `Cricket with Moosa - ${label} test`;
-  return `ffmpeg -re -f lavfi -i testsrc2=size=1280x720:rate=30 -f lavfi -i sine=frequency=440 -t 120 -vf "drawtext=text='${text}':fontcolor=white:fontsize=44:box=1:boxcolor=0xD10F25@0.9:boxborderw=18:x=(w-tw)/2:y=h-120" -c:v libx264 -preset veryfast -b:v 2500k -maxrate 2500k -bufsize 5000k -g 60 -pix_fmt yuv420p -c:a aac -b:a 128k -ar 44100 -f flv "${url}"`;
+  return `ffmpeg -re -f lavfi -i testsrc2=size=1280x720:rate=30 -f lavfi -i sine=frequency=440 -t 120 -vf "drawtext=fontfile='C\\:/Windows/Fonts/arialbd.ttf':text='${text}':fontcolor=white:fontsize=44:box=1:boxcolor=0xD10F25@0.9:boxborderw=18:x=(w-tw)/2:y=h-120" -c:v libx264 -preset veryfast -b:v 2500k -maxrate 2500k -bufsize 5000k -g 60 -pix_fmt yuv420p -c:a aac -b:a 128k -ar 44100 -f flv "${url}"`;
 }
 
 export default function TestLive() {
