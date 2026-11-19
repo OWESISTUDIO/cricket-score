@@ -3,8 +3,9 @@ import { View } from 'react-native';
 import { Text } from '@/ui/Text';
 import { battingAverage, economy, playerStats, strikeRate } from '@/engine/stats';
 import { stateOf, useMatches } from '@/store/matches';
-import { Card, Choice, Empty, Screen, Title } from '@/ui/kit';
-import { space, useColors } from '@/ui/tokens';
+import { Card, Empty, Screen, Segmented, Title } from '@/ui/kit';
+import { radius, space, useColors } from '@/ui/tokens';
+import { LinearGradient } from 'expo-linear-gradient';
 
 /** Leaderboards built from every match on this phone. */
 export default function Stats() {
@@ -17,10 +18,18 @@ export default function Stats() {
       ? stats.filter((s) => s.innings > 0).sort((a, b) => b.runs - a.runs || strikeRate(b) - strikeRate(a))
       : stats.filter((s) => s.ballsBowled > 0).sort((a, b) => b.wickets - a.wickets || economy(a) - economy(b));
 
+  const lead = rows[0];
+  const rest = rows.slice(1);
+  const cols = tab === 'bat' ? ['RUNS', 'SR', 'HS'] : ['WKT', 'ECO', 'BEST'];
+  const vals = (s: (typeof rows)[number]) =>
+    tab === 'bat'
+      ? [String(s.runs), strikeRate(s).toFixed(0), `${String(s.highest)}${s.highestNotOut ? '*' : ''}`]
+      : [String(s.wickets), economy(s).toFixed(1), s.bestRuns < 0 ? '-' : `${String(s.bestWickets)}/${String(s.bestRuns)}`];
+
   return (
     <Screen nav="players">
       <Title sub="Is phone ke saare matches mila kar">Players</Title>
-      <Choice
+      <Segmented
         value={tab}
         onChange={setTab}
         options={[
@@ -28,42 +37,75 @@ export default function Stats() {
           { value: 'bowl', label: 'Bowling' },
         ]}
       />
-      <View style={{ height: space(4) }} />
-      {rows.length === 0 ? (
+      {!lead ? (
         <Card>
           <Empty emoji="📊" title="Abhi koi record nahi" text="Match score karte hi har player ke runs aur wickets yahan jama hote jayenge." />
         </Card>
       ) : (
-        <Card style={{ padding: 0, overflow: 'hidden' }}>
-          <View style={{ flexDirection: 'row', paddingHorizontal: space(4), paddingVertical: space(3), backgroundColor: c.surface2 }}>
-            <Text style={{ width: 24 }} />
-            <Text style={{ flex: 1, color: c.muted, fontWeight: '700', fontSize: 12 }}>PLAYER</Text>
-            {(tab === 'bat' ? ['M', 'RUNS', 'AVG', 'SR', 'HS'] : ['M', 'WKT', 'ECO', 'BEST']).map((h) => (
-              <Text key={h} style={{ width: 48, textAlign: 'right', color: c.muted, fontWeight: '700', fontSize: 12 }}>
-                {h}
-              </Text>
-            ))}
-          </View>
-          {rows.map((s, i) => (
-            <View
-              key={s.name}
-              style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: space(4), paddingVertical: space(3), borderTopWidth: 1, borderTopColor: c.line }}
-            >
-              <Text style={{ width: 24, color: i < 3 ? c.accent : c.muted, fontWeight: '800' }}>{i + 1}</Text>
-              <Text style={{ flex: 1, color: c.text, fontWeight: '700' }} numberOfLines={1}>
-                {s.name}
-              </Text>
+        <View style={{ gap: space(4) }}>
+          {/* The leader, as a highlight card */}
+          <LinearGradient colors={[c.primaryTop, c.primaryBottom]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ borderRadius: radius.xl, padding: space(5), gap: 6 }}>
+            <View style={{ alignSelf: 'flex-start', backgroundColor: 'rgba(255,255,255,0.2)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 }}>
+              <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 11, letterSpacing: 1 }}>{tab === 'bat' ? 'TOP BATTER' : 'TOP BOWLER'}</Text>
+            </View>
+            <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 22 }} numberOfLines={1}>
+              {lead.name}
+            </Text>
+            <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 44, lineHeight: 50 }}>
+              {tab === 'bat' ? lead.runs : lead.wickets}
+              <Text style={{ fontSize: 16, fontWeight: '600' }}> {tab === 'bat' ? 'runs' : 'wickets'}</Text>
+            </Text>
+            <View style={{ flexDirection: 'row', gap: space(5) }}>
               {(tab === 'bat'
-                ? [s.matches, s.runs, battingAverage(s).toFixed(1), strikeRate(s).toFixed(0), `${String(s.highest)}${s.highestNotOut ? '*' : ''}`]
-                : [s.matches, s.wickets, economy(s).toFixed(1), s.bestRuns < 0 ? '-' : `${String(s.bestWickets)}/${String(s.bestRuns)}`]
-              ).map((v, k) => (
-                <Text key={k} style={{ width: 48, textAlign: 'right', color: k === 1 ? c.text : c.muted, fontWeight: k === 1 ? '800' : '500' }}>
-                  {String(v)}
-                </Text>
+                ? [
+                    ['MATCHES', String(lead.matches)],
+                    ['AVG', battingAverage(lead).toFixed(1)],
+                    ['SR', strikeRate(lead).toFixed(0)],
+                  ]
+                : [
+                    ['MATCHES', String(lead.matches)],
+                    ['ECO', economy(lead).toFixed(1)],
+                    ['BEST', lead.bestRuns < 0 ? '-' : `${String(lead.bestWickets)}/${String(lead.bestRuns)}`],
+                  ]
+              ).map(([k, v]) => (
+                <View key={k}>
+                  <Text style={{ color: '#FFD86B', fontWeight: '800', fontSize: 18 }}>{v}</Text>
+                  <Text style={{ color: 'rgba(255,255,255,0.8)', fontWeight: '600', fontSize: 10, letterSpacing: 1 }}>{k}</Text>
+                </View>
               ))}
             </View>
-          ))}
-        </Card>
+          </LinearGradient>
+
+          {rest.length ? (
+            <Card style={{ padding: 0, overflow: 'hidden' }}>
+              <View style={{ flexDirection: 'row', paddingHorizontal: space(4), paddingVertical: space(3), backgroundColor: c.surface2 }}>
+                <Text style={{ width: 28 }} />
+                <Text style={{ flex: 1, color: c.muted, fontWeight: '700', fontSize: 12 }}>PLAYER</Text>
+                {cols.map((h) => (
+                  <Text key={h} style={{ width: 52, textAlign: 'right', color: c.muted, fontWeight: '700', fontSize: 12 }}>
+                    {h}
+                  </Text>
+                ))}
+              </View>
+              {rest.map((s, i) => (
+                <View key={s.name} style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: space(4), paddingVertical: space(3), borderTopWidth: 1, borderTopColor: c.line }}>
+                  <Text style={{ width: 28, color: i < 2 ? c.accent : c.muted, fontWeight: '800' }}>{i + 2}</Text>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontWeight: '700' }} numberOfLines={1}>
+                      {s.name}
+                    </Text>
+                    <Text style={{ color: c.muted, fontSize: 12 }}>{s.matches} match{s.matches === 1 ? '' : 'es'}</Text>
+                  </View>
+                  {vals(s).map((v, k) => (
+                    <Text key={k} style={{ width: 52, textAlign: 'right', color: k === 0 ? c.text : c.muted, fontWeight: k === 0 ? '800' : '500' }}>
+                      {v}
+                    </Text>
+                  ))}
+                </View>
+              ))}
+            </Card>
+          ) : null}
+        </View>
       )}
     </Screen>
   );
