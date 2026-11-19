@@ -53,7 +53,7 @@ export default function Scoring() {
           <Pill label="✏️ Players" onPress={() => router.push({ pathname: '/players/[id]', params: { id: match.setup.id } })} />
           <Pill
             label="💬 WhatsApp"
-            onPress={() => void Share.share({ message: summaryText(state, liveUrl(match.liveCode)) }).catch(() => undefined)}
+            onPress={() => void Share.share({ message: summaryText(state, liveUrl(match.liveCode), match.events) }).catch(() => undefined)}
           />
         </View>
         {note ? <Text style={{ color: c.primary, fontWeight: '600' }}>{note}</Text> : null}

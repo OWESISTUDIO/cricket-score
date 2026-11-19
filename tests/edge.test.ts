@@ -115,3 +115,17 @@ describe('changing a side mid-match', () => {
     expect(rosterChangeProblem(s, ev, 1, [...s.teams[1].players, { id: 'B4', name: 'B 4' }])).toBeNull();
   });
 });
+
+describe('WhatsApp summary', () => {
+  it('during a chase says what is needed, and lists a few big moments when given the events', async () => {
+    const { summaryText } = await import('../src/engine/summary');
+    const s = mk({ overs: 1 });
+    const six: MatchEvent = { type: 'ball', runs: 6, boundary: true };
+    const ev: MatchEvent[] = [open, six, ball(0), ball(0), ball(0), ball(0), ball(0), { type: 'openers', striker: 'B1', nonStriker: 'B2', bowler: 'A1' }, ball(1)];
+    const st = play(s, ev);
+    const text = summaryText(st, undefined, ev);
+    expect(text).toContain('Team B ko 5 balls par 6 run chahiye');
+    expect(text).toContain('⭐ Khaas lamhe');
+    expect(text).toContain('chhakka');
+  });
+});

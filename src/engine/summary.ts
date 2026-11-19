@@ -1,9 +1,10 @@
-import { oversText } from './replay';
+import { highlights, highlightsText } from './highlights';
+import { chase, oversText } from './replay';
 import { playerOfTheMatch } from './potm';
-import type { MatchState } from './types';
+import type { MatchEvent, MatchState } from './types';
 
 /** A short scorecard for WhatsApp: totals, top batters and bowlers, and the result. */
-export function summaryText(state: MatchState, link?: string): string {
+export function summaryText(state: MatchState, link?: string, events?: readonly MatchEvent[]): string {
   const { setup } = state;
   const bpo = setup.rules.ballsPerOver;
   const names = new Map(setup.teams.flatMap((t) => t.players.map((p) => [p.id, p.name] as const)));
@@ -31,7 +32,19 @@ export function summaryText(state: MatchState, link?: string): string {
     const best = playerOfTheMatch(state, 1)[0];
     if (best) lines.push(`🏅 Player of the match: ${best.name} — ${best.reason}`);
   } else if (state.target !== null) {
-    lines.push('', `Target: ${String(state.target)}`);
+    const need = chase(state);
+    const team = setup.teams[state.current.batting].name;
+    lines.push(
+      '',
+      need && state.current.legalBalls > 0
+        ? `🎯 ${team} ko ${String(need.balls)} balls par ${String(need.runs)} run chahiye`
+        : `🎯 Target: ${String(state.target)}`,
+    );
+  }
+  // The best few moments, when the events are at hand (match screen).
+  if (events?.length) {
+    const top = highlightsText(setup, highlights(setup, events), 3).split('\n').slice(1);
+    if (top.length) lines.push('', '⭐ Khaas lamhe', ...top);
   }
   if (link) lines.push('', `Live: ${link}`);
   lines.push('', '_Cricket with Moosa_');
