@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { Text, TextInput } from '@/ui/Text';
 import { updatePlayers, useMatch } from '@/store/matches';
-import { Button, Card, Choice, Empty, Screen } from '@/ui/kit';
+import { Button, Card, Empty, Screen, Segmented } from '@/ui/kit';
 import { radius, space, useColors } from '@/ui/tokens';
 
 /** Fix spellings or add a late arrival without disturbing a single recorded ball. */
@@ -26,12 +26,12 @@ export default function Players() {
   return (
     <Screen>
       <Stack.Screen options={{ title: 'Players' }} />
-      <Choice
-        value={team}
-        onChange={switchTeam}
+      <Segmented
+        value={String(team)}
+        onChange={(v) => switchTeam(v === '1' ? 1 : 0)}
         options={[
-          { value: 0, label: match.setup.teams[0].name },
-          { value: 1, label: match.setup.teams[1].name },
+          { value: '0', label: match.setup.teams[0].name },
+          { value: '1', label: match.setup.teams[1].name },
         ]}
       />
       <Card style={{ marginTop: space(4), gap: space(2) }}>
@@ -51,7 +51,7 @@ export default function Players() {
       </Card>
       {message ? <Text style={{ color: c.danger, fontWeight: '600', marginTop: space(3) }}>{message}</Text> : null}
       <Button
-        title="Save karein"
+        title="Mehfooz karein"
         style={{ marginTop: space(4) }}
         onPress={async () => {
           const problem = await updatePlayers(match.setup.id, team, current);
