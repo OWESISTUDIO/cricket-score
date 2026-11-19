@@ -1,7 +1,7 @@
-import { Stack } from 'expo-router';
+import { Stack, router, type ErrorBoundaryProps } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { useColorScheme } from 'react-native';
+import { Pressable, Text, useColorScheme, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { loadMatches } from '@/store/matches';
 import { loadTournaments } from '@/store/tournaments';
@@ -12,8 +12,8 @@ export default function RootLayout() {
   const scheme = useColorScheme();
 
   useEffect(() => {
-    void loadMatches();
-    void loadTournaments();
+    loadMatches().catch((e: unknown) => console.error(e));
+    loadTournaments().catch((e: unknown) => console.error(e));
   }, []);
 
   return (
@@ -37,5 +37,29 @@ export default function RootLayout() {
         <Stack.Screen name="overlay/[code]" options={{ headerShown: false, contentStyle: { backgroundColor: 'transparent' } }} />
       </Stack>
     </SafeAreaProvider>
+  );
+}
+
+/**
+ * If a screen fails to draw, the scorer sees this instead of a blank page — and is told the
+ * score is safe, because every ball is saved the moment it is recorded.
+ */
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  const c = useColors();
+  console.error(error);
+  return (
+    <View style={{ flex: 1, backgroundColor: c.bg, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 }}>
+      <Text style={{ fontSize: 40 }}>🏏</Text>
+      <Text style={{ color: c.text, fontSize: 20, fontWeight: '800', textAlign: 'center' }}>Kuch ghalat ho gaya</Text>
+      <Text style={{ color: c.muted, textAlign: 'center', maxWidth: 360 }}>
+        Fikar na karein — aap ka score phone mein mehfooz hai. Har ball usi waqt save hoti hai.
+      </Text>
+      <Pressable onPress={() => void retry()} style={{ backgroundColor: c.primary, paddingHorizontal: 22, paddingVertical: 12, borderRadius: 999, marginTop: 8 }}>
+        <Text style={{ color: c.onPrimary, fontWeight: '800' }}>Dobara koshish karein</Text>
+      </Pressable>
+      <Pressable onPress={() => router.replace('/')} style={{ paddingHorizontal: 22, paddingVertical: 10 }}>
+        <Text style={{ color: c.primary, fontWeight: '700' }}>Shuru ki screen par jayein</Text>
+      </Pressable>
+    </View>
   );
 }
