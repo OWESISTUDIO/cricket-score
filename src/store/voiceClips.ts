@@ -101,3 +101,76 @@ export function removeName(name: string): void {
   delete names[nameKey(name)];
   save({ ...store, names });
 }
+
+/* ---------------------------------------------------------------------------------------------
+ * Backup: every clip in one JSON file (audio as data URIs), to carry the voice to another phone.
+ * ------------------------------------------------------------------------------------------- */
+
+interface Backup {
+  kind: 'cricket-voice-clips';
+  v: 1;
+  lines: Partial<Record<ClipKind, string[]>>;
+  names: Record<string, string>;
+}
+
+async function asDataUri(uri: string): Promise<string> {
+  if (uri.startsWith('data:')) return uri;
+  const FS = await import('expo-file-system/legacy');
+  const b64 = await FS.readAsStringAsync(uri, { encoding: FS.EncodingType.Base64 });
+  const ext = uri.split('.').pop()?.toLowerCase() ?? 'm4a';
+  return `data:audio/${ext === 'webm' ? 'webm' : ext === 'wav' ? 'wav' : 'mp4'};base64,${b64}`;
+}
+
+/** Builds the backup text (JSON). */
+export async function backupText(): Promise<string> {
+  const lines: Backup['lines'] = {};
+  for (const [k, list] of Object.entries(store.lines) as Array<[ClipKind, string[]]>) {
+    lines[k] = await Promise.all(list.map(asDataUri));
+  }
+  const names: Record<string, string> = {};
+  for (const [n, uri] of Object.entries(store.names)) names[n] = await asDataUri(uri);
+  const b: Backup = { kind: 'cricket-voice-clips', v: 1, lines, names };
+  return JSON.stringify(b);
+}
+
+/** Saves a data URI as a real file on a phone (players stream files, not giant strings). */
+async function fromDataUri(data: string, tag: string): Promise<string> {
+  if (Platform.OS === 'web') return data;
+  const FS = await import('expo-file-system/legacy');
+  const dir = `${FS.documentDirectory ?? ''}voice/`;
+  await FS.makeDirectoryAsync(dir, { intermediates: true }).catch(() => undefined);
+  const m = /^data:audio\/([a-z0-9]+);base64,(.*)$/s.exec(data);
+  const ext = m?.[1] === 'webm' ? 'webm' : m?.[1] === 'wav' ? 'wav' : 'm4a';
+  const to = `${dir}${tag}-${String(Date.now())}-${String(Math.floor(Math.random() * 1e6))}.${ext}`;
+  await FS.writeAsStringAsync(to, m?.[2] ?? '', { encoding: FS.EncodingType.Base64 });
+  return to;
+}
+
+/**
+ * Adds the clips from a backup to this phone's clips (nothing already here is removed; a name in
+ * the backup replaces the same name here). Returns how many clips were added, or null if the
+ * text is not a clip backup.
+ */
+export async function restoreFrom(text: string): Promise<number | null> {
+  let b: Backup;
+  try {
+    b = JSON.parse(text) as Backup;
+  } catch {
+    return null;
+  }
+  if (b.kind !== 'cricket-voice-clips' || typeof b.lines !== 'object') return null;
+  let added = 0;
+  const lines = { ...store.lines };
+  for (const [k, list] of Object.entries(b.lines) as Array<[ClipKind, string[]]>) {
+    const kept = await Promise.all(list.map((d) => fromDataUri(d, k)));
+    lines[k] = [...(lines[k] ?? []), ...kept];
+    added += kept.length;
+  }
+  const names = { ...store.names };
+  for (const [n, d] of Object.entries(b.names ?? {})) {
+    names[n] = await fromDataUri(d, `name-${n.replace(/[^a-z0-9]+/g, '_')}`);
+    added += 1;
+  }
+  save({ lines, names });
+  return added;
+}

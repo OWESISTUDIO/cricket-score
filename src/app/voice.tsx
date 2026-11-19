@@ -1,10 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack } from 'expo-router';
-import { Pressable, View } from 'react-native';
+import * as DocumentPicker from 'expo-document-picker';
+import * as Sharing from 'expo-sharing';
+import { useState } from 'react';
+import { Platform, Pressable, View } from 'react-native';
 import { CLIP_KINDS, type ClipKind } from '@/engine/voice';
 import { playClip, RecordButton } from '@/scoring/RecordButton';
-import { addLine, removeLine, useClips } from '@/store/voiceClips';
-import { Card, Screen, Title } from '@/ui/kit';
+import { addLine, backupText, removeLine, restoreFrom, useClips } from '@/store/voiceClips';
+import { Button, Card, Screen, Title } from '@/ui/kit';
 import { Text } from '@/ui/Text';
 import { radius, space, useColors } from '@/ui/tokens';
 
@@ -34,6 +37,42 @@ export default function VoiceStudio() {
   const c = useColors();
   const clips = useClips();
   const total = CLIP_KINDS.reduce((n, k) => n + (clips.lines[k]?.length ?? 0), 0);
+  const [note, setNote] = useState<string | null>(null);
+
+  const doBackup = async () => {
+    setNote(null);
+    try {
+      const text = await backupText();
+      if (Platform.OS === 'web') {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+        a.download = 'cricket-aawaz-clips.json';
+        a.click();
+        setNote('Backup file download ho gayi.');
+        return;
+      }
+      const FS = await import('expo-file-system/legacy');
+      const uri = `${FS.cacheDirectory ?? ''}cricket-aawaz-clips.json`;
+      await FS.writeAsStringAsync(uri, text);
+      await Sharing.shareAsync(uri, { mimeType: 'application/json', dialogTitle: 'Clips ka backup' });
+    } catch {
+      setNote('Backup nahi ban saka. Dobara koshish karein.');
+    }
+  };
+
+  const doRestore = async () => {
+    setNote(null);
+    try {
+      const pick = await DocumentPicker.getDocumentAsync({ type: ['application/json', '*/*'], copyToCacheDirectory: true });
+      const file = pick.canceled ? null : pick.assets[0];
+      if (!file) return;
+      const text = Platform.OS === 'web' ? await (await fetch(file.uri)).text() : await (await import('expo-file-system/legacy')).readAsStringAsync(file.uri);
+      const n = await restoreFrom(text);
+      setNote(n === null ? 'Yeh clips ka backup nahi lagta.' : `${String(n)} clips aa gaye.`);
+    } catch {
+      setNote('Backup khul nahi saka.');
+    }
+  };
   return (
     <Screen>
       <Stack.Screen options={{ title: 'Apni aawaz' }} />
@@ -44,6 +83,15 @@ export default function VoiceStudio() {
           Mic dabayein, josh se bolein, phir "Band karein". Khiladi ka naam mat lein — naam alag se khiladi ki apni aawaz mein chalega (match → … → Players ke naam). Jis qism ka clip nahi, wahan phone ki aawaz bolegi.
         </Text>
       </Card>
+      <View style={{ flexDirection: 'row', gap: space(3), marginBottom: space(4) }}>
+        <View style={{ flex: 1 }}>
+          <Button title="Backup share" tone="secondary" icon={<Ionicons name="share-outline" size={18} color={c.text} />} onPress={() => void doBackup()} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Button title="Backup se laayein" tone="secondary" icon={<Ionicons name="download-outline" size={18} color={c.text} />} onPress={() => void doRestore()} />
+        </View>
+      </View>
+      {note ? <Text style={{ color: c.primary, fontWeight: '600', marginBottom: space(3) }}>{note}</Text> : null}
       <View style={{ gap: space(3) }}>
         {CLIP_KINDS.map((k) => {
           const list = clips.lines[k] ?? [];
