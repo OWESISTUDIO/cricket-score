@@ -58,6 +58,7 @@ export default function RootLayout() {
       >
         <Stack.Screen name="index" options={{ title: 'Cricket with Moosa', headerShown: false }} />
         <Stack.Screen name="new" options={{ title: 'Naya match' }} />
+        <Stack.Screen name="voice" options={{ title: 'Apni aawaz' }} />
         <Stack.Screen name="stats" options={{ title: 'Players', headerShown: false }} />
         <Stack.Screen name="tournaments/index" options={{ title: 'Tournaments', headerShown: false }} />
         <Stack.Screen name="match/[id]" options={{ title: 'Scoring' }} />

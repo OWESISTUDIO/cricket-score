@@ -3,10 +3,19 @@ import type { BallMark, MatchEvent, MatchSetup } from './types';
 
 export type VoiceLang = 'ur' | 'en';
 
-/** One thing to say: the words, and whether it is a big moment (said faster and higher). */
+/** The kinds of moment a recorded commentary clip can be made for. */
+export const CLIP_KINDS = ['six', 'four', 'bowled', 'caught', 'runout', 'lbw', 'stumped', 'out', 'noball', 'fifty', 'hundred', 'partnership', 'innings', 'result'] as const;
+export type ClipKind = (typeof CLIP_KINDS)[number];
+
+/**
+ * One thing to say: the words, whether it is a big moment (said faster and higher), which kind
+ * of recorded clip may stand in for it, and whose name to say first when a name clip exists.
+ */
 export interface Utterance {
   text: string;
   big: boolean;
+  clip?: ClipKind;
+  who?: string;
 }
 
 const pick = (options: string[], n: number) => options[n % options.length] ?? options[0] ?? '';
@@ -55,16 +64,18 @@ const EN = {
 function ballLine(b: BallMark, bat: string, bowl: string, n: number, lang: VoiceLang): Utterance {
   const L = lang === 'en' ? EN : UR;
   const fill = (s: string) => s.replace('{bat}', bat).replace('{bowl}', bowl).replace('{n}', String(b.runs));
-  if (b.kind === 'six') return { text: fill(pick(L.six, n)), big: true };
-  if (b.kind === 'four') return { text: fill(pick(L.four, n)), big: true };
+  if (b.kind === 'six') return { text: fill(pick(L.six, n)), big: true, clip: 'six', who: bat };
+  if (b.kind === 'four') return { text: fill(pick(L.four, n)), big: true, clip: 'four', who: bat };
   if (b.kind === 'wicket') {
     if (b.dismissal === 'retired') return { text: '', big: false };
-    const set = b.dismissal === 'bowled' ? L.bowled : b.dismissal === 'caught' ? L.caught : b.dismissal === 'runout' ? L.runout : b.dismissal === 'lbw' ? L.lbw : b.dismissal === 'stumped' ? L.stumped : L.out;
-    return { text: fill(pick(set, n)), big: true };
+    const d = b.dismissal;
+    const set = d === 'bowled' ? L.bowled : d === 'caught' ? L.caught : d === 'runout' ? L.runout : d === 'lbw' ? L.lbw : d === 'stumped' ? L.stumped : L.out;
+    const clip: ClipKind = d === 'bowled' || d === 'caught' || d === 'runout' || d === 'lbw' || d === 'stumped' ? d : 'out';
+    return { text: fill(pick(set, n)), big: true, clip, who: bat };
   }
   if (b.kind === 'extra') {
     if (b.label.startsWith('Wd')) return { text: fill(pick(L.wide, n)), big: false };
-    if (b.label.startsWith('Nb')) return { text: fill(pick(L.noball, n)), big: true };
+    if (b.label.startsWith('Nb')) return { text: fill(pick(L.noball, n)), big: true, clip: 'noball' };
     return { text: fill(pick(L.runs, n)), big: false };
   }
   if (b.kind === 'dot') return { text: fill(pick(L.dot, n)), big: false };
@@ -103,7 +114,19 @@ export function speakLatest(setup: MatchSetup, events: readonly MatchEvent[], la
     } else if (it.kind === 'over') {
       out.push({ text: (lang === 'en' ? EN : UR).over(it.over, it.score), big: false });
     } else {
-      out.push({ text: `${it.title.replace(/!$/, '')}! ${it.text}`, big: true });
+      const title = it.title.toUpperCase();
+      const clip: ClipKind | undefined = title.startsWith('FIFTY')
+        ? 'fifty'
+        : title.startsWith('HUNDRED')
+          ? 'hundred'
+          : title.includes('PARTNERSHIP')
+            ? 'partnership'
+            : title.includes('INNINGS')
+              ? 'innings'
+              : title === 'NATIJA' || title === 'RESULT'
+                ? 'result'
+                : undefined;
+      out.push({ text: `${it.title.replace(/!$/, '')}! ${it.text}`, big: true, ...(clip ? { clip } : {}) });
     }
   }
   return out;

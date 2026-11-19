@@ -40,3 +40,13 @@ describe('voice commentary', () => {
     expect(said.some((t) => /INNINGS BREAK/.test(t))).toBe(true);
   });
 });
+
+describe('voice clip kinds', () => {
+  it('tags each line with the clip kind and whose name to say first', () => {
+    const six = speakLatest(setup, valid([open, ball(6, { boundary: true })]), 'ur')[0];
+    expect(six).toMatchObject({ clip: 'six', who: 'A1' });
+    const out = speakLatest(setup, valid([open, ball(0, { wicket: { kind: 'caught', out: 'A1', fielder: 'B2' } })]), 'ur')[0];
+    expect(out).toMatchObject({ clip: 'caught', who: 'A1' });
+    expect(speakLatest(setup, valid([open, ball(1)]), 'ur', true)[0]?.clip).toBeUndefined();
+  });
+});

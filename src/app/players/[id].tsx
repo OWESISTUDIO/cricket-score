@@ -1,6 +1,9 @@
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { Pressable, View } from 'react-native';
+import { playClip, RecordButton } from '@/scoring/RecordButton';
+import { nameKey, removeName, setName, useClips } from '@/store/voiceClips';
 import { Text, TextInput } from '@/ui/Text';
 import { updatePlayers, useMatch } from '@/store/matches';
 import { Button, Card, Empty, Screen, Segmented } from '@/ui/kit';
@@ -14,6 +17,7 @@ export default function Players() {
   const [team, setTeam] = useState<0 | 1>(0);
   const [rows, setRows] = useState<Array<{ id: string | null; name: string }> | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const clips = useClips();
   if (!match) return <Screen><Empty emoji="🔎" title="Match nahi mila" text="Shayad delete ho gaya." /></Screen>;
 
   const current = rows ?? match.setup.teams[team].players.map((p) => ({ id: p.id as string | null, name: p.name }));
@@ -38,6 +42,15 @@ export default function Players() {
         {current.map((p, i) => (
           <View key={p.id ?? `new-${String(i)}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <Text style={{ width: 22, color: c.muted, fontWeight: '700' }}>{i + 1}</Text>
+            {p.name.trim() ? (
+              clips.names[nameKey(p.name)] ? (
+                <Pressable accessibilityLabel="Naam sunein" onPress={() => void playClip(clips.names[nameKey(p.name)] ?? '')} onLongPress={() => removeName(p.name)} hitSlop={6}>
+                  <Ionicons name="volume-high" size={22} color={c.primary} />
+                </Pressable>
+              ) : (
+                <RecordButton small label="Naam" onDone={(uri) => setName(p.name, uri)} />
+              )
+            ) : null}
             <TextInput
               value={p.name}
               onChangeText={(t) => setRows(current.map((x, k) => (k === i ? { ...x, name: t } : x)))}

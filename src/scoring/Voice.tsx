@@ -2,9 +2,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import * as Speech from 'expo-speech';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { router } from 'expo-router';
 import { Pressable, View } from 'react-native';
 import type { MatchEvent, MatchSetup } from '@/engine/types';
-import { speakLatest, type VoiceLang } from '@/engine/voice';
+import { speakLatest, type Utterance, type VoiceLang } from '@/engine/voice';
+import { clipsNow, nameKey } from '@/store/voiceClips';
+import { playClip } from './RecordButton';
 import { Text } from '@/ui/Text';
 import { radius, useColors } from '@/ui/tokens';
 
@@ -51,13 +54,31 @@ export function useVoicePrefs(): VoicePrefs {
   );
 }
 
+/** Says one line with the phone's voice and resolves when it is done. */
+function say(u: Utterance, lang: VoiceLang): Promise<void> {
+  return new Promise((resolve) => {
+    Speech.speak(u.text, {
+      language: lang === 'en' ? 'en-IN' : 'hi-IN',
+      pitch: u.big ? 1.15 : 1.0,
+      rate: u.big ? 1.1 : 1.0,
+      onDone: () => resolve(),
+      onStopped: () => resolve(),
+      onError: () => resolve(),
+    });
+  });
+}
+
 /**
- * Speaks each new entry while voice is on: big moments faster and higher, in the phone's
- * Hindi/Urdu or Indian-English voice. Undo stops whatever is being said and says nothing.
+ * Speaks each new entry while voice is on. Where the commentator has recorded clips for that
+ * kind of moment, the player's own name clip (if any) plays first, then one of the clips in turn;
+ * otherwise the phone's Hindi/Urdu or Indian-English voice says it, big moments faster and higher.
+ * Everything is queued so nothing talks over anything else. Undo stops speech and says nothing.
  */
 export function useVoiceCommentary(setup: MatchSetup, events: readonly MatchEvent[]): void {
   const p = useVoicePrefs();
   const seen = useRef(events.length);
+  const chain = useRef<Promise<void>>(Promise.resolve());
+  const turn = useRef<Record<string, number>>({});
   useEffect(() => {
     const n = events.length;
     const forward = n > seen.current;
@@ -65,14 +86,26 @@ export function useVoiceCommentary(setup: MatchSetup, events: readonly MatchEven
     if (!p.on) return;
     if (!forward) {
       void Speech.stop();
+      chain.current = Promise.resolve();
       return;
     }
     for (const u of speakLatest(setup, events, p.lang, p.everyBall)) {
-      Speech.speak(u.text, {
-        language: p.lang === 'en' ? 'en-IN' : 'hi-IN',
-        pitch: u.big ? 1.15 : 1.0,
-        rate: u.big ? 1.1 : 1.0,
-      });
+      chain.current = chain.current
+        .then(async () => {
+          const clips = clipsNow();
+          const lines = u.clip ? (clips.lines[u.clip] ?? []) : [];
+          if (u.clip && lines.length) {
+            const nameUri = u.who ? clips.names[nameKey(u.who)] : undefined;
+            if (nameUri) await playClip(nameUri);
+            const i = (turn.current[u.clip] ?? 0) % lines.length;
+            turn.current[u.clip] = i + 1;
+            const uri = lines[i];
+            if (uri) await playClip(uri);
+            return;
+          }
+          await say(u, p.lang);
+        })
+        .catch(() => undefined);
     }
   }, [events, setup, p.on, p.lang, p.everyBall]);
 }
@@ -100,6 +133,7 @@ export function VoiceControls() {
           {chip(p.everyBall, 'Har ball', () => setVoicePrefs({ everyBall: !p.everyBall }))}
         </>
       ) : null}
+      {chip(false, 'Apni aawaz record karein', () => router.push('/voice' as never), 'mic')}
     </View>
   );
 }
