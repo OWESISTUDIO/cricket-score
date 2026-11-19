@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 import { ScoreBar } from '@/design/ScoreBar';
 import { useLive } from '@/live/useLive';
+import { tossText } from '@/engine/summary';
 import { HighlightsList } from '@/scoring/Highlights';
 import { PotmCard } from '@/scoring/PotmCard';
 import { InningsCard } from '@/scoring/Scorecard';
@@ -59,6 +60,9 @@ export default function LiveViewer() {
       )}
       <View style={{ marginTop: space(10), marginBottom: space(6) }}>
         <ScoreBar state={state} designId={snapshot.designId} teamColours={snapshot.teamColours} />
+        {tossText(state.setup) ? (
+          <Text style={{ color: c.muted, fontSize: 13, textAlign: 'center', marginTop: space(3) }}>🪙 {tossText(state.setup)}</Text>
+        ) : null}
       </View>
       <PotmCard state={state} />
       <Card style={{ marginBottom: space(4) }}>

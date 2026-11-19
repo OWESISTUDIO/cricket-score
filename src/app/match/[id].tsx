@@ -1,7 +1,7 @@
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Platform, Pressable, ScrollView, Share, Text, View } from 'react-native';
-import { summaryText } from '@/engine/summary';
+import { summaryText, tossText } from '@/engine/summary';
 import { liveUrl } from '@/live/links';
 import { PotmCard } from '@/scoring/PotmCard';
 import { ScoreHeader } from '@/scoring/ScoreHeader';
@@ -45,6 +45,7 @@ export default function Scoring() {
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <Stack.Screen options={{ title: `${match.setup.teams[0].short} vs ${match.setup.teams[1].short}` }} />
       <ScrollView contentContainerStyle={{ padding: space(4), gap: space(3), maxWidth: 720, width: '100%', alignSelf: 'center' }}>
+        {tossText(match.setup) ? <Text style={{ color: c.muted, fontSize: 13 }}>🪙 {tossText(match.setup)}</Text> : null}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           <Pill label="📡 Live link" onPress={() => void share()} />
           <Pill label="📹 Live camera" onPress={() => router.push(`/camera/${match.setup.id}`)} />
