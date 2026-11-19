@@ -1,6 +1,7 @@
 import { type ReactNode, useRef, useState } from 'react';
 import { Alert, Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import type { DismissalKind, Extra, MatchEvent, MatchState, NoBallRunsFrom, PlayerId } from '@/engine/types';
+import { readableOn } from '@/design/themes';
 import { record, undo, type StoredMatch } from '@/store/matches';
 import { Button, Choice, Label } from '@/ui/kit';
 import { radius, space, useColors, type Colors } from '@/ui/tokens';
@@ -25,6 +26,8 @@ export function ScoringPanel({ match, state, compact }: { match: StoredMatch; st
   const c = useColors();
   const [sheet, setSheet] = useState<Sheet>(null);
   const [message, setMessage] = useState<string | null>(null);
+  // The ball just undone, so a stray tap on Undo can be put back in one touch.
+  const [undone, setUndone] = useState<MatchEvent | null>(null);
   const names = new Map(match.setup.teams.flatMap((t) => t.players.map((p) => [p.id, p.name] as const)));
   const name = (p: PlayerId | null) => (p ? (names.get(p) ?? '?') : '—');
   const inn = state.current;
@@ -35,6 +38,7 @@ export function ScoringPanel({ match, state, compact }: { match: StoredMatch; st
   // on the key in the sun, not cricket. It is ignored so it never becomes a phantom ball.
   const lastBallAt = useRef(0);
   const send = async (event: MatchEvent) => {
+    setUndone(null);
     if (event.type === 'ball') {
       const now = Date.now();
       if (now - lastBallAt.current < 400) return;
@@ -84,6 +88,22 @@ export function ScoringPanel({ match, state, compact }: { match: StoredMatch; st
   return (
     <View style={{ gap: space(3) }}>
       {main}
+      {undone ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(3), backgroundColor: c.surface2, borderRadius: radius.md, padding: space(3) }}>
+          <Text style={{ flex: 1, color: c.text }}>Aakhri entry hata di.</Text>
+          <Pressable
+            accessibilityRole="button"
+            hitSlop={8}
+            onPress={async () => {
+              const ev = undone;
+              setUndone(null);
+              if (ev) setMessage(await record(match.setup.id, ev));
+            }}
+          >
+            <Text style={{ color: c.primary, fontWeight: '800' }}>Wapas lao</Text>
+          </Pressable>
+        </View>
+      ) : null}
       {message ? (
         <View style={{ backgroundColor: c.dangerSoft, borderRadius: radius.md, padding: space(3) }}>
           <Text style={{ color: c.danger, fontWeight: '700', textAlign: 'center' }}>{message}</Text>
@@ -97,6 +117,7 @@ export function ScoringPanel({ match, state, compact }: { match: StoredMatch; st
           disabled={match.events.length === 0}
           onPress={async () => {
             setMessage(null);
+            setUndone(match.events[match.events.length - 1] ?? null);
             await undo(match.setup.id);
           }}
         />
@@ -170,9 +191,9 @@ function Keypad({
         ))}
       </View>
       <View style={{ flexDirection: 'row', gap: 8 }}>
-        <Key big={!compact} label="4" sub="FOUR" bg={c.four} fg="#FFFFFF" onPress={() => onRuns(4)} />
-        <Key big={!compact} label="6" sub="SIX" bg={c.six} fg="#FFFFFF" onPress={() => onRuns(6)} />
-        <Key big={!compact} label="OUT" bg={c.danger} fg="#FFFFFF" onPress={onWicket} />
+        <Key big={!compact} label="4" sub="FOUR" bg={c.four} fg={readableOn(c.four)} onPress={() => onRuns(4)} />
+        <Key big={!compact} label="6" sub="SIX" bg={c.six} fg={readableOn(c.six)} onPress={() => onRuns(6)} />
+        <Key big={!compact} label="OUT" bg={c.danger} fg={readableOn(c.danger)} onPress={onWicket} />
       </View>
       <View style={{ flexDirection: 'row', gap: 8 }}>
         <Key label="Wide" bg={c.accentSoft} fg={c.accent} onPress={() => onExtra('wide')} />
