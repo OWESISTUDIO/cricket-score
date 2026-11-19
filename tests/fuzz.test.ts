@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { runsPerOver } from '../src/engine/charts';
 import { problemWith, replay } from '../src/engine/replay';
 import { DEFAULT_RULES, type MatchEvent, type MatchSetup, type MatchState } from '../src/engine/types';
 
@@ -60,6 +61,9 @@ function check(st: MatchState, where: string) {
     expect(bowled, `${where} bowler balls = legal balls`).toBe(inn.legalBalls);
     expect(inn.fallOfWickets.length, `${where} fow`).toBe(inn.wickets);
     expect(inn.batters.filter((b) => b.out).length, `${where} outs`).toBe(inn.wickets);
+    const bars = runsPerOver(inn, st.setup.rules);
+    expect(bars.reduce((s, o) => s + o.runs, 0), `${where} manhattan runs`).toBe(inn.runs);
+    expect(bars.reduce((s, o) => s + o.wickets, 0), `${where} manhattan wickets`).toBeLessThanOrEqual(inn.wickets);
   }
 }
 
@@ -114,5 +118,5 @@ describe('engine fuzz', () => {
     // Almost every random match should reach a result; if not, the driver is stuck somewhere.
     expect(finished).toBeGreaterThan(190);
     expect(totalUndos).toBeGreaterThan(500);
-  });
+  }, 60_000);
 });

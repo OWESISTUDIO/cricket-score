@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import { Share, Text } from 'react-native';
 import { summaryText, tossText } from '@/engine/summary';
 import { PotmCard } from '@/scoring/PotmCard';
+import { Manhattan } from '@/scoring/Manhattan';
 import { InningsCard } from '@/scoring/Scorecard';
 import { stateOf, useMatch } from '@/store/matches';
 import { Button, Empty, Screen, Title } from '@/ui/kit';
@@ -27,8 +28,9 @@ export default function Scorecard() {
       ) : null}
       <PotmCard state={state} />
       {state.innings.filter((i) => i.order.length > 0).map((inn, i) => (
-        <InningsCard key={i} state={state} inn={inn} />
+        <InningsCard key={i} state={state} inn={inn} colour={match.teamColours[inn.batting]} />
       ))}
+      <Manhattan state={state} colours={match.teamColours} />
       {state.innings[0]?.order.length ? null : <Text style={{ color: c.muted, marginBottom: space(4) }}>Abhi koi ball nahi hui.</Text>}
       <Button title="💬 WhatsApp par bhejein" onPress={() => void Share.share({ message: summaryText(state) }).catch(() => undefined)} />
     </Screen>

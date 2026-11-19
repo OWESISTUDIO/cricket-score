@@ -81,7 +81,7 @@ export default function LiveViewer() {
         <HighlightsList setup={snapshot.setup} events={snapshot.events} limit={6} filters={false} />
       </Card>
       {state.innings.map((inn, i) => (
-        <InningsCard key={i} state={state} inn={inn} />
+        <InningsCard key={i} state={state} inn={inn} colour={snapshot.teamColours[inn.batting]} />
       ))}
     </Screen>
   );
