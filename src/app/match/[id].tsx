@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Platform, Pressable, ScrollView, Share, View } from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, Share, View } from 'react-native';
 import { Text } from '@/ui/Text';
 import { summaryText, tossText } from '@/engine/summary';
 import { liveUrl } from '@/live/links';
@@ -11,6 +11,7 @@ import { ScoringPanel } from '@/scoring/ScoringPanel';
 import { stateOf, useMatch } from '@/store/matches';
 import { MatchCentre } from '@/scoring/MatchCentre';
 import { useVoiceCommentary, VoiceControls } from '@/scoring/Voice';
+import { QrCode } from '@/ui/QrCode';
 import { DEFAULT_RULES, type MatchEvent, type MatchSetup } from '@/engine/types';
 
 const NO_EVENTS: MatchEvent[] = [];
@@ -26,6 +27,7 @@ export default function Scoring() {
   const state = useMemo(() => (match ? stateOf(match) : null), [match]);
   const [note, setNote] = useState<string | null>(null);
   const [tab, setTab] = useState<'scoring' | 'scorecard' | 'commentary'>('scoring');
+  const [qrOpen, setQrOpen] = useState(false);
   useVoiceCommentary(match?.setup ?? EMPTY_SETUP, match?.events ?? NO_EVENTS);
 
   if (!match || !state) {
@@ -54,6 +56,7 @@ export default function Scoring() {
   const actions: Array<{ icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void }> = [
     { icon: 'videocam', label: 'Live camera', onPress: () => router.push(`/camera/${match.setup.id}`) },
     { icon: 'link', label: 'Live link', onPress: () => void share() },
+    { icon: 'qr-code', label: 'QR code', onPress: () => setQrOpen(true) },
     { icon: 'logo-whatsapp', label: 'WhatsApp', onPress: () => void Share.share({ message: summaryText(state, liveUrl(match.liveCode), match.events) }).catch(() => undefined) },
     { icon: 'star', label: 'Highlights', onPress: () => router.push({ pathname: '/highlights/[id]' as never, params: { id: match.setup.id } }) },
     { icon: 'people', label: 'Players', onPress: () => router.push({ pathname: '/players/[id]', params: { id: match.setup.id } }) },
@@ -94,6 +97,20 @@ export default function Scoring() {
           Live code: <Text style={{ fontWeight: '800', color: c.text }}>{match.liveCode}</Text>
         </Text>
       </ScrollView>
+      <Modal visible={qrOpen} transparent animationType="fade" onRequestClose={() => setQrOpen(false)}>
+        <Pressable onPress={() => setQrOpen(false)} style={{ flex: 1, backgroundColor: 'rgba(10,10,12,0.72)', alignItems: 'center', justifyContent: 'center', padding: space(5) }}>
+          <Pressable onPress={() => undefined} style={{ backgroundColor: c.surface, borderRadius: radius.xl, padding: space(6), alignItems: 'center', gap: space(3), maxWidth: 380, width: '100%' }}>
+            <Text style={{ fontWeight: '800', fontSize: 20 }}>Scan karke live dekhein</Text>
+            <Text style={{ color: c.muted, textAlign: 'center' }}>Phone ka camera QR par rakhein — score khud khul jayega.</Text>
+            <QrCode value={liveUrl(match.liveCode)} size={240} />
+            <Text style={{ fontWeight: '800', fontSize: 22, letterSpacing: 3 }}>{match.liveCode}</Text>
+            <Button title="Link share karein" icon={<Ionicons name="share-social" size={18} color="#FFFFFF" />} onPress={() => void share()} />
+            <Pressable onPress={() => setQrOpen(false)} style={{ padding: 6 }}>
+              <Text style={{ color: c.muted, fontWeight: '600' }}>Band karein</Text>
+            </Pressable>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </View>
   );
 }
