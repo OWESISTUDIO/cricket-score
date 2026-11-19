@@ -1,59 +1,62 @@
 # Match ke din: phone se YouTube + Facebook live
 
-## 0. Sab se pehle — kya abhi test nahi hua
+## 0. Pehle yeh jaan lein
 
-- **Phone se live (camera + YouTube/Facebook) abhi ek dafa bhi phone par nahi chala.** Iska native hissa
-  (`modules/live-studio`, Kotlin) abhi tak compile bhi nahi hua — build raat ko RAM kam hone se ruk gaya tha.
-- Match se pehle **APK banayein aur 2 minute ka test live zaroor karein** (YouTube "unlisted" par).
-- Agar build ya live mein masla aaye: scoring aur live link (neeche #5) camera wale hisse par depend nahi
-  karte — woh phir bhi chalenge. (Inke engine ke 41 automatic tests pass hain; phone par haath se bhi ek dafa chala lein.)
+- Pehli APK (19 Nov) ban kar phone par chal chuki hai. Us ke baad kaafi naya kaam aaya hai (naya design,
+  aawaz, recording, screen band hone par bhi live) — **nayi APK** banayein aur **2 minute ka test live**
+  zaroor karein (YouTube "unlisted").
+- **Website abhi online nahi** (live link / QR / OBS dusron ke phone par tab chalenge jab website chadhegi —
+  Cloudflare login ke baad). Tab tak live link sirf usi network par chalega jahan laptop ka web chal raha ho.
+- Agar camera/live mein masla ho to bhi scoring, scorecard aur WhatsApp image chalti rahengi.
 
 ## 1. APK banana (laptop par)
 
 ```
 cd E:\cricket-with-moosa\android
+$env:JAVA_TOOL_OPTIONS='-Djava.net.preferIPv4Stack=true'
 .\gradlew assembleRelease -x lint
 ```
 
-- Pehli dafa 20–40 minute, baad mein 3–5 minute. Pehle Chrome/VS Code band kar dein (build ~4 GB RAM leta hai).
-- `android\gradle.properties` mein yeh settings pehle se hain (`npx expo prebuild` ke baad dobara daalni hongi):
-  `reactNativeArchitectures=arm64-v8a,armeabi-v7a`, `org.gradle.workers.max=2`,
-  `org.gradle.jvmargs=-Xmx2048m -XX:MaxMetaspaceSize=512m`, `kotlin.daemon.jvmargs=-Xmx1024m`
-- APK: `android\app\build\outputs\apk\release\app-release.apk` — WhatsApp/USB se phone par bhejein,
-  install karein ("Unknown apps" ki ijazat dein).
+- Pehle Chrome/VS Code ke ilawa baqi apps band kar dein (build ~3–4 GB RAM leta hai).
+- `android\local.properties` mein `cmake.dir` (CMake 3.31.6) laga hai — lambe file raaston ka masla isi se hal hai.
+- APK: `android\app\build\outputs\apk\release\app-release.apk` → WhatsApp/USB se phone par → install.
 
-## 2. Stream keys
+## 2. Naya match (3 qadam)
 
-- **YouTube:** YouTube Studio → Create → Go live → Stream → **Stream key** copy.
-- **Facebook:** Facebook → Live video → Streaming software → **Stream key** copy.
-- App: match kholein → **📹 Live camera** → **🔑** → dono keys paste → Save. (Keys sirf phone mein rehti hain.)
+1. **Teams:** naam + rang (tayyar rang ya "+" se apna koi bhi rang). Players ke naam zaroori nahi.
+2. **Match:** overs, khiladi, **Sikka uchhalein** (toss) → batting/bowling.
+3. **Design:** 5 shaklein — Broadcast (patti), Floating (capsule), TV Ticker, Sport (tirchhi), Corner (kona).
+   Neeche namoona dikhta hai; **Animation dekhein** se 6/4/W ki animation.
 
 ## 3. Live + scoring ek hi phone par
 
-1. Phone **landscape** (letaa hua), tripod par.
-2. **● Live** dabayein. Upar `YT LIVE` / `FB LIVE` laal ho jayein to live chal raha hai.
-3. **🏏 Scoring** — keypad khulta hai, live peeche chalta rehta hai. **Chhupayein** se band.
-4. Har 4 / 6 / wicket par video mein khud animation aata hai.
+1. Phone **leta** (landscape), tripod par. Khara rakhenge to video khari jayegi (score bar phir bhi sahi).
+2. Match → upar **🎥** → stream keys (pehli dafa) → **● Live**. `YT LIVE` / `FB LIVE` laal = live.
+3. **Scoring** se keypad. Live peeche chalta rehta hai.
+4. **Screen band ho jaye ya doosri app kholein to bhi live chalta rehta hai** — notification "Live chal raha hai".
+5. Video par wahi design jo match mein chuna; har 4 / 6 / wicket / fifty par poori chaudai ki animation.
 
-## 4. Scoring ki baatein
+## 4. Scoring
 
-- Naya match: **↺ Pichle match jaisa** se pichli teams, players aur overs ek tap mein bhar jaate hain.
-- Toss: **"Toss kis ne jeeta"** + **"Kya chuna"** — pehle kaun batting karega, app khud bata deti hai.
-- Har ball usi waqt phone mein save hoti hai — app band ho, battery khatam ho ya signal na ho, score nahi jata.
-- Galat ball? **Undo** — bilkul pehle jaisa ho jata hai. Ghalti se Undo dab jaye to **Wapas lao**.
-- Ungli do dafa lag jaye to doosri ball (400 ms ke andar) khud nazar-andaz hoti hai.
-- **Retired out** ab ball nahi ginta (over aur free hit wahi rehte hain).
-- No-ball par sirf run-out, free hit par sirf run-out — app ghalat wicket khud rok deti hai.
-- Match ke baad: **📋 Scorecard**, **⭐ Highlights**, **🏅 Player of the Match**, **💬 WhatsApp**.
+- Openers: ek waqt mein ek sawal (strike, doosra batter, bowler).
+- Har ball phone mein usi waqt save. **Undo** galti theek; ghalti se Undo ho jaye to **Wapas lao**.
+- Header: 🎥 camera · 🔊 aawaz · **⋯** (live link, QR, OBS, WhatsApp, highlights, players).
 
-## 5. Live link (baqi log score dekhein — app ya browser)
+## 5. Aawaz wali commentary
 
-- Match screen → **📡 Live link** → WhatsApp par bhej dein. Kisi aur ko scoring deni ho to yahi link/code dein.
-- Signal chala jaye to: score phone par mehfooz rehta hai; signal aate hi link khud jur jata hai aur
-  sab ke paas taaza score pahunch jata hai (taqreeban 1 minute ke andar).
+- 🔊 on → Urdu ya English. Bare lamhe (4, 6, wicket, fifty) bolti hai; "Har ball" se sab.
+- **Apni aawaz:** ⋯ → aawaz → "Apni aawaz record karein" — har qism (chhakka, bowled…) ke clips record karein.
+- **Khiladi ka naam:** ⋯ → Players ke naam → 🎤 — khiladi khud apna naam bole. App pehle naam, phir aap ka clip chalati hai.
+- Phone ke speaker ki aawaz mic ke zariye live mein bhi jaati hai.
 
-## 6. Internet
+## 6. Dekhne wale
 
-- YouTube + Facebook ek saath ke liye ~5 Mbps upload. Ground mein sab se ache signal wali jagah dhoondein.
-- Upload kam ho to sirf YouTube rakhein (Facebook key khaali chhor dein).
-- Live ruk jaye to app saaf wajah batati hai (internet / stream key / app dobara kholein) — wahi karke dobara **● Live**.
+- **Live link / QR** (⋯ menu): WhatsApp par bhejein ya QR dikhayein — app ya browser mein live score + commentary.
+- **OBS / Streamlabs:** ⋯ → OBS → link copy → Browser Source, 1280×720 (score upar ke liye `?pos=top`).
+- Match ke baad: Scorecard → **Scorecard image share karein** (WhatsApp group ke liye tasveer).
+
+## 7. Internet
+
+- YouTube + Facebook ek saath ~5 Mbps upload. Kam ho to sirf YouTube.
+- Signal jaye to score phone mein mehfooz; wapas aate hi link khud jud jata hai (~1 minute).
+- Live ruk jaye to app saaf wajah batati hai (internet / stream key / app dobara kholein).
