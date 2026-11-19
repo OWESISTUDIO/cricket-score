@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { runsPerOver } from '../src/engine/charts';
+import { feed } from '../src/engine/feed';
 import { problemWith, replay } from '../src/engine/replay';
 import { DEFAULT_RULES, type MatchEvent, type MatchSetup, type MatchState } from '../src/engine/types';
 
@@ -114,6 +115,11 @@ describe('engine fuzz', () => {
       // same scorebook on the other side.
       const sent = JSON.parse(JSON.stringify({ setup, events })) as { setup: MatchSetup; events: MatchEvent[] };
       expect(replay(sent.setup, sent.events), `seed ${String(seed)} round trip`).toEqual(st);
+      // Commentary has one line per delivery and one summary per completed over.
+      const lines = feed(setup, events);
+      const delivered = st.innings.reduce((n, inn) => n + inn.thisOver.length + inn.overs.reduce((m, o) => m + o.length, 0), 0);
+      expect(lines.filter((l) => l.kind === 'ball').length, `seed ${String(seed)} feed balls`).toBe(delivered);
+      expect(lines.filter((l) => l.kind === 'over').length, `seed ${String(seed)} feed overs`).toBe(st.innings.reduce((n, inn) => n + inn.overs.length, 0));
     }
     // Almost every random match should reach a result; if not, the driver is stuck somewhere.
     expect(finished).toBeGreaterThan(190);

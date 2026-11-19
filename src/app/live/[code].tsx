@@ -4,6 +4,7 @@ import { ActivityIndicator, Text, View } from 'react-native';
 import { ScoreBar } from '@/design/ScoreBar';
 import { useLive } from '@/live/useLive';
 import { tossText } from '@/engine/summary';
+import { CommentaryFeed } from '@/scoring/CommentaryFeed';
 import { HighlightsList } from '@/scoring/Highlights';
 import { PotmCard } from '@/scoring/PotmCard';
 import { InningsCard } from '@/scoring/Scorecard';
@@ -65,17 +66,7 @@ export default function LiveViewer() {
         ) : null}
       </View>
       <PotmCard state={state} />
-      <Card style={{ marginBottom: space(4) }}>
-        <Text style={{ color: c.text, fontWeight: '800', fontSize: 16, marginBottom: space(2) }}>Commentary</Text>
-        {commentary(state, 10).map((l, i) => (
-          <View key={i} style={{ flexDirection: 'row', gap: 10, paddingVertical: 6, borderTopWidth: i ? 1 : 0, borderTopColor: c.line }}>
-            <Text style={{ color: c.muted, width: 34, fontWeight: '700' }}>{l.over}</Text>
-            <Text style={{ flex: 1, color: l.kind === 'six' ? c.six : l.kind === 'four' ? c.four : l.kind === 'wicket' ? c.danger : c.text, fontWeight: l.kind === 'dot' || l.kind === 'run' ? '400' : '700' }}>
-              {l.text}
-            </Text>
-          </View>
-        ))}
-      </Card>
+      <CommentaryFeed setup={snapshot.setup} events={snapshot.events} />
       <Card style={{ marginBottom: space(4) }}>
         <Text style={{ color: c.text, fontWeight: '800', fontSize: 16, marginBottom: space(2) }}>Highlights</Text>
         <HighlightsList setup={snapshot.setup} events={snapshot.events} limit={6} filters={false} />
