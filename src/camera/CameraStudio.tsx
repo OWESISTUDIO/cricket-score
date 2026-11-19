@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import { failureText } from './failureText';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { PermissionsAndroid, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { LiveStudioView, type LiveStatusEvent } from '../../modules/live-studio';
@@ -76,7 +77,7 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
         onStatus={(e) => {
           const s = e.nativeEvent;
           if (s.state !== 'preview') setDest((d) => ({ ...d, [s.destination]: s.state }));
-          if (s.state === 'failed' && s.message) setMessage(`${s.destination === 'youtube' ? 'YouTube' : 'Facebook'}: ${s.message}`);
+          if (s.state === 'failed' && s.message) setMessage(`${s.destination === 'youtube' ? 'YouTube' : 'Facebook'}: ${failureText(s.message)}`);
           if (s.state === 'live') setMessage(null);
         }}
       />

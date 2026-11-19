@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import { failureText } from './failureText';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { celebrationFor, deliveries, lastBall, scoreModel } from '@/design/scoreModel';
@@ -158,7 +159,7 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
       try {
         const msg = JSON.parse(String(e.data)) as { live?: boolean; time?: string; error?: string };
         if (msg.live) setStatus({ kind: 'live', time: msg.time ?? '' });
-        else if (msg.error) setStatus({ kind: 'error', message: msg.error });
+        else if (msg.error) setStatus({ kind: 'error', message: failureText(msg.error) });
       } catch {
         // ignore non-JSON
       }
