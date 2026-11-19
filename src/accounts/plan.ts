@@ -11,6 +11,8 @@ export interface LivePlan {
   facebook: Route;
   privacy: Privacy;
   fbTargetId: string;
+  /** Stream height: 1080 (Full HD, needs good upload) or 720 (weak network). */
+  quality?: 720 | 1080;
 }
 
 const PLAN = 'cwm:livePlan';

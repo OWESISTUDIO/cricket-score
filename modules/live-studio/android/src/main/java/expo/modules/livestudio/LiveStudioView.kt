@@ -100,6 +100,20 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     if (on) startLive() else stopLive()
   }
 
+  private var quality = 1080
+  private var size = Pair(1280, 720)
+
+  /** 1080 or 720. Takes effect now if the camera is only previewing, else at the next start. */
+  fun setQuality(value: Int) {
+    if (value == quality) return
+    quality = value
+    if (camera.isStreaming) return
+    val was = camera.isOnPreview
+    if (was) camera.stopPreview()
+    prepared = false
+    if (was) startPreview()
+  }
+
   fun setFacing(value: String) {
     val next = if (value == "front") CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK
     if (next == facing) return
@@ -180,9 +194,17 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     if (prepared) return true
     val rotation = CameraHelper.getCameraOrientation(context)
     val upright = rotation == 90 || rotation == 270
-    painters = if (upright) arrayOf(ScorePainter(720, 1280), ScorePainter(720, 1280)) else arrayOf(ScorePainter(), ScorePainter())
-    prepared = camera.prepareVideo(1280, 720, 30, 2_500_000, rotation) &&
-      camera.prepareAudio(128 * 1024, 44100, true)
+    // Full HD when asked and the phone's encoder takes it; otherwise HD.
+    var hd = quality >= 1080
+    var video = if (hd) camera.prepareVideo(1920, 1080, 30, 4_500_000, rotation) else false
+    if (!video) {
+      hd = false
+      video = camera.prepareVideo(1280, 720, 30, 2_500_000, rotation)
+    }
+    size = if (hd) Pair(1920, 1080) else Pair(1280, 720)
+    val k = if (hd) 1.5f else 1f
+    painters = if (upright) arrayOf(ScorePainter(720, 1280, k), ScorePainter(720, 1280, k)) else arrayOf(ScorePainter(1280, 720, k), ScorePainter(1280, 720, k))
+    prepared = video && camera.prepareAudio(128 * 1024, 44100, true)
     if (!prepared) emit("failed", 0, "Is phone par video encoder tayyar nahi hua")
     return prepared
   }
@@ -191,7 +213,7 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     if (!surfaceReady || camera.isOnPreview) return
     if (!prepare()) return
     try {
-      camera.startPreview(facing, 1280, 720, CameraHelper.getCameraOrientation(context))
+      camera.startPreview(facing, size.first, size.second, CameraHelper.getCameraOrientation(context))
       attachOverlay()
       emit("preview", 0, null)
     } catch (e: Exception) {

@@ -91,6 +91,14 @@ export function LiveSetup({
         <Text style={{ fontWeight: '800', fontSize: 19, color: INK }}>Live ki jagah</Text>
 
         <View style={{ gap: 6 }}>
+          <Text style={{ fontWeight: '700', color: INK }}>Video quality</Text>
+          <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+            <Chip on={(p.quality ?? 1080) === 1080} label="Full HD 1080p (tez net)" onPress={() => setP({ ...p, quality: 1080 })} />
+            <Chip on={p.quality === 720} label="HD 720p (kamzor net)" onPress={() => setP({ ...p, quality: 720 })} />
+          </View>
+        </View>
+
+        <View style={{ gap: 6 }}>
           <Text style={{ fontWeight: '700', color: INK }}>Live ka naam</Text>
           <TextInput value={name} onChangeText={setName} placeholder="Team A vs Team B" style={input} />
         </View>

@@ -25,14 +25,18 @@ data class Celebration(val label: String, val colour: String, val sub: String, v
  * stream gets a compact two-row bar that fits its width. The data comes ready-made from the app's
  * score model (same texts, same colours). Mirrors src/camera/drawScore.ts for the wide layout.
  */
-class ScorePainter(val W: Int = 1280, val H: Int = 720) {
+/**
+ * Draws in W×H units (1280×720 or 720×1280) onto a bitmap k times larger, so a Full HD stream gets
+ * a sharp scoreboard without redrawing the layout.
+ */
+class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1f) {
   companion object {
     private const val SLANT = 22f
   }
 
   private val tall = H > W
 
-  val bitmap: Bitmap = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
+  val bitmap: Bitmap = Bitmap.createBitmap((W * k).toInt(), (H * k).toInt(), Bitmap.Config.ARGB_8888)
   private val canvas = Canvas(bitmap)
   private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
   // Roboto Condensed ships with Android as "sans-serif-condensed": the TV-graphics face.
@@ -84,6 +88,8 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720) {
   /** Clears and redraws: the app's own picture of the scoreboard if given, else the native bar. */
   fun paint(model: JSONObject?, celebration: Celebration?, image: Bitmap? = null) {
     canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
+    canvas.save()
+    canvas.scale(k, k)
     if (image != null) {
       paint.reset()
       paint.isAntiAlias = true
@@ -93,6 +99,7 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720) {
       drawBar(model)
     }
     if (celebration != null) drawCelebration(celebration)
+    canvas.restore()
   }
 
   private fun drawBar(m: JSONObject) {

@@ -4,7 +4,6 @@ import * as Sharing from 'expo-sharing';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Modal, Platform, Pressable, ScrollView, View } from 'react-native';
-import { captureRef } from 'react-native-view-shot';
 import { readableOn } from '@/design/themes';
 import { playerOfTheMatch } from '@/engine/potm';
 import { oversText } from '@/engine/replay';
@@ -13,6 +12,7 @@ import { InningsCard } from './Scorecard';
 import type { MatchState } from '@/engine/types';
 import { TeamDot } from '@/ui/kit';
 import { Text } from '@/ui/Text';
+import { snapshot } from '@/ui/snapshot';
 import { radius, space, useColors } from '@/ui/tokens';
 
 const W = 360;
@@ -165,13 +165,8 @@ export function ShareImages({ visible, onClose, state, colours, link }: { visibl
     })),
   ];
 
-  const capture = async (key: string): Promise<string> => {
-    // view-shot types predate React 19's ref shapes; the ref is a plain host view.
-    const target = shots.current[key] as unknown as Parameters<typeof captureRef>[0];
-    return Platform.OS === 'web'
-      ? captureRef(target, { format: 'png', quality: 1, result: 'data-uri' })
-      : captureRef(target, { format: 'png', quality: 1, result: 'tmpfile', width: W * 3 });
-  };
+  // Three times the drawn size, so text stays sharp when zoomed on a phone.
+  const capture = (key: string): Promise<string> => snapshot(shots.current[key], { width: W }, 3);
 
   const run = async (job: () => Promise<string | null>) => {
     setBusy(true);

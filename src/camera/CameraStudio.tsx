@@ -172,6 +172,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
         facing={facing}
         overlay={JSON.stringify(model)}
         overlayImage={overlayImage ?? ''}
+        quality={plan?.quality ?? 1080}
         celebration={celebration}
         onStatus={(e) => {
           const s = e.nativeEvent;
@@ -181,7 +182,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
         }}
       />
 
-      <OverlayCapture state={state} designId={match.designId} teamColours={match.teamColours} upright={upright} onImage={onImage} />
+      <OverlayCapture state={state} designId={match.designId} teamColours={match.teamColours} upright={upright} onImage={onImage} quality={plan?.quality ?? 1080} />
 
       <View style={{ position: 'absolute', top: 12, left: 10, right: 10, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <Ctl label="←" onPress={() => router.back()} />

@@ -20,6 +20,8 @@ export interface LiveStudioViewProps extends ViewProps {
    * stream frame with a transparent background. When set it is laid over the picture as is.
    */
   overlayImage?: string;
+  /** Stream height: 1080 (Full HD, default) or 720. Read when the camera is prepared. */
+  quality?: 720 | 1080;
   /** JSON {id,label,colour}; a new id plays the celebration once. */
   celebration: string;
   onStatus?: (event: { nativeEvent: LiveStatusEvent }) => void;

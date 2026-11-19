@@ -8,6 +8,10 @@ import { deliveries, momentFor, scoreModel, type Moment } from '@/design/scoreMo
 import { ScoringPanel } from '@/scoring/ScoringPanel';
 import { stateOf, type StoredMatch } from '@/store/matches';
 import { drawCelebration, drawScore, FRAME } from './drawScore';
+
+/** Full HD out; everything is drawn in FRAME (1280×720) units and scaled up, so it stays sharp. */
+const OUT = { w: 1920, h: 1080 };
+const K = OUT.w / FRAME.w;
 import { OverlayCapture } from './OverlayCapture';
 import { readRelay, saveRelay } from './relay';
 
@@ -80,7 +84,7 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
     let cancelled = false;
     setCameraError(null);
     navigator.mediaDevices
-      .getUserMedia({ video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: true })
+      .getUserMedia({ video: { facingMode: facing, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: true })
       .then((stream) => {
         if (cancelled) {
           stream.getTracks().forEach((t) => t.stop());
@@ -120,6 +124,8 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
     if (!ctx) return;
     let frame = 0;
     const draw = (now: number) => {
+      ctx.setTransform(K, 0, 0, K, 0, 0);
+      ctx.imageSmoothingQuality = 'high';
       ctx.fillStyle = '#000';
       ctx.fillRect(0, 0, FRAME.w, FRAME.h);
       const v = video.current;
@@ -163,7 +169,7 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
       const out = canvas.current!.captureStream(30);
       camera.current?.getAudioTracks().forEach((t) => out.addTrack(t));
       const type = ['video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9,opus', 'video/webm'].find((t) => MediaRecorder.isTypeSupported(t));
-      const rec = new MediaRecorder(out, { ...(type ? { mimeType: type } : {}), videoBitsPerSecond: 2_500_000, audioBitsPerSecond: 128_000 });
+      const rec = new MediaRecorder(out, { ...(type ? { mimeType: type } : {}), videoBitsPerSecond: 4_500_000, audioBitsPerSecond: 128_000 });
       rec.ondataavailable = (e) => {
         if (e.data.size > 0 && ws.readyState === WebSocket.OPEN) ws.send(e.data);
       };
@@ -236,8 +242,8 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
       <OverlayCapture state={state} designId={match.designId} teamColours={match.teamColours} upright={false} onImage={onImage} />
       <canvas
         ref={canvas}
-        width={FRAME.w}
-        height={FRAME.h}
+        width={OUT.w}
+        height={OUT.h}
         style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain', background: '#000' }}
       />
 

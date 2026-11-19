@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ComponentRef } from 'react';
-import { Platform, View } from 'react-native';
-import { captureRef } from 'react-native-view-shot';
+import { View } from 'react-native';
+import { snapshot } from '@/ui/snapshot';
 import { ScoreBar } from '@/design/ScoreBar';
 import type { MatchState } from '@/engine/types';
 
@@ -16,24 +16,26 @@ export function OverlayCapture({
   teamColours,
   upright,
   onImage,
+  quality = 1080,
 }: {
   state: MatchState;
   designId: string;
   teamColours: [string, string];
   upright: boolean;
   onImage: (uri: string | null) => void;
+  /** Stream height: 1080 draws the picture three times the frame (1920 wide), 720 twice. */
+  quality?: 720 | 1080;
 }) {
   const frame = useRef<ComponentRef<typeof View>>(null);
   const turn = useRef(0);
-  // Logical frame size; captured at twice this, i.e. 1280×720 or 720×1280.
+  // Logical frame size; captured at the stream's size (1920×1080 / 1280×720, or upright).
   const w = upright ? 360 : 640;
   const h = upright ? 640 : 360;
 
   useEffect(() => {
     const mine = ++turn.current;
     const t = setTimeout(() => {
-      const target = frame as unknown as Parameters<typeof captureRef>[0];
-      captureRef(target, { format: 'png', quality: 1, result: Platform.OS === 'web' ? 'data-uri' : 'tmpfile', width: w * 2, height: h * 2 })
+      snapshot(frame.current, { width: w, height: h }, quality === 1080 ? 3 : 2)
         .then((uri) => {
           if (mine === turn.current) onImage(uri);
         })
@@ -42,7 +44,7 @@ export function OverlayCapture({
         });
     }, 150);
     return () => clearTimeout(t);
-  }, [state, designId, teamColours, upright, w, h, onImage]);
+  }, [state, designId, teamColours, upright, w, h, onImage, quality]);
 
   return (
     <View pointerEvents="none" style={{ position: 'absolute', left: -10000, top: 0, width: w, height: h }}>
