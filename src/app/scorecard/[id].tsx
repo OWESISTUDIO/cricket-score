@@ -1,13 +1,15 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useMemo } from 'react';
-import { Share } from 'react-native';
+import { Share, View } from 'react-native';
 import { Text } from '@/ui/Text';
 import { summaryText, tossText } from '@/engine/summary';
 import { PotmCard } from '@/scoring/PotmCard';
 import { CommentaryFeed } from '@/scoring/CommentaryFeed';
 import { Manhattan } from '@/scoring/Manhattan';
 import { InningsCard } from '@/scoring/Scorecard';
+import { ShareImageButton } from '@/scoring/ShareImage';
+import { liveUrl } from '@/live/links';
 import { stateOf, useMatch } from '@/store/matches';
 import { Button, Empty, Screen, Title } from '@/ui/kit';
 import { space, useColors } from '@/ui/tokens';
@@ -36,7 +38,10 @@ export default function Scorecard() {
       <Manhattan state={state} colours={match.teamColours} />
       <CommentaryFeed setup={match.setup} events={match.events} />
       {state.innings[0]?.order.length ? null : <Text style={{ color: c.muted, marginBottom: space(4) }}>Abhi koi ball nahi hui.</Text>}
-      <Button title="WhatsApp par bhejein" icon={<Ionicons name="logo-whatsapp" size={20} color="#FFFFFF" />} onPress={() => void Share.share({ message: summaryText(state) }).catch(() => undefined)} />
+      <View style={{ gap: space(3) }}>
+        <ShareImageButton state={state} colours={match.teamColours} link={liveUrl(match.liveCode)} />
+        <Button title="Text mein bhejein" tone="secondary" icon={<Ionicons name="logo-whatsapp" size={20} color={c.text} />} onPress={() => void Share.share({ message: summaryText(state) }).catch(() => undefined)} />
+      </View>
     </Screen>
   );
 }
