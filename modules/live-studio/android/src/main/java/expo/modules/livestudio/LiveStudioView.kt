@@ -128,9 +128,9 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     } ?: return
     val id = c.optString("id")
     if (id.isBlank() || id == lastCelebrationId) return
-    val first = lastCelebrationId == null
+    // The app only ever sends a moment that just happened (it starts empty when the studio
+    // opens), so every new id plays — including the very first boundary of the session.
     lastCelebrationId = id
-    if (first) return // the banner state present when the view opens is history, not news
     val label = c.optString("label")
     val colour = c.optString("colour")
     val sub = c.optString("sub", "")

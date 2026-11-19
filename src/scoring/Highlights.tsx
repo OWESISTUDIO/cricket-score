@@ -48,7 +48,7 @@ export function HighlightsList({ setup, events, limit, filters = true }: { setup
           ]}
         />
       )}
-      {shown.length === 0 && <Text style={{ color: c.muted }}>Abhi koi khaas lamha nahi.</Text>}
+      {shown.length === 0 && <Text style={{ color: c.muted }}>Abhi koi khaas lamha nahi — pehla chauka, chhakka ya wicket hote hi yahan aa jayega.</Text>}
       {shown.map((m, i) => {
         const t = tone(c, m.kind);
         return (
