@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { Modal, Platform, Pressable, ScrollView, Share, View } from 'react-native';
 import { Text } from '@/ui/Text';
 import { summaryText, tossText } from '@/engine/summary';
-import { liveUrl } from '@/live/links';
+import { liveUrl, overlayUrl } from '@/live/links';
 import { PotmCard } from '@/scoring/PotmCard';
 import { ScoreHeader } from '@/scoring/ScoreHeader';
 import { ScoringPanel } from '@/scoring/ScoringPanel';
@@ -28,6 +28,8 @@ export default function Scoring() {
   const [note, setNote] = useState<string | null>(null);
   const [tab, setTab] = useState<'scoring' | 'scorecard' | 'commentary'>('scoring');
   const [qrOpen, setQrOpen] = useState(false);
+  const [obsOpen, setObsOpen] = useState(false);
+  const [obsCopied, setObsCopied] = useState(false);
   useVoiceCommentary(match?.setup ?? EMPTY_SETUP, match?.events ?? NO_EVENTS);
 
   if (!match || !state) {
@@ -37,6 +39,20 @@ export default function Scoring() {
       </Screen>
     );
   }
+
+  const copyObs = async () => {
+    const url = overlayUrl(match.liveCode);
+    try {
+      if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
+        await navigator.clipboard.writeText(url);
+        setObsCopied(true);
+      } else {
+        await Share.share({ message: url });
+      }
+    } catch {
+      setNote(`Link: ${url}`);
+    }
+  };
 
   const share = async () => {
     const url = liveUrl(match.liveCode);
@@ -57,6 +73,7 @@ export default function Scoring() {
     { icon: 'videocam', label: 'Live camera', onPress: () => router.push(`/camera/${match.setup.id}`) },
     { icon: 'link', label: 'Live link', onPress: () => void share() },
     { icon: 'qr-code', label: 'QR code', onPress: () => setQrOpen(true) },
+    { icon: 'desktop', label: 'OBS / Streamlabs', onPress: () => setObsOpen(true) },
     { icon: 'logo-whatsapp', label: 'WhatsApp', onPress: () => void Share.share({ message: summaryText(state, liveUrl(match.liveCode), match.events) }).catch(() => undefined) },
     { icon: 'star', label: 'Highlights', onPress: () => router.push({ pathname: '/highlights/[id]' as never, params: { id: match.setup.id } }) },
     { icon: 'people', label: 'Players', onPress: () => router.push({ pathname: '/players/[id]', params: { id: match.setup.id } }) },
@@ -97,6 +114,33 @@ export default function Scoring() {
           Live code: <Text style={{ fontWeight: '800', color: c.text }}>{match.liveCode}</Text>
         </Text>
       </ScrollView>
+      <Modal visible={obsOpen} transparent animationType="fade" onRequestClose={() => setObsOpen(false)}>
+        <Pressable onPress={() => setObsOpen(false)} style={{ flex: 1, backgroundColor: 'rgba(10,10,12,0.72)', alignItems: 'center', justifyContent: 'center', padding: space(5) }}>
+          <Pressable onPress={() => undefined} style={{ backgroundColor: c.surface, borderRadius: radius.xl, padding: space(6), gap: space(3), maxWidth: 460, width: '100%' }}>
+            <Text style={{ fontWeight: '800', fontSize: 20 }}>OBS / Streamlabs mein score</Text>
+            <Text style={{ color: c.muted }}>Score sirf patti ki shakal mein aayega, baqi sab transparent — camera nahi chhupta. Scoring isi app se hoti rahegi.</Text>
+            <View style={{ backgroundColor: c.surface2, borderRadius: radius.md, padding: space(3) }}>
+              <Text selectable style={{ fontWeight: '700', fontSize: 13 }}>{overlayUrl(match.liveCode)}</Text>
+            </View>
+            <Button title={obsCopied ? 'Copy ho gaya' : 'Link copy / share karein'} icon={<Ionicons name="copy" size={18} color="#FFFFFF" />} onPress={() => void copyObs()} />
+            <View style={{ gap: 6 }}>
+              {[
+                '1. OBS / Streamlabs mein + dabayein → "Browser Source"',
+                '2. URL mein yeh link paste karein',
+                '3. Width 1280, Height 720 rakhein',
+                '4. Score upar chahiye to link ke aakhir mein ?pos=top lagayein',
+              ].map((s) => (
+                <Text key={s} style={{ color: c.text, fontSize: 14 }}>
+                  {s}
+                </Text>
+              ))}
+            </View>
+            <Pressable onPress={() => setObsOpen(false)} style={{ alignSelf: 'center', padding: 6 }}>
+              <Text style={{ color: c.muted, fontWeight: '600' }}>Band karein</Text>
+            </Pressable>
+          </Pressable>
+        </Pressable>
+      </Modal>
       <Modal visible={qrOpen} transparent animationType="fade" onRequestClose={() => setQrOpen(false)}>
         <Pressable onPress={() => setQrOpen(false)} style={{ flex: 1, backgroundColor: 'rgba(10,10,12,0.72)', alignItems: 'center', justifyContent: 'center', padding: space(5) }}>
           <Pressable onPress={() => undefined} style={{ backgroundColor: c.surface, borderRadius: radius.xl, padding: space(6), alignItems: 'center', gap: space(3), maxWidth: 380, width: '100%' }}>

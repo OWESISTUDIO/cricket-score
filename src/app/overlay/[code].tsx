@@ -5,11 +5,12 @@ import { ScoreBar } from '@/design/ScoreBar';
 import { useLive } from '@/live/useLive';
 
 /**
- * For OBS / Streamlabs "browser source": a transparent page with only the scoreboard at the
- * bottom. `?design=<id>` overrides the match's design for this stream only.
+ * For OBS / Streamlabs "browser source": a transparent page with only the scoreboard, so the
+ * camera shows through. `?design=<id>` overrides the match's design for this stream only and
+ * `?pos=top` puts the scoreboard at the top instead of the bottom.
  */
 export default function Overlay() {
-  const { code, design } = useLocalSearchParams<{ code: string; design?: string }>();
+  const { code, design, pos } = useLocalSearchParams<{ code: string; design?: string; pos?: string }>();
   const live = useLive(code);
 
   if (Platform.OS === 'web' && typeof document !== 'undefined') {
@@ -17,7 +18,7 @@ export default function Overlay() {
   }
 
   return (
-    <View style={{ flex: 1, justifyContent: 'flex-end', padding: 24, backgroundColor: 'transparent' }}>
+    <View style={{ flex: 1, justifyContent: pos === 'top' ? 'flex-start' : 'flex-end', padding: 24, paddingTop: pos === 'top' ? 140 : 24, backgroundColor: 'transparent' }}>
       {live.status === 'live' ? (
         <ScoreBar
           state={live.state}
