@@ -11,12 +11,12 @@ const light = {
   line: '#DCE3D8',
   text: '#13201A',
   muted: '#56645C',
-  primary: '#1E7A4C',
+  primary: '#1B7046',
   primarySoft: '#DDEFE4',
   onPrimary: '#FFFFFF',
-  accent: '#B7791F',
+  accent: '#8A5A14',
   accentSoft: '#F8ECD6',
-  danger: '#C2412D',
+  danger: '#B23A27',
   dangerSoft: '#F9E1DC',
   info: '#2563A8',
   infoSoft: '#DFEAF6',
@@ -45,6 +45,9 @@ const dark: typeof light = {
 };
 
 export type Colors = typeof light;
+
+/** Both palettes, for checks that need every colour (contrast tests). */
+export const PALETTES = { light, dark } as const;
 
 export function useColors(): Colors {
   return useColorScheme() === 'dark' ? dark : light;
