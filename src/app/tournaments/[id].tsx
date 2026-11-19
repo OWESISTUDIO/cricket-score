@@ -1,6 +1,7 @@
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useMemo } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { Text } from '@/ui/Text';
 import { DESIGNS, TEAM_COLOURS } from '@/design/themes';
 import { pointsTable, tournamentLeaders, type Fixture, type Tournament } from '@/engine/tournament';
 import { DEFAULT_RULES, type MatchSetup } from '@/engine/types';

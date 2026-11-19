@@ -1,4 +1,5 @@
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from '@/ui/Text';
 import { CONDENSED } from '@/design/type';
 import { runsPerOver } from '@/engine/charts';
 import type { MatchState } from '@/engine/types';

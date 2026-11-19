@@ -1,7 +1,19 @@
+import {
+  Poppins_400Regular,
+  Poppins_400Regular_Italic,
+  Poppins_500Medium,
+  Poppins_600SemiBold,
+  Poppins_700Bold,
+  Poppins_700Bold_Italic,
+  Poppins_800ExtraBold,
+  Poppins_800ExtraBold_Italic,
+  useFonts,
+} from '@expo-google-fonts/poppins';
 import { Stack, router, type ErrorBoundaryProps } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { Pressable, Text, useColorScheme, View } from 'react-native';
+import { Pressable, useColorScheme, View } from 'react-native';
+import { Text } from '@/ui/Text';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { loadMatches } from '@/store/matches';
 import { loadTournaments } from '@/store/tournaments';
@@ -10,11 +22,24 @@ import { useColors } from '@/ui/tokens';
 export default function RootLayout() {
   const c = useColors();
   const scheme = useColorScheme();
+  // The app's face. If loading fails the system font is used rather than a blank screen.
+  const [fontsLoaded, fontError] = useFonts({
+    Poppins_400Regular,
+    Poppins_400Regular_Italic,
+    Poppins_500Medium,
+    Poppins_600SemiBold,
+    Poppins_700Bold,
+    Poppins_700Bold_Italic,
+    Poppins_800ExtraBold,
+    Poppins_800ExtraBold_Italic,
+  });
 
   useEffect(() => {
     loadMatches().catch((e: unknown) => console.error(e));
     loadTournaments().catch((e: unknown) => console.error(e));
   }, []);
+
+  if (!fontsLoaded && !fontError) return null;
 
   return (
     <SafeAreaProvider>
@@ -24,14 +49,14 @@ export default function RootLayout() {
           headerStyle: { backgroundColor: c.bg },
           headerTintColor: c.text,
           headerShadowVisible: false,
-          headerTitleStyle: { fontWeight: '700' },
+          headerTitleStyle: { fontFamily: fontsLoaded ? 'Poppins_700Bold' : undefined, fontWeight: fontsLoaded ? undefined : '700' },
           contentStyle: { backgroundColor: c.bg },
         }}
       >
-        <Stack.Screen name="index" options={{ title: 'Cricket with Moosa' }} />
+        <Stack.Screen name="index" options={{ title: 'Cricket with Moosa', headerShown: false }} />
         <Stack.Screen name="new" options={{ title: 'Naya match' }} />
-        <Stack.Screen name="stats" options={{ title: 'Players' }} />
-        <Stack.Screen name="tournaments/index" options={{ title: 'Tournaments' }} />
+        <Stack.Screen name="stats" options={{ title: 'Players', headerShown: false }} />
+        <Stack.Screen name="tournaments/index" options={{ title: 'Tournaments', headerShown: false }} />
         <Stack.Screen name="match/[id]" options={{ title: 'Scoring' }} />
         <Stack.Screen name="live/[code]" options={{ title: 'Live' }} />
         <Stack.Screen name="overlay/[code]" options={{ headerShown: false, contentStyle: { backgroundColor: 'transparent' } }} />

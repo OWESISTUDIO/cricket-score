@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from '@/ui/Text';
 import { battingAverage, economy, playerStats, strikeRate } from '@/engine/stats';
 import { stateOf, useMatches } from '@/store/matches';
 import { Card, Choice, Empty, Screen, Title } from '@/ui/kit';
@@ -17,7 +18,7 @@ export default function Stats() {
       : stats.filter((s) => s.ballsBowled > 0).sort((a, b) => b.wickets - a.wickets || economy(a) - economy(b));
 
   return (
-    <Screen>
+    <Screen nav="players">
       <Title sub="Is phone ke saare matches mila kar">Players</Title>
       <Choice
         value={tab}

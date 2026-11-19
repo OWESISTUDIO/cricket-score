@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { Text } from '@/ui/Text';
 import { chipFor } from '@/design/scoreModel';
 import { readableOn } from '@/design/themes';
 import { CONDENSED, TABULAR } from '@/design/type';

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Text, View } from 'react-native';
+import { Animated, Easing, View } from 'react-native';
+import { Text } from '@/ui/Text';
 import type { MatchState } from '@/engine/types';
 import { readableOn } from './themes';
 import { CONDENSED, TABULAR } from './type';

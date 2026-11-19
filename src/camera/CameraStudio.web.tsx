@@ -1,7 +1,8 @@
 import { router } from 'expo-router';
 import { failureText } from './failureText';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
+import { Text, TextInput } from '@/ui/Text';
 import { deliveries, momentFor, scoreModel, type Moment } from '@/design/scoreModel';
 import { ScoringPanel } from '@/scoring/ScoringPanel';
 import { stateOf, type StoredMatch } from '@/store/matches';

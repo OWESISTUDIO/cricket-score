@@ -1,6 +1,7 @@
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Platform, Pressable, ScrollView, Share, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, Share, View } from 'react-native';
+import { Text } from '@/ui/Text';
 import { summaryText, tossText } from '@/engine/summary';
 import { liveUrl } from '@/live/links';
 import { PotmCard } from '@/scoring/PotmCard';

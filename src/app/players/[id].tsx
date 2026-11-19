@@ -1,6 +1,7 @@
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Text, TextInput, View } from 'react-native';
+import { View } from 'react-native';
+import { Text, TextInput } from '@/ui/Text';
 import { updatePlayers, useMatch } from '@/store/matches';
 import { Button, Card, Choice, Empty, Screen } from '@/ui/kit';
 import { radius, space, useColors } from '@/ui/tokens';

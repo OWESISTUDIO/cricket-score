@@ -1,33 +1,48 @@
 import { useState, type ReactNode } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-  type StyleProp,
-  type TextInputProps,
-  type ViewStyle,
-} from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { readableOn } from '@/design/themes';
+import { BottomNav, SideRail, useWide, type Tab } from './Nav';
+import { Text, TextInput } from './Text';
 import { radius, space, useColors } from './tokens';
 
-/** Page frame: safe area, background, optional scroll, comfortable width on big screens. */
-export function Screen({ children, scroll = true }: { children: ReactNode; scroll?: boolean }) {
+export { Text } from './Text';
+
+/** The soft two-colour wash behind every page. */
+export function Backdrop() {
   const c = useColors();
-  const inner = <View style={styles.page}>{children}</View>;
+  return <LinearGradient pointerEvents="none" colors={[c.bg, c.bg2]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />;
+}
+
+/**
+ * Page frame: gradient backdrop, safe area, optional scroll, comfortable width. Top-level pages
+ * pass `nav` and get the floating tab bar on phones or the side rail on wide screens.
+ */
+export function Screen({ children, scroll = true, nav, wide }: { children: ReactNode; scroll?: boolean; nav?: Tab; wide?: boolean }) {
+  const isWide = useWide();
+  const inner = (
+    <View style={[styles.page, { maxWidth: wide || (nav && isWide) ? 1080 : 720, paddingBottom: nav && !isWide ? 120 : space(5) }]}>{children}</View>
+  );
+  const body = scroll ? (
+    <ScrollView contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">
+      {inner}
+    </ScrollView>
+  ) : (
+    inner
+  );
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }} edges={['bottom', 'left', 'right']}>
-      {scroll ? (
-        <ScrollView contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">
-          {inner}
-        </ScrollView>
+    <SafeAreaView style={{ flex: 1 }} edges={nav ? ['top', 'bottom', 'left', 'right'] : ['bottom', 'left', 'right']}>
+      <Backdrop />
+      {nav && isWide ? (
+        <View style={{ flex: 1, flexDirection: 'row' }}>
+          <SideRail active={nav} />
+          <View style={{ flex: 1 }}>{body}</View>
+        </View>
       ) : (
-        inner
+        body
       )}
+      {nav && !isWide ? <BottomNav active={nav} /> : null}
     </SafeAreaView>
   );
 }
@@ -50,7 +65,23 @@ export function Label({ children }: { children: ReactNode }) {
 export function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const c = useColors();
   return (
-    <View style={[{ backgroundColor: c.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: c.line, padding: space(4) }, style]}>
+    <View
+      style={[
+        {
+          backgroundColor: c.glass,
+          borderRadius: radius.xl,
+          borderWidth: 1,
+          borderColor: c.glassEdge,
+          padding: space(4),
+          shadowColor: c.shadow,
+          shadowOpacity: 1,
+          shadowRadius: 18,
+          shadowOffset: { width: 0, height: 6 },
+          elevation: 2,
+        },
+        style,
+      ]}
+    >
       {children}
     </View>
   );
@@ -101,7 +132,7 @@ export function Button({
       ]}
     >
       {busy ? <ActivityIndicator color={fg} /> : icon}
-      <Text style={{ color: fg, fontSize: 16, fontWeight: '700' }}>{title}</Text>
+      <Text style={{ color: fg, fontSize: 15, fontWeight: '700' }}>{title}</Text>
     </Pressable>
   );
 }
@@ -184,7 +215,7 @@ const styles = StyleSheet.create({
   page: { flex: 1, width: '100%', maxWidth: 720, alignSelf: 'center', padding: space(5) },
   button: {
     minHeight: 50,
-    borderRadius: radius.md,
+    borderRadius: radius.pill,
     borderWidth: 1,
     paddingHorizontal: space(5),
     flexDirection: 'row',
@@ -192,5 +223,77 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
   },
-  input: { minHeight: 50, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: 14, fontSize: 16 },
+  input: { minHeight: 50, borderWidth: 1, borderRadius: radius.lg, paddingHorizontal: 16, fontSize: 15 },
 });
+
+/** Red dot + LIVE, as on every live card. */
+export function LiveBadge({ small }: { small?: boolean }) {
+  const c = useColors();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+      <View style={{ width: small ? 7 : 9, height: small ? 7 : 9, borderRadius: 5, backgroundColor: c.live }} />
+      <Text style={{ color: c.live, fontWeight: '700', fontSize: small ? 11 : 13, letterSpacing: 1.2 }}>LIVE</Text>
+    </View>
+  );
+}
+
+/** A small rounded label: RR 9.0, PP1, 2nd innings. */
+export function Badge({ text, tone = 'plain' }: { text: string; tone?: 'plain' | 'good' | 'live' | 'gold' }) {
+  const c = useColors();
+  const bg = { plain: c.surface2, good: c.primarySoft, live: c.dangerSoft, gold: c.accentSoft }[tone];
+  const fg = { plain: c.text, good: c.primary, live: c.danger, gold: c.accent }[tone];
+  return (
+    <View style={{ backgroundColor: bg, borderRadius: radius.sm, paddingHorizontal: 10, paddingVertical: 4 }}>
+      <Text style={{ color: fg, fontWeight: '700', fontSize: 12 }}>{text}</Text>
+    </View>
+  );
+}
+
+/** A team's round badge: initials on its colour. */
+export function TeamDot({ name, colour, size = 40 }: { name: string; colour: string; size?: number }) {
+  const initials = name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase() ?? '')
+    .join('');
+  return (
+    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: colour, alignItems: 'center', justifyContent: 'center' }}>
+      <Text style={{ color: readableOn(colour), fontWeight: '800', fontSize: size * 0.36 }}>{initials || '?'}</Text>
+    </View>
+  );
+}
+
+/** Pill tabs: Overview / Scorecard / Commentary. */
+export function Segmented<T extends string>({ options, value, onChange }: { options: Array<{ value: T; label: string }>; value: T; onChange: (v: T) => void }) {
+  const c = useColors();
+  return (
+    <View style={{ flexDirection: 'row', gap: 8, marginBottom: space(4) }}>
+      {options.map((o) => {
+        const on = o.value === value;
+        return (
+          <Pressable
+            key={o.value}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: on }}
+            onPress={() => onChange(o.value)}
+            style={{ flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: radius.pill, backgroundColor: on ? c.primary : c.glass, borderWidth: 1, borderColor: on ? c.primary : c.glassEdge }}
+          >
+            <Text style={{ color: on ? c.onPrimary : c.text, fontWeight: on ? '700' : '500', fontSize: 14 }}>{o.label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** A section heading with an optional action on the right. */
+export function Section({ title, action }: { title: string; action?: ReactNode }) {
+  const c = useColors();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: space(7), marginBottom: space(3) }}>
+      <Text style={{ color: c.text, fontWeight: '800', fontSize: 20, flex: 1 }}>{title}</Text>
+      {action}
+    </View>
+  );
+}

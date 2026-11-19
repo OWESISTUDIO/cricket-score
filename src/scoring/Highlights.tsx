@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from '@/ui/Text';
 import { highlights, type Moment, type MomentKind } from '@/engine/highlights';
 import type { MatchEvent, MatchSetup } from '@/engine/types';
 import { Choice } from '@/ui/kit';

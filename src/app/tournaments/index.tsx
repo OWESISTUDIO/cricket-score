@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { Text } from '@/ui/Text';
 import { createTournament, useTournaments } from '@/store/tournaments';
 import { Button, Card, Empty, Field, Screen, Title } from '@/ui/kit';
 import { space, useColors } from '@/ui/tokens';
@@ -27,7 +28,7 @@ export default function Tournaments() {
   };
 
   return (
-    <Screen>
+    <Screen nav="tournaments">
       <Title sub="Fixtures khud banenge, points table khud bharegi.">Tournaments</Title>
       {creating ? (
         <Card style={{ marginBottom: space(5) }}>

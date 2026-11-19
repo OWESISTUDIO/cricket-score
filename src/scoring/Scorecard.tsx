@@ -1,4 +1,5 @@
-import { Text, View, type TextStyle } from 'react-native';
+import { View, type TextStyle } from 'react-native';
+import { Text } from '@/ui/Text';
 import { readableOn } from '@/design/themes';
 import { CONDENSED, TABULAR } from '@/design/type';
 import { dismissalText, economy, yetToBat } from '@/engine/cardText';

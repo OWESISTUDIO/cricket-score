@@ -1,6 +1,7 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useMemo } from 'react';
-import { Share, Text } from 'react-native';
+import { Share } from 'react-native';
+import { Text } from '@/ui/Text';
 import { summaryText, tossText } from '@/engine/summary';
 import { PotmCard } from '@/scoring/PotmCard';
 import { CommentaryFeed } from '@/scoring/CommentaryFeed';

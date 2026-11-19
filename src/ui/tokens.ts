@@ -22,6 +22,12 @@ const light = {
   infoSoft: '#DFEAF6',
   four: '#2563A8',
   six: '#7C3AED',
+  /** Background gradient end, glass cards and their edge, the LIVE red, soft shadows. */
+  bg2: '#E3ECE6',
+  glass: 'rgba(255,255,255,0.78)',
+  glassEdge: 'rgba(255,255,255,0.95)',
+  live: '#D62839',
+  shadow: 'rgba(16,40,28,0.10)',
 };
 
 const dark: typeof light = {
@@ -42,6 +48,11 @@ const dark: typeof light = {
   infoSoft: '#16263A',
   four: '#6FA8E8',
   six: '#A98BFA',
+  bg2: '#0A1A2E',
+  glass: 'rgba(22,36,52,0.78)',
+  glassEdge: 'rgba(255,255,255,0.08)',
+  live: '#FF5A67',
+  shadow: 'rgba(0,0,0,0.35)',
 };
 
 export type Colors = typeof light;
@@ -53,5 +64,5 @@ export function useColors(): Colors {
   return useColorScheme() === 'dark' ? dark : light;
 }
 
-export const radius = { sm: 10, md: 14, lg: 20, pill: 999 };
+export const radius = { sm: 10, md: 14, lg: 20, xl: 26, pill: 999 };
 export const space = (n: number) => n * 4;

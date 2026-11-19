@@ -1,7 +1,8 @@
 import { router } from 'expo-router';
 import { failureText } from './failureText';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { PermissionsAndroid, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { PermissionsAndroid, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Text, TextInput } from '@/ui/Text';
 import { LiveStudioView, type LiveStatusEvent } from '../../modules/live-studio';
 import { deliveries, momentFor, scoreModel } from '@/design/scoreModel';
 import { ScoringPanel } from '@/scoring/ScoringPanel';
