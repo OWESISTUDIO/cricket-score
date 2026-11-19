@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import { type ReactNode, useRef, useState } from 'react';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Alert, Modal, Platform, Pressable, ScrollView, Vibration, View } from 'react-native';
@@ -363,6 +364,57 @@ function WicketSheet({
   );
 }
 
+const initialsOf = (n: string) =>
+  n
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase() ?? '')
+    .join('') || '?';
+
+/** Players as a grid of tiles — round initials and the full name — three to a row on a phone. */
+function PlayerGrid({ players, value, onPick, exclude }: { players: Array<{ id: PlayerId; name: string }>; value?: string; onPick: (id: PlayerId) => void; exclude?: string[] }) {
+  const c = useColors();
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+      {players
+        .filter((p) => !exclude?.includes(p.id))
+        .map((p) => {
+          const on = p.id === value;
+          return (
+            <Pressable
+              key={p.id}
+              accessibilityRole="button"
+              accessibilityLabel={p.name}
+              onPress={() => onPick(p.id)}
+              style={({ pressed }) => ({
+                flexBasis: '30%',
+                flexGrow: 1,
+                maxWidth: '33%',
+                alignItems: 'center',
+                gap: 6,
+                paddingVertical: 12,
+                paddingHorizontal: 6,
+                borderRadius: radius.lg,
+                backgroundColor: on ? c.primarySoft : c.surface,
+                borderWidth: 1.5,
+                borderColor: on ? c.primary : c.line,
+                transform: [{ scale: pressed ? 0.96 : 1 }],
+              })}
+            >
+              <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: on ? c.primary : c.surface2, alignItems: 'center', justifyContent: 'center' }}>
+                <Text style={{ color: on ? c.onPrimary : c.text, fontWeight: '700', fontSize: 14 }}>{initialsOf(p.name)}</Text>
+              </View>
+              <Text style={{ color: c.text, fontWeight: on ? '700' : '500', fontSize: 13, textAlign: 'center' }} numberOfLines={2}>
+                {p.name}
+              </Text>
+            </Pressable>
+          );
+        })}
+    </View>
+  );
+}
+
 function PickOne({
   title,
   players,
@@ -379,8 +431,8 @@ function PickOne({
   const c = useColors();
   const [onStrike, setOnStrike] = useState(true);
   return (
-    <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: c.line, padding: space(4), gap: space(3) }}>
-      <Text style={{ color: c.text, fontSize: 18, fontWeight: '800' }}>{title}</Text>
+    <View style={{ backgroundColor: c.surface, borderRadius: radius.xl, padding: space(5), gap: space(4) }}>
+      <Text style={{ color: c.text, fontSize: 20, fontWeight: '800' }}>{title}</Text>
       {askStrike ? (
         <Choice
           value={onStrike ? 1 : 0}
@@ -391,15 +443,12 @@ function PickOne({
           ]}
         />
       ) : null}
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        {players.map((p) => (
-          <Button key={p} title={name(p)} tone="secondary" onPress={() => onPick(p, onStrike)} />
-        ))}
-      </View>
+      <PlayerGrid players={players.map((id) => ({ id, name: name(id) }))} onPick={(id) => void onPick(id, onStrike)} />
     </View>
   );
 }
 
+/** One question at a time: striker, then the other batter, then the opening bowler. */
 function PickOpeners({ state, onDone }: { state: MatchState; onDone: (e: MatchEvent) => Promise<void> }) {
   const c = useColors();
   const inn = state.current;
@@ -408,24 +457,47 @@ function PickOpeners({ state, onDone }: { state: MatchState; onDone: (e: MatchEv
   const [striker, setStriker] = useState('');
   const [nonStriker, setNonStriker] = useState('');
   const [bowler, setBowler] = useState('');
-  const pick = (list: typeof batting, value: string, set: (v: string) => void, exclude?: string) => (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-      <Choice value={value} onChange={set} options={list.filter((p) => p.id !== exclude).map((p) => ({ value: p.id, label: p.name }))} />
-    </ScrollView>
-  );
+  const step = !striker ? 0 : !nonStriker ? 1 : !bowler ? 2 : 3;
+  const nameOf = (id: string) => [...batting, ...bowling].find((p) => p.id === id)?.name ?? '';
+  const questions = ['Strike par kaun khelega?', 'Doosra batter kaun?', 'Pehla over kaun karega?'];
+
+  const picked = (label: string, id: string, clear: () => void) =>
+    id ? (
+      <Pressable onPress={clear} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6, paddingHorizontal: 12, borderRadius: radius.pill, backgroundColor: c.primarySoft }}>
+        <Text style={{ color: c.muted, fontSize: 12 }}>{label}</Text>
+        <Text style={{ color: c.primary, fontWeight: '700', fontSize: 13 }}>{nameOf(id)}</Text>
+        <Ionicons name="close" size={14} color={c.primary} />
+      </Pressable>
+    ) : null;
+
   return (
-    <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: c.line, padding: space(4), gap: space(3) }}>
-      <Text style={{ color: c.text, fontSize: 18, fontWeight: '800' }}>{state.innings.length === 2 ? 'Doosri innings — ' : ''}kaun shuru karega?</Text>
-      <Label>Strike par batter</Label>
-      {pick(batting, striker, (v) => {
-        setStriker(v);
-        if (v === nonStriker) setNonStriker('');
-      })}
-      <Label>Doosra batter</Label>
-      {pick(batting, nonStriker, setNonStriker, striker)}
-      <Label>Pehla bowler</Label>
-      {pick(bowling, bowler, setBowler)}
-      <Button title="Shuru karein" disabled={!striker || !nonStriker || !bowler} onPress={() => onDone({ type: 'openers', striker, nonStriker, bowler })} />
+    <View style={{ backgroundColor: c.surface, borderRadius: radius.xl, padding: space(5), gap: space(4) }}>
+      <View style={{ flexDirection: 'row', gap: 6 }}>
+        {[0, 1, 2].map((i) => (
+          <View key={i} style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: i <= step ? c.primary : c.line }} />
+        ))}
+      </View>
+      <Text style={{ color: c.muted, fontWeight: '600', fontSize: 13 }}>{state.innings.length === 2 ? 'Doosri innings' : 'Match shuru'}</Text>
+      {striker || nonStriker || bowler ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+          {picked('Strike', striker, () => {
+            setStriker('');
+            setNonStriker('');
+          })}
+          {picked('Doosra', nonStriker, () => setNonStriker(''))}
+          {picked('Bowler', bowler, () => setBowler(''))}
+        </View>
+      ) : null}
+      {step < 3 ? (
+        <>
+          <Text style={{ color: c.text, fontSize: 20, fontWeight: '800' }}>{questions[step]}</Text>
+          {step === 0 ? <PlayerGrid players={batting} onPick={setStriker} /> : null}
+          {step === 1 ? <PlayerGrid players={batting} onPick={setNonStriker} exclude={[striker]} /> : null}
+          {step === 2 ? <PlayerGrid players={bowling} onPick={setBowler} /> : null}
+        </>
+      ) : (
+        <Button title="Pehli ball shuru karein" onPress={() => onDone({ type: 'openers', striker, nonStriker, bowler })} />
+      )}
     </View>
   );
 }

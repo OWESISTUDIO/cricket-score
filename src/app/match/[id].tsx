@@ -10,7 +10,7 @@ import { ScoreHeader } from '@/scoring/ScoreHeader';
 import { ScoringPanel } from '@/scoring/ScoringPanel';
 import { stateOf, useMatch } from '@/store/matches';
 import { MatchCentre } from '@/scoring/MatchCentre';
-import { useVoiceCommentary, VoiceControls } from '@/scoring/Voice';
+import { setVoicePrefs, useVoiceCommentary, useVoicePrefs, VoiceControls } from '@/scoring/Voice';
 import { QrCode } from '@/ui/QrCode';
 import { DEFAULT_RULES, type MatchEvent, type MatchSetup } from '@/engine/types';
 
@@ -30,6 +30,8 @@ export default function Scoring() {
   const [qrOpen, setQrOpen] = useState(false);
   const [obsOpen, setObsOpen] = useState(false);
   const [obsCopied, setObsCopied] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const voice = useVoicePrefs();
   useVoiceCommentary(match?.setup ?? EMPTY_SETUP, match?.events ?? NO_EVENTS);
 
   if (!match || !state) {
@@ -69,28 +71,32 @@ export default function Scoring() {
     }
   };
 
-  const actions: Array<{ icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void }> = [
-    { icon: 'videocam', label: 'Live camera', onPress: () => router.push(`/camera/${match.setup.id}`) },
-    { icon: 'link', label: 'Live link', onPress: () => void share() },
-    { icon: 'qr-code', label: 'QR code', onPress: () => setQrOpen(true) },
-    { icon: 'desktop', label: 'OBS / Streamlabs', onPress: () => setObsOpen(true) },
-    { icon: 'logo-whatsapp', label: 'WhatsApp', onPress: () => void Share.share({ message: summaryText(state, liveUrl(match.liveCode), match.events) }).catch(() => undefined) },
-    { icon: 'star', label: 'Highlights', onPress: () => router.push({ pathname: '/highlights/[id]' as never, params: { id: match.setup.id } }) },
-    { icon: 'people', label: 'Players', onPress: () => router.push({ pathname: '/players/[id]', params: { id: match.setup.id } }) },
+  const sheetRows: Array<{ icon: keyof typeof Ionicons.glyphMap; label: string; sub: string; onPress: () => void }> = [
+    { icon: 'link', label: 'Live link share karein', sub: 'Log app ya browser mein score dekhein', onPress: () => void share() },
+    { icon: 'qr-code', label: 'QR code', sub: 'Ground par scan karke live dekhein', onPress: () => setQrOpen(true) },
+    { icon: 'desktop', label: 'OBS / Streamlabs', sub: 'Transparent score overlay ka link', onPress: () => setObsOpen(true) },
+    { icon: 'logo-whatsapp', label: 'WhatsApp khulasa', sub: 'Score, chase aur khaas lamhe text mein', onPress: () => void Share.share({ message: summaryText(state, liveUrl(match.liveCode), match.events) }).catch(() => undefined) },
+    { icon: 'star', label: 'Highlights', sub: 'Chauke, chhakke, wickets', onPress: () => router.push({ pathname: '/highlights/[id]' as never, params: { id: match.setup.id } }) },
+    { icon: 'people', label: 'Players ke naam', sub: 'Naam badlein ya jorein', onPress: () => router.push({ pathname: '/players/[id]', params: { id: match.setup.id } }) },
   ];
 
   return (
     <View style={{ flex: 1 }}>
       <Backdrop />
-      <Stack.Screen options={{ title: `${match.setup.teams[0].short} vs ${match.setup.teams[1].short}` }} />
-      <ScrollView contentContainerStyle={{ padding: space(4), gap: space(3), maxWidth: 720, width: '100%', alignSelf: 'center' }}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-          {actions.map((a) => (
-            <Pill key={a.label} icon={a.icon} label={a.label} onPress={a.onPress} />
-          ))}
-        </ScrollView>
+      <Stack.Screen
+        options={{
+          title: `${match.setup.teams[0].short} vs ${match.setup.teams[1].short}`,
+          headerRight: () => (
+            <View style={{ flexDirection: 'row', gap: 4 }}>
+              <HeaderIcon name="videocam" label="Live camera" onPress={() => router.push(`/camera/${match.setup.id}`)} />
+              <HeaderIcon name={voice.on ? 'volume-high' : 'volume-mute'} label="Aawaz" active={voice.on} onPress={() => setVoicePrefs({ on: !voice.on })} />
+              <HeaderIcon name="ellipsis-horizontal" label="Aur" onPress={() => setMoreOpen(true)} />
+            </View>
+          ),
+        }}
+      />
+      <ScrollView contentContainerStyle={{ padding: space(4), gap: space(4), maxWidth: 720, width: '100%', alignSelf: 'center' }}>
         {note ? <Text style={{ color: c.primary, fontWeight: '600' }}>{note}</Text> : null}
-        {tossText(match.setup) ? <Text style={{ color: c.muted, fontSize: 13 }}>Toss: {tossText(match.setup)}</Text> : null}
         <Segmented
           value={tab}
           onChange={setTab}
@@ -102,7 +108,6 @@ export default function Scoring() {
         />
         {tab === 'scoring' ? (
           <>
-            <VoiceControls />
             <ScoreHeader match={match} state={state} />
             <PotmCard state={state} />
             <ScoringPanel match={match} state={state} />
@@ -110,10 +115,39 @@ export default function Scoring() {
         ) : (
           <MatchCentre tab={tab} state={state} events={match.events} colours={match.teamColours} />
         )}
-        <Text style={{ color: c.muted, textAlign: 'center', fontSize: 13, marginTop: space(2) }}>
-          Live code: <Text style={{ fontWeight: '800', color: c.text }}>{match.liveCode}</Text>
+        <Text style={{ color: c.muted, textAlign: 'center', fontSize: 12, marginTop: space(2) }}>
+          {tossText(match.setup) ? `${tossText(match.setup) ?? ''} · ` : ''}Live code {match.liveCode}
         </Text>
       </ScrollView>
+      <Modal visible={moreOpen} transparent animationType="slide" onRequestClose={() => setMoreOpen(false)}>
+        <Pressable onPress={() => setMoreOpen(false)} style={{ flex: 1, backgroundColor: 'rgba(10,10,12,0.5)', justifyContent: 'flex-end' }}>
+          <Pressable onPress={() => undefined} style={{ backgroundColor: c.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: space(5), paddingTop: space(3), paddingBottom: space(8), maxWidth: 720, width: '100%', alignSelf: 'center' }}>
+            <View style={{ alignSelf: 'center', width: 44, height: 5, borderRadius: 3, backgroundColor: c.line, marginBottom: space(4) }} />
+            {sheetRows.map((r) => (
+              <Pressable
+                key={r.label}
+                onPress={() => {
+                  setMoreOpen(false);
+                  r.onPress();
+                }}
+                style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12, opacity: pressed ? 0.6 : 1 })}
+              >
+                <View style={{ width: 42, height: 42, borderRadius: 14, backgroundColor: c.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
+                  <Ionicons name={r.icon} size={20} color={c.primary} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontWeight: '700', fontSize: 15 }}>{r.label}</Text>
+                  <Text style={{ color: c.muted, fontSize: 12 }}>{r.sub}</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={c.muted} />
+              </Pressable>
+            ))}
+            <View style={{ height: 1, backgroundColor: c.line, marginVertical: space(3) }} />
+            <Text style={{ fontWeight: '700', marginBottom: space(2) }}>Aawaz wali commentary</Text>
+            <VoiceControls />
+          </Pressable>
+        </Pressable>
+      </Modal>
       <Modal visible={obsOpen} transparent animationType="fade" onRequestClose={() => setObsOpen(false)}>
         <Pressable onPress={() => setObsOpen(false)} style={{ flex: 1, backgroundColor: 'rgba(10,10,12,0.72)', alignItems: 'center', justifyContent: 'center', padding: space(5) }}>
           <Pressable onPress={() => undefined} style={{ backgroundColor: c.surface, borderRadius: radius.xl, padding: space(6), gap: space(3), maxWidth: 460, width: '100%' }}>
@@ -159,26 +193,17 @@ export default function Scoring() {
   );
 }
 
-function Pill({ icon, label, onPress }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void }) {
+function HeaderIcon({ name, label, onPress, active }: { name: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void; active?: boolean }) {
   const c = useColors();
   return (
     <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
       onPress={onPress}
-      style={({ pressed }) => ({
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 6,
-        paddingVertical: 9,
-        paddingHorizontal: 14,
-        borderRadius: radius.pill,
-        borderWidth: 1,
-        borderColor: c.glassEdge,
-        backgroundColor: c.glass,
-        transform: [{ scale: pressed ? 0.96 : 1 }],
-      })}
+      hitSlop={6}
+      style={({ pressed }) => ({ width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: active ? c.primarySoft : pressed ? c.surface2 : 'transparent' })}
     >
-      <Ionicons name={icon} size={16} color={c.primary} />
-      <Text style={{ color: c.text, fontWeight: '600', fontSize: 13 }}>{label}</Text>
+      <Ionicons name={name} size={22} color={active ? c.primary : c.text} />
     </Pressable>
   );
 }

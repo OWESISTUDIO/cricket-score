@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Alert, Modal, Platform, Pressable, ScrollView, View } from 'react-native';
 import { oversText } from '@/engine/replay';
 import type { MatchState } from '@/engine/types';
 import { deleteMatch, stateOf, useMatches, type StoredMatch } from '@/store/matches';
@@ -72,7 +72,11 @@ function MatchCard({ m, width }: { m: StoredMatch; width?: number }) {
         <TeamLine m={m} st={st} side={m.setup.battingFirst} />
         <TeamLine m={m} st={st} side={m.setup.battingFirst === 0 ? 1 : 0} />
         <Text style={{ color: live ? c.muted : c.primary, fontWeight: live ? '500' : '700', fontSize: 13 }} numberOfLines={1}>
-          {live ? 'Scoring jaari hai — kholne ke liye dabayein' : resultLine(m, st)}
+          {live
+            ? st.current.order.length
+              ? `${m.setup.teams[st.current.batting].short} batting · ${oversText(st.current.legalBalls, m.setup.rules.ballsPerOver)} ov`
+              : 'Abhi shuru nahi hua'
+            : resultLine(m, st)}
         </Text>
       </Card>
     </Pressable>
@@ -84,14 +88,11 @@ function Tile({ icon, label, onPress }: { icon: keyof typeof Ionicons.glyphMap; 
   const c = useColors();
   return (
     <Pressable onPress={onPress} style={({ pressed }) => ({ flex: 1, transform: [{ scale: pressed ? 0.97 : 1 }] })}>
-      <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: space(4) }}>
-        <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: c.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
-          <Ionicons name={icon} size={22} color={c.primary} />
+      <Card style={{ alignItems: 'flex-start', gap: 14, paddingVertical: space(5) }}>
+        <View style={{ width: 46, height: 46, borderRadius: 15, backgroundColor: c.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
+          <Ionicons name={icon} size={24} color={c.primary} />
         </View>
-        <Text style={{ color: c.text, fontWeight: '700', fontSize: 16, flex: 1 }} numberOfLines={1}>
-          {label}
-        </Text>
-        <Ionicons name="chevron-forward" size={18} color={c.muted} />
+        <Text style={{ color: c.text, fontWeight: '700', fontSize: 16 }}>{label}</Text>
       </Card>
     </Pressable>
   );
@@ -102,6 +103,7 @@ export default function Home() {
   const wide = useWide();
   const matches = useMatches();
   const [code, setCode] = useState('');
+  const [watchOpen, setWatchOpen] = useState(false);
   const cleanCode = code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
   const live = matches.filter((m) => !stateOf(m).result);
   const done = matches.filter((m) => !!stateOf(m).result);
@@ -115,8 +117,8 @@ export default function Home() {
             <Brand small />
           </View>
           <View style={{ flexDirection: 'row', gap: 4, backgroundColor: c.glass, borderColor: c.glassEdge, borderWidth: 1, borderRadius: radius.pill, padding: 4 }}>
-            <Pressable accessibilityLabel="Naya match" onPress={() => router.push('/new')} style={{ padding: 8 }}>
-              <Ionicons name="add-circle-outline" size={24} color={c.text} />
+            <Pressable accessibilityLabel="Live match dekhein" onPress={() => setWatchOpen(true)} style={{ padding: 8 }}>
+              <Ionicons name="radio-outline" size={23} color={c.live} />
             </Pressable>
             <Pressable accessibilityLabel="Players" onPress={() => router.replace('/stats' as never)} style={{ padding: 8 }}>
               <Ionicons name="stats-chart-outline" size={22} color={c.text} />
@@ -127,7 +129,11 @@ export default function Home() {
         <Text style={{ color: c.text, fontWeight: '800', fontSize: 30, marginBottom: space(2) }}>Assalam-o-alaikum</Text>
       )}
 
-      {/* Watch a live match by code */}
+      <Modal visible={watchOpen} transparent animationType="fade" onRequestClose={() => setWatchOpen(false)}>
+        <Pressable onPress={() => setWatchOpen(false)} style={{ flex: 1, backgroundColor: 'rgba(10,10,12,0.55)', justifyContent: 'center', padding: space(5) }}>
+          <Pressable onPress={() => undefined} style={{ backgroundColor: c.surface, borderRadius: radius.xl, padding: space(5), gap: space(3), maxWidth: 420, width: '100%', alignSelf: 'center' }}>
+            <Text style={{ fontWeight: '800', fontSize: 20 }}>Live match dekhein</Text>
+            <Text style={{ color: c.muted }}>Scorer se 6 harf ka code lein.</Text>
       <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 }}>
         <Ionicons name="radio-outline" size={22} color={c.live} />
         <TextInput
@@ -147,6 +153,9 @@ export default function Home() {
           <Text style={{ color: cleanCode.length === 6 ? '#FFFFFF' : c.muted, fontWeight: '700' }}>Dekhein</Text>
         </Pressable>
       </Card>
+          </Pressable>
+        </Pressable>
+      </Modal>
 
       <Section title="Live Matches" />
       {live.length === 0 ? (
