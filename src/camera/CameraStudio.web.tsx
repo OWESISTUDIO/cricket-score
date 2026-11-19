@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { failureText } from './failureText';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -254,6 +255,12 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
         {live ? <Ctl label="■ Live band" tone="#FF3B30" onPress={stopLive} /> : <Ctl label="● Live shuru" tone="#1E7A4C" onPress={startLive} />}
       </View>
 
+      {!landscape && !cameraError && status.kind !== 'error' ? (
+        <View style={{ position: 'absolute', top: 64, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(0,0,0,0.6)', paddingVertical: 8, paddingHorizontal: 14, borderRadius: 999 }}>
+          <Ionicons name="phone-landscape-outline" size={18} color="#FFF" />
+          <Text style={{ color: '#FFF', fontWeight: '600', fontSize: 13 }}>Behtar video ke liye phone leta kar lein</Text>
+        </View>
+      ) : null}
       {cameraError || status.kind === 'error' ? (
         <View style={{ position: 'absolute', top: 60, left: 10, right: 10, backgroundColor: 'rgba(194,65,45,0.92)', padding: 12, borderRadius: 12 }}>
           <Text style={{ color: '#FFF', fontWeight: '700' }}>{cameraError ?? (status.kind === 'error' ? status.message : '')}</Text>
