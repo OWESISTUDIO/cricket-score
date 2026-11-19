@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Platform, Pressable, ScrollView, Share, View } from 'react-native';
@@ -8,7 +9,8 @@ import { PotmCard } from '@/scoring/PotmCard';
 import { ScoreHeader } from '@/scoring/ScoreHeader';
 import { ScoringPanel } from '@/scoring/ScoringPanel';
 import { stateOf, useMatch } from '@/store/matches';
-import { Button, Empty, Screen } from '@/ui/kit';
+import { MatchCentre } from '@/scoring/MatchCentre';
+import { Backdrop, Button, Empty, Screen, Segmented } from '@/ui/kit';
 import { radius, space, useColors } from '@/ui/tokens';
 
 /** Scoring only: the full keypad with no camera. "Live camera" switches to live + scoring. */
@@ -18,6 +20,7 @@ export default function Scoring() {
   const match = useMatch(id);
   const state = useMemo(() => (match ? stateOf(match) : null), [match]);
   const [note, setNote] = useState<string | null>(null);
+  const [tab, setTab] = useState<'scoring' | 'scorecard' | 'commentary'>('scoring');
 
   if (!match || !state) {
     return (
@@ -42,26 +45,44 @@ export default function Scoring() {
     }
   };
 
+  const actions: Array<{ icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void }> = [
+    { icon: 'videocam', label: 'Live camera', onPress: () => router.push(`/camera/${match.setup.id}`) },
+    { icon: 'link', label: 'Live link', onPress: () => void share() },
+    { icon: 'logo-whatsapp', label: 'WhatsApp', onPress: () => void Share.share({ message: summaryText(state, liveUrl(match.liveCode), match.events) }).catch(() => undefined) },
+    { icon: 'star', label: 'Highlights', onPress: () => router.push({ pathname: '/highlights/[id]' as never, params: { id: match.setup.id } }) },
+    { icon: 'people', label: 'Players', onPress: () => router.push({ pathname: '/players/[id]', params: { id: match.setup.id } }) },
+  ];
+
   return (
-    <View style={{ flex: 1, backgroundColor: c.bg }}>
+    <View style={{ flex: 1 }}>
+      <Backdrop />
       <Stack.Screen options={{ title: `${match.setup.teams[0].short} vs ${match.setup.teams[1].short}` }} />
       <ScrollView contentContainerStyle={{ padding: space(4), gap: space(3), maxWidth: 720, width: '100%', alignSelf: 'center' }}>
-        {tossText(match.setup) ? <Text style={{ color: c.muted, fontSize: 13 }}>🪙 {tossText(match.setup)}</Text> : null}
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          <Pill label="📡 Live link" onPress={() => void share()} />
-          <Pill label="📹 Live camera" onPress={() => router.push(`/camera/${match.setup.id}`)} />
-          <Pill label="📋 Scorecard" onPress={() => router.push({ pathname: "/scorecard/[id]", params: { id: match.setup.id } })} />
-          <Pill label="⭐ Highlights" onPress={() => router.push({ pathname: '/highlights/[id]' as never, params: { id: match.setup.id } })} />
-          <Pill label="✏️ Players" onPress={() => router.push({ pathname: '/players/[id]', params: { id: match.setup.id } })} />
-          <Pill
-            label="💬 WhatsApp"
-            onPress={() => void Share.share({ message: summaryText(state, liveUrl(match.liveCode), match.events) }).catch(() => undefined)}
-          />
-        </View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+          {actions.map((a) => (
+            <Pill key={a.label} icon={a.icon} label={a.label} onPress={a.onPress} />
+          ))}
+        </ScrollView>
         {note ? <Text style={{ color: c.primary, fontWeight: '600' }}>{note}</Text> : null}
-        <ScoreHeader match={match} state={state} />
-        <PotmCard state={state} />
-        <ScoringPanel match={match} state={state} />
+        {tossText(match.setup) ? <Text style={{ color: c.muted, fontSize: 13 }}>🪙 {tossText(match.setup)}</Text> : null}
+        <Segmented
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: 'scoring', label: 'Scoring' },
+            { value: 'scorecard', label: 'Scorecard' },
+            { value: 'commentary', label: 'Commentary' },
+          ]}
+        />
+        {tab === 'scoring' ? (
+          <>
+            <ScoreHeader match={match} state={state} />
+            <PotmCard state={state} />
+            <ScoringPanel match={match} state={state} />
+          </>
+        ) : (
+          <MatchCentre tab={tab} state={state} events={match.events} colours={match.teamColours} />
+        )}
         <Text style={{ color: c.muted, textAlign: 'center', fontSize: 13, marginTop: space(2) }}>
           Live code: <Text style={{ fontWeight: '800', color: c.text }}>{match.liveCode}</Text>
         </Text>
@@ -70,23 +91,26 @@ export default function Scoring() {
   );
 }
 
-function Pill({ label, onPress }: { label: string; onPress: () => void }) {
+function Pill({ icon, label, onPress }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void }) {
   const c = useColors();
   return (
     <Pressable
       onPress={onPress}
       style={({ pressed }) => ({
-        flexGrow: 1,
-        flexBasis: '45%',
-        paddingVertical: 10,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        paddingVertical: 9,
+        paddingHorizontal: 14,
         borderRadius: radius.pill,
         borderWidth: 1,
-        borderColor: c.line,
-        backgroundColor: pressed ? c.surface2 : c.surface,
-        alignItems: 'center',
+        borderColor: c.glassEdge,
+        backgroundColor: c.glass,
+        transform: [{ scale: pressed ? 0.96 : 1 }],
       })}
     >
-      <Text style={{ color: c.text, fontWeight: '700', fontSize: 13 }}>{label}</Text>
+      <Ionicons name={icon} size={16} color={c.primary} />
+      <Text style={{ color: c.text, fontWeight: '600', fontSize: 13 }}>{label}</Text>
     </Pressable>
   );
 }

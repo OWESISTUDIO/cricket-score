@@ -5,11 +5,8 @@ import { Text } from '@/ui/Text';
 import { ScoreBar } from '@/design/ScoreBar';
 import { useLive } from '@/live/useLive';
 import { tossText } from '@/engine/summary';
-import { CommentaryFeed } from '@/scoring/CommentaryFeed';
-import { HighlightsList } from '@/scoring/Highlights';
-import { PotmCard } from '@/scoring/PotmCard';
-import { InningsCard } from '@/scoring/Scorecard';
-import { Card, Empty, Screen } from '@/ui/kit';
+import { MatchCentre, type CentreTab } from '@/scoring/MatchCentre';
+import { Empty, LiveBadge, Screen, Segmented } from '@/ui/kit';
 import { space, useColors } from '@/ui/tokens';
 
 /** Anyone with the link: works in a browser and inside the app. */
@@ -17,6 +14,7 @@ export default function LiveViewer() {
   const { code } = useLocalSearchParams<{ code: string }>();
   const c = useColors();
   const live = useLive(code);
+  const [tab, setTab] = useState<CentreTab>('overview');
   // Nothing for two minutes usually means a mistyped code or a scorer who has not started.
   const [slow, setSlow] = useState(false);
   useEffect(() => {
@@ -53,27 +51,26 @@ export default function LiveViewer() {
   const { state, snapshot } = live;
   return (
     <Screen>
-      <Stack.Screen options={{ title: snapshot.setup.title }} />
-      {!live.connected ? (
-        <Text style={{ color: c.accent, fontWeight: '700', marginBottom: space(3) }}>Connection gaya — dobara jor raha hai…</Text>
-      ) : (
-        <Text style={{ color: c.danger, fontWeight: '800', marginBottom: space(3) }}>● LIVE</Text>
-      )}
-      <View style={{ marginTop: space(10), marginBottom: space(6) }}>
-        <ScoreBar state={state} designId={snapshot.designId} teamColours={snapshot.teamColours} />
-        {tossText(state.setup) ? (
-          <Text style={{ color: c.muted, fontSize: 13, textAlign: 'center', marginTop: space(3) }}>🪙 {tossText(state.setup)}</Text>
-        ) : null}
+      <Stack.Screen options={{ title: `${snapshot.setup.teams[0].short} vs ${snapshot.setup.teams[1].short}` }} />
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: space(3) }}>
+        {live.connected ? <LiveBadge /> : <Text style={{ color: c.accent, fontWeight: '700' }}>Connection gaya — dobara jor raha hai…</Text>}
+        <Text style={{ color: c.muted, fontSize: 13, flex: 1, textAlign: 'right' }} numberOfLines={1}>
+          {snapshot.setup.overs} overs{tossText(state.setup) ? ` · 🪙 ${tossText(state.setup) ?? ''}` : ''}
+        </Text>
       </View>
-      <PotmCard state={state} />
-      <CommentaryFeed setup={snapshot.setup} events={snapshot.events} />
-      <Card style={{ marginBottom: space(4) }}>
-        <Text style={{ color: c.text, fontWeight: '800', fontSize: 16, marginBottom: space(2) }}>Highlights</Text>
-        <HighlightsList setup={snapshot.setup} events={snapshot.events} limit={6} filters={false} />
-      </Card>
-      {state.innings.map((inn, i) => (
-        <InningsCard key={i} state={state} inn={inn} colour={snapshot.teamColours[inn.batting]} />
-      ))}
+      <View style={{ marginTop: space(10), marginBottom: space(5) }}>
+        <ScoreBar state={state} designId={snapshot.designId} teamColours={snapshot.teamColours} />
+      </View>
+      <Segmented
+        value={tab}
+        onChange={setTab}
+        options={[
+          { value: 'overview', label: 'Overview' },
+          { value: 'scorecard', label: 'Scorecard' },
+          { value: 'commentary', label: 'Commentary' },
+        ]}
+      />
+      <MatchCentre tab={tab} state={state} events={snapshot.events} colours={snapshot.teamColours} />
     </Screen>
   );
 }
