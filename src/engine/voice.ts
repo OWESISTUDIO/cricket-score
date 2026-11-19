@@ -74,7 +74,7 @@ function ballLine(b: BallMark, bat: string, bowl: string, n: number, lang: Voice
     return { text: fill(pick(set, n)), big: true, clip, who: bat };
   }
   if (b.kind === 'extra') {
-    if (b.label.startsWith('Wd')) return { text: fill(pick(L.wide, n)), big: false };
+    if (b.label.startsWith('Wd')) return { text: fill(pick(L.wide, n)), big: true };
     if (b.label.startsWith('Nb')) return { text: fill(pick(L.noball, n)), big: true, clip: 'noball' };
     return { text: fill(pick(L.runs, n)), big: false };
   }

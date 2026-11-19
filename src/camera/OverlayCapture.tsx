@@ -17,6 +17,7 @@ export function OverlayCapture({
   upright,
   onImage,
   quality = 1080,
+  size = 'small',
 }: {
   state: MatchState;
   designId: string;
@@ -25,17 +26,23 @@ export function OverlayCapture({
   onImage: (uri: string | null) => void;
   /** Stream height: 1080 draws the picture three times the frame (1920 wide), 720 twice. */
   quality?: 720 | 1080;
+  /** 'small' (default) keeps the bar slim on the video; 'medium' draws it larger. */
+  size?: 'small' | 'medium';
 }) {
   const frame = useRef<ComponentRef<typeof View>>(null);
   const turn = useRef(0);
-  // Logical frame size; captured at the stream's size (1920×1080 / 1280×720, or upright).
-  const w = upright ? 360 : 640;
-  const h = upright ? 640 : 360;
+  // The bar is drawn in a frame the stream's shape and captured at the stream's size. A bigger
+  // frame makes the bar a smaller share of the picture (and lets it use its slim one-row layout).
+  const long = size === 'medium' ? 960 : 1280;
+  const short = size === 'medium' ? 540 : 720;
+  const w = upright ? short : long;
+  const h = upright ? long : short;
+  const scale = (quality === 1080 ? 1080 : 720) / short;
 
   useEffect(() => {
     const mine = ++turn.current;
     const t = setTimeout(() => {
-      snapshot(frame.current, { width: w, height: h }, quality === 1080 ? 3 : 2)
+      snapshot(frame.current, { width: w, height: h }, scale)
         .then((uri) => {
           if (mine === turn.current) onImage(uri);
         })
@@ -44,11 +51,11 @@ export function OverlayCapture({
         });
     }, 150);
     return () => clearTimeout(t);
-  }, [state, designId, teamColours, upright, w, h, onImage, quality]);
+  }, [state, designId, teamColours, upright, w, h, onImage, scale]);
 
   return (
     <View pointerEvents="none" style={{ position: 'absolute', left: -10000, top: 0, width: w, height: h }}>
-      <View ref={frame} collapsable={false} style={{ width: w, height: h, backgroundColor: 'transparent', justifyContent: 'flex-end', padding: 14 }}>
+      <View ref={frame} collapsable={false} style={{ width: w, height: h, backgroundColor: 'transparent', justifyContent: 'flex-end', padding: 18 }}>
         <ScoreBar state={state} designId={designId} teamColours={teamColours} still />
       </View>
     </View>

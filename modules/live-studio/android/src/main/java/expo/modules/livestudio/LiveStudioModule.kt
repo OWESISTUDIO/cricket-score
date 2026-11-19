@@ -15,6 +15,8 @@ class LiveStudioModule : Module() {
       Prop("facing") { view: LiveStudioView, facing: String? -> view.setFacing(facing ?: "back") }
       Prop("overlay") { view: LiveStudioView, json: String? -> view.setOverlay(json) }
       Prop("overlayImage") { view: LiveStudioView, uri: String? -> view.setOverlayImage(uri) }
+      Prop("orientation") { view: LiveStudioView, o: String? -> view.setScreenWay(o ?: "") }
+      Prop("mic") { view: LiveStudioView, on: Boolean? -> view.setMic(on != false) }
       Prop("quality") { view: LiveStudioView, q: Int? -> view.setQuality(q ?: 1080) }
       Prop("celebration") { view: LiveStudioView, json: String? -> view.setCelebration(json) }
 

@@ -12,6 +12,8 @@ export interface Prepared {
   sessions: LiveSession[];
   /** One plain line per platform that could not be prepared. */
   problems: string[];
+  /** Where people watch (YouTube, Facebook), when the live was made through an account. */
+  watch: [string, string];
 }
 
 /**
@@ -22,6 +24,7 @@ export async function prepareLive(plan: LivePlan, keys: StreamKeys, title: strin
   const urls: [string, string] = ['', ''];
   const sessions: LiveSession[] = [];
   const problems: string[] = [];
+  const watch: [string, string] = ['', ''];
   const keyed = ingestUrls(keys);
   if (plan.youtube === 'key') urls[0] = keyed[0];
   if (plan.facebook === 'key') urls[1] = keyed[1];
@@ -30,6 +33,7 @@ export async function prepareLive(plan: LivePlan, keys: StreamKeys, title: strin
       const s = await startYouTube(await youTubeToken(), { title, privacy: plan.privacy });
       sessions.push(s);
       urls[0] = s.url;
+      watch[0] = s.watchUrl;
     } catch (e) {
       problems.push(accountText('YouTube', e));
     }
@@ -38,12 +42,13 @@ export async function prepareLive(plan: LivePlan, keys: StreamKeys, title: strin
     try {
       const target = (await facebookSaved()).find((t) => t.id === plan.fbTargetId);
       if (!target) throw new AccountError('no-target');
-      const s = await startFacebook(target, title);
+      const s = await startFacebook(target, title, fetch, plan.fbPrivacy ?? 'EVERYONE');
       sessions.push(s);
       urls[1] = s.url;
+      watch[1] = s.watchUrl;
     } catch (e) {
       problems.push(accountText('Facebook', e));
     }
   }
-  return { urls, sessions, problems };
+  return { urls, sessions, problems, watch };
 }

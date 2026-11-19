@@ -47,14 +47,14 @@ export async function facebookTargets(userToken: string, f: Fetch = fetch): Prom
 }
 
 /** Starts a live video on the chosen profile or Page and returns its RTMPS address. */
-export async function startFacebook(target: FbTarget, title: string, f: Fetch = fetch): Promise<LiveSession> {
+export async function startFacebook(target: FbTarget, title: string, f: Fetch = fetch, privacy: 'EVERYONE' | 'ALL_FRIENDS' | 'SELF' = 'EVERYONE'): Promise<LiveSession> {
   const params: Record<string, string> = {
     status: 'LIVE_NOW',
     title: title.trim().slice(0, 250) || 'Cricket live',
     description: title.trim() || 'Cricket live',
     access_token: target.token,
   };
-  if (target.kind === 'profile') params.privacy = JSON.stringify({ value: 'EVERYONE' });
+  if (target.kind === 'profile') params.privacy = JSON.stringify({ value: privacy });
   const live = await graph<{ id: string; secure_stream_url?: string; stream_url?: string }>(f, 'POST', `/${target.id}/live_videos`, params);
   const url = live.secure_stream_url ?? live.stream_url ?? '';
   if (!url) throw new AccountError('other', 'no stream url');

@@ -112,6 +112,8 @@ export interface CamOrder {
   live: boolean;
   at: number;
   note?: string;
+  /** Where people watch (YouTube, Facebook), to share from the camera phone. */
+  watch?: [string, string];
 }
 
 export function lockCam(keys: TeamKeys, order: CamOrder, nonce24: Uint8Array): string {

@@ -107,11 +107,45 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   fun setQuality(value: Int) {
     if (value == quality) return
     quality = value
+    restartPreview()
+  }
+
+  private var screenWay = ""
+
+  /**
+   * "portrait" or "landscape": the app sends it after the screen has turned, so the stream (and the
+   * scoreboard) is prepared again the right way round and fills the screen.
+   */
+  fun setScreenWay(value: String) {
+    if (value == screenWay) return
+    val first = screenWay.isEmpty()
+    screenWay = value
+    if (!first) restartPreview()
+  }
+
+  private var micOn = true
+
+  /** Phone microphone into the stream, or silence. */
+  fun setMic(on: Boolean) {
+    micOn = on
+    applyMic()
+  }
+
+  private fun applyMic() {
+    try {
+      if (micOn) camera.enableAudio() else camera.disableAudio()
+    } catch (_: Exception) {
+      // Audio not prepared yet; applied again once it is.
+    }
+  }
+
+  /** Prepares again with the current size and way round; only while not streaming. */
+  private fun restartPreview() {
     if (camera.isStreaming) return
     val was = camera.isOnPreview
     if (was) camera.stopPreview()
     prepared = false
-    if (was) startPreview()
+    if (was && surfaceReady) startPreview()
   }
 
   fun setFacing(value: String) {
@@ -205,6 +239,7 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     val k = if (hd) 1.5f else 1f
     painters = if (upright) arrayOf(ScorePainter(720, 1280, k), ScorePainter(720, 1280, k)) else arrayOf(ScorePainter(1280, 720, k), ScorePainter(1280, 720, k))
     prepared = video && camera.prepareAudio(128 * 1024, 44100, true)
+    if (prepared) applyMic()
     if (!prepared) emit("failed", 0, "Is phone par video encoder tayyar nahi hua")
     return prepared
   }

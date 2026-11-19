@@ -1,30 +1,32 @@
+import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
+import * as ScreenOrientation from 'expo-screen-orientation';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Linking, Modal, PermissionsAndroid, Platform, Pressable, ScrollView, Share, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { loadPlan, savePlan, type FbPrivacy, type LivePlan } from '@/accounts/plan';
+import { prepareLive } from '@/accounts/prepare';
+import type { LiveSession } from '@/accounts/youtubeApi';
+import { deliveries, momentFor, scoreModel } from '@/design/scoreModel';
+import { liveUrl } from '@/live/links';
+import { ScoringPanel, type ScoreActions } from '@/scoring/ScoringPanel';
+import { setVoicePrefs, useVoiceCommentary, useVoicePrefs } from '@/scoring/Voice';
+import { stateOf, type StoredMatch } from '@/store/matches';
+import { loadStreamKeys, saveStreamKeys, type StreamKeys } from '@/store/streamKeys';
+import { joinCode, type CamOrder } from '@/team/protocol';
+import { Text } from '@/ui/Text';
+import { LiveStudioView, type LiveStatusEvent } from '../../modules/live-studio';
 import { failureText } from './failureText';
 import { LiveSetup } from './LiveSetup';
 import { OverlayCapture } from './OverlayCapture';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { PermissionsAndroid, Platform, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
-import { Text, TextInput } from '@/ui/Text';
-import { LiveStudioView, type LiveStatusEvent } from '../../modules/live-studio';
-import { deliveries, momentFor, scoreModel } from '@/design/scoreModel';
-import { ScoringPanel } from '@/scoring/ScoringPanel';
-import { useVoiceCommentary, useVoicePrefs, setVoicePrefs } from '@/scoring/Voice';
-import { stateOf, type StoredMatch } from '@/store/matches';
-import { ingestUrls, loadStreamKeys, saveStreamKeys, type StreamKeys } from '@/store/streamKeys';
-import { loadPlan, savePlan, type LivePlan } from '@/accounts/plan';
-import { prepareLive } from '@/accounts/prepare';
-import type { LiveSession } from '@/accounts/youtubeApi';
-import type { ScoreActions } from '@/scoring/ScoringPanel';
-import type { CamOrder } from '@/team/protocol';
 
 type Dest = 'youtube' | 'facebook';
 type DestState = LiveStatusEvent['state'] | 'off';
+type Way = 'landscape' | 'portrait';
 
-/**
- * Live + scoring on one phone, no laptop: camera, burned-in scoreboard and two RTMP connections
- * (YouTube and Facebook) all run natively. The scoring drawer opens on top while the stream
- * keeps going underneath.
- */
+const RED = '#D10F25';
+const GREEN = '#1E7A4C';
+
 /**
  * A camera phone joined to someone else's match: the score comes from the owner's phone, balls go
  * back to it, and the stream address comes locked from the owner (it has the accounts).
@@ -33,9 +35,18 @@ export interface RemoteCamera {
   actions: ScoreActions;
   cam: CamOrder | null;
   askCam: (ask: 'request' | 'stop') => Promise<string | null>;
+  /** The join code this phone used (shown in its settings to pass on). */
+  code: string;
 }
 
+/**
+ * Live + scoring on one phone, no laptop: camera, burned-in scoreboard and two RTMP connections
+ * (YouTube and Facebook) all run natively. The video's way round is chosen before going live and
+ * the screen locks to it, so the picture fills the screen and the scoreboard fits the video.
+ * Everything here except the scoreboard is app UI and never appears in the stream.
+ */
 export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: RemoteCamera }) {
+  const insets = useSafeAreaInsets();
   const state = useMemo(() => stateOf(match), [match]);
   const model = useMemo(() => scoreModel(state, match.designId, match.teamColours), [state, match.designId, match.teamColours]);
   const voice = useVoicePrefs();
@@ -44,14 +55,16 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   const [keys, setKeys] = useState<StreamKeys | null>(null);
   const [plan, setPlan] = useState<LivePlan | null>(null);
   const [title, setTitle] = useState(`${match.setup.teams[0].name} vs ${match.setup.teams[1].name}`);
-  const [editKeys, setEditKeys] = useState(false);
+  const [settings, setSettings] = useState(false);
+  const [whereOpen, setWhereOpen] = useState(false);
   // The addresses the stream is sent to, fixed when "Live" is pressed (accounts make new ones).
   const [liveUrls, setLiveUrls] = useState<[string, string]>(['', '']);
+  const [watch, setWatch] = useState<[string, string]>(['', '']);
   const [preparing, setPreparing] = useState(false);
   const sessions = useRef<LiveSession[]>([]);
   const [streaming, setStreaming] = useState(false);
   const [facing, setFacing] = useState<'back' | 'front'>('back');
-  const [scoring, setScoring] = useState(true);
+  const [scoring, setScoring] = useState(false);
   const [dest, setDest] = useState<Record<Dest, DestState>>({ youtube: 'off', facebook: 'off' });
   const [message, setMessage] = useState<string | null>(null);
   // The app-drawn scoreboard picture for the stream (null → native painter draws the bar).
@@ -59,6 +72,30 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   const onImage = useCallback((uri: string | null) => setOverlayImage(uri), []);
   const { width: winW, height: winH } = useWindowDimensions();
   const upright = winH > winW;
+  const finished = !!state.result;
+
+  const way: Way = plan?.way ?? 'landscape';
+  const mic = plan?.mic ?? true;
+  const quality = plan?.quality ?? 1080;
+
+  const changePlan = (patch: Partial<LivePlan>) => {
+    if (!plan) return;
+    const next = { ...plan, ...patch };
+    setPlan(next);
+    void savePlan(next);
+  };
+
+  // The screen follows the chosen way round; the stream is prepared again once it has turned.
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    void ScreenOrientation.lockAsync(way === 'portrait' ? ScreenOrientation.OrientationLock.PORTRAIT_UP : ScreenOrientation.OrientationLock.LANDSCAPE).catch(() => undefined);
+  }, [way]);
+  useEffect(
+    () => () => {
+      void ScreenOrientation.unlockAsync().catch(() => undefined);
+    },
+    [],
+  );
 
   // A celebration id that changes only when a new 4 / 6 / wicket is added (never on undo).
   const count = deliveries(state);
@@ -75,6 +112,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   useEffect(() => {
     if (!camOrder) return;
     if (camOrder.note) setMessage(camOrder.note);
+    if (camOrder.watch) setWatch(camOrder.watch);
     if (camOrder.live && (camOrder.urls[0] || camOrder.urls[1])) {
       setPreparing(false);
       setLiveUrls(camOrder.urls);
@@ -103,7 +141,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   }, []);
 
   async function goLive() {
-    if (preparing) return;
+    if (preparing || finished) return;
     setMessage(null);
     if (remote) {
       // The owner's phone makes the live with its accounts and sends the address (locked).
@@ -118,12 +156,12 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
         setPreparing(false);
         setMessage(problem);
       }
-      // Otherwise the order arrives below and starts the stream.
+      // Otherwise the order arrives (effect above) and starts the stream.
       return;
     }
     if (!plan || !keys) return;
     if (plan.youtube === 'off' && plan.facebook === 'off') {
-      setEditKeys(true);
+      setWhereOpen(true);
       return;
     }
     setPreparing(true);
@@ -132,9 +170,10 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
     setPreparing(false);
     if (p.problems.length) setMessage(p.problems.join('\n'));
     if (!p.urls[0] && !p.urls[1]) {
-      if (!p.problems.length) setEditKeys(true);
+      if (!p.problems.length) setWhereOpen(true);
       return;
     }
+    setWatch(p.watch);
     setLiveUrls(p.urls);
     setStreaming(true);
   }
@@ -157,11 +196,14 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   }
 
   const anyLive = dest.youtube === 'live' || dest.facebook === 'live';
-  const badge = (d: Dest) => {
-    if (!plan || plan[d] === 'off') return '—';
+  const on = (d: Dest) => (remote ? !!(camOrder?.urls[d === 'youtube' ? 0 : 1]) : !!plan && plan[d] !== 'off');
+  const dot = (d: Dest) => {
     const s = dest[d];
-    return s === 'live' ? 'LIVE' : s === 'connecting' || s === 'retrying' ? '…' : s === 'failed' ? '!' : '○';
+    return s === 'live' ? '#2EE07A' : s === 'connecting' || s === 'retrying' ? '#FFC93C' : s === 'failed' ? '#FF5A5A' : 'rgba(255,255,255,0.45)';
   };
+  const side = { left: insets.left + 12, right: insets.right + 12 };
+  const panelSide = !upright;
+  const teamCode = match.team ? joinCode(match.liveCode, match.team.secret) : '';
 
   return (
     <View style={{ flex: 1, backgroundColor: '#000' }}>
@@ -172,7 +214,9 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
         facing={facing}
         overlay={JSON.stringify(model)}
         overlayImage={overlayImage ?? ''}
-        quality={plan?.quality ?? 1080}
+        quality={quality}
+        orientation={upright ? 'portrait' : 'landscape'}
+        mic={mic}
         celebration={celebration}
         onStatus={(e) => {
           const s = e.nativeEvent;
@@ -182,86 +226,251 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
         }}
       />
 
-      <OverlayCapture state={state} designId={match.designId} teamColours={match.teamColours} upright={upright} onImage={onImage} quality={plan?.quality ?? 1080} />
+      <OverlayCapture state={state} designId={match.designId} teamColours={match.teamColours} upright={upright} onImage={onImage} quality={quality} size={plan?.barSize ?? 'small'} />
 
-      <View style={{ position: 'absolute', top: 12, left: 10, right: 10, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <Ctl label="←" onPress={() => router.back()} />
-        <Badge text={`YT ${badge('youtube')}`} live={dest.youtube === 'live'} />
-        <Badge text={`FB ${badge('facebook')}`} live={dest.facebook === 'live'} />
-        <View style={{ flex: 1 }} />
-        <Ctl label="⟲" onPress={() => setFacing((f) => (f === 'back' ? 'front' : 'back'))} />
-        {remote ? null : <Ctl label="Jagah" onPress={() => setEditKeys(true)} />}
-        <Ctl label={voice.on ? "Aawaz on" : "Aawaz off"} tone={voice.on ? "#D10F25" : undefined} onPress={() => setVoicePrefs({ on: !voice.on })} />
-        {streaming ? (
-          <Ctl label="■ Band" tone="#E5383B" onPress={stop} />
-        ) : (
-          <Ctl label={preparing ? 'Tayyari…' : '● Live'} tone="#1E7A4C" onPress={() => void goLive()} />
-        )}
-      </View>
-      {message ? (
-        <View style={{ position: 'absolute', top: 62, left: 10, right: 10, backgroundColor: 'rgba(194,65,45,0.92)', padding: 10, borderRadius: 12 }}>
-          <Text style={{ color: '#FFF', fontWeight: '700' }}>{message}</Text>
+      {/* Top bar: back, where it is live, camera flip, mic, settings. */}
+      <View style={{ position: 'absolute', top: insets.top + 8, ...side, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <Round icon="chevron-back" label="Wapas" onPress={() => router.back()} />
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: streaming && anyLive ? RED : 'rgba(0,0,0,0.55)', paddingHorizontal: 12, height: 40, borderRadius: 20 }}>
+          <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 13 }}>{streaming ? (anyLive ? '● LIVE' : 'Jor raha hai…') : finished ? 'Match khatam' : 'Tayyar'}</Text>
+          {on('youtube') ? <Ionicons name="logo-youtube" size={16} color={dot('youtube')} /> : null}
+          {on('facebook') ? <Ionicons name="logo-facebook" size={16} color={dot('facebook')} /> : null}
         </View>
+        <View style={{ flex: 1 }} />
+        <Round icon="camera-reverse" label="Camera badlein" onPress={() => setFacing((f) => (f === 'back' ? 'front' : 'back'))} />
+        <Round icon={mic ? 'mic' : 'mic-off'} label={mic ? 'Mic band karein' : 'Mic chalayein'} tone={mic ? undefined : RED} onPress={() => changePlan({ mic: !mic })} />
+        <Round icon="settings-sharp" label="Settings" onPress={() => setSettings(true)} />
+      </View>
+
+      {message ? (
+        <Pressable onPress={() => setMessage(null)} style={{ position: 'absolute', top: insets.top + 58, ...side, backgroundColor: 'rgba(194,45,45,0.94)', padding: 12, borderRadius: 14 }}>
+          <Text style={{ color: '#FFF', fontWeight: '700' }}>{message}</Text>
+          <Text style={{ color: 'rgba(255,255,255,0.8)', fontSize: 12, marginTop: 4 }}>Band karne ke liye dabayein</Text>
+        </Pressable>
       ) : null}
-      {streaming && !anyLive ? (
-        <View style={{ position: 'absolute', top: 62, alignSelf: 'center', backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 14, paddingVertical: 6, borderRadius: 999 }}>
-          <Text style={{ color: '#FFCC00', fontWeight: '800' }}>Jor raha hai…</Text>
+
+      {/* Bottom: Live / Band and Scoring. */}
+      {!scoring ? (
+        <View style={{ position: 'absolute', bottom: insets.bottom + 14, ...side, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          {streaming ? (
+            <Big label="■ Live band" bg={RED} onPress={stop} />
+          ) : finished ? (
+            <Big label="Match khatam — live nahi" bg="rgba(0,0,0,0.6)" onPress={() => undefined} />
+          ) : (
+            <Big label={preparing ? 'Tayyari…' : '● Live shuru'} bg={GREEN} onPress={() => void goLive()} />
+          )}
+          <View style={{ flex: 1 }} />
+          <Big label="Scoring" icon="create" bg="rgba(0,0,0,0.65)" onPress={() => setScoring(true)} />
         </View>
       ) : null}
 
       {scoring ? (
-        <View style={{ position: 'absolute', right: 0, bottom: 0, top: 110, width: '46%', minWidth: 300, backgroundColor: 'rgba(12,20,17,0.93)', borderTopLeftRadius: 20 }}>
+        <View
+          style={[
+            { position: 'absolute', backgroundColor: 'rgba(14,16,20,0.97)' },
+            panelSide
+              ? { top: 0, bottom: 0, right: 0, width: '46%', borderTopLeftRadius: 20, borderBottomLeftRadius: 20, paddingTop: insets.top, paddingRight: insets.right }
+              : { left: 0, right: 0, bottom: 0, height: '60%', borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingBottom: insets.bottom },
+          ]}
+        >
+          <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingTop: 10 }}>
+            <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 17, flex: 1 }}>Scoring</Text>
+            {streaming ? <Text style={{ color: '#2EE07A', fontWeight: '800', marginRight: 10 }}>● LIVE</Text> : null}
+            <Round icon={panelSide ? 'chevron-forward' : 'chevron-down'} label="Scoring chhupayein" onPress={() => setScoring(false)} />
+          </View>
           <ScrollView contentContainerStyle={{ padding: 12, gap: 10 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <Text style={{ color: '#ECF3EE', fontWeight: '900', fontSize: 17, flex: 1 }}>Scoring</Text>
-              <Ctl label="Chhupayein ▸" onPress={() => setScoring(false)} />
-            </View>
             <ScoringPanel match={match} state={state} compact {...(remote ? { actions: remote.actions } : {})} />
           </ScrollView>
         </View>
-      ) : (
-        <View style={{ position: 'absolute', right: 14, bottom: 18 }}>
-          <Ctl label="Scoring" tone="#D10F25" big onPress={() => setScoring(true)} />
-        </View>
-      )}
-
-      {editKeys && keys && plan ? (
-        <LiveSetup
-          keys={keys}
-          plan={plan}
-          title={title}
-          onClose={() => setEditKeys(false)}
-          onSave={async (k, pl, name) => {
-            await saveStreamKeys(k);
-            await savePlan(pl);
-            setKeys(k);
-            setPlan(pl);
-            setTitle(name);
-            setEditKeys(false);
-          }}
-        />
       ) : null}
+
+      <Modal visible={settings} transparent animationType="slide" supportedOrientations={['portrait', 'landscape']} onRequestClose={() => setSettings(false)}>
+        <Pressable onPress={() => setSettings(false)} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' }}>
+          <Pressable onPress={() => undefined} style={{ backgroundColor: '#FFF', borderTopLeftRadius: 22, borderTopRightRadius: 22, maxHeight: '90%', width: '100%', maxWidth: 640, alignSelf: 'center' }}>
+            <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: insets.bottom + 24, gap: 18 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <Text style={{ fontWeight: '800', fontSize: 20, flex: 1 }}>Live ki settings</Text>
+                <Pressable onPress={() => setSettings(false)} hitSlop={10} accessibilityLabel="Band karein">
+                  <Ionicons name="close" size={26} color="#6B6B73" />
+                </Pressable>
+              </View>
+
+              <Group title="Video ka rukh" note={streaming ? 'Live ke dauran nahi badal sakte.' : 'Screen isi rukh par ruk jayegi; phone usi tarah pakrein.'}>
+                <Chips
+                  value={way}
+                  disabled={streaming}
+                  options={[
+                    ['landscape', 'Horizontal (TV)', 'phone-landscape-outline'],
+                    ['portrait', 'Vertical (Reels)', 'phone-portrait-outline'],
+                  ]}
+                  onChange={(v) => changePlan({ way: v })}
+                />
+              </Group>
+
+              <Group title="Aawaz">
+                <Chips
+                  value={mic ? 'on' : 'off'}
+                  options={[
+                    ['on', 'Mic on', 'mic'],
+                    ['off', 'Mic off', 'mic-off'],
+                  ]}
+                  onChange={(v) => changePlan({ mic: v === 'on' })}
+                />
+                <Chips
+                  value={voice.on ? 'on' : 'off'}
+                  options={[
+                    ['on', 'Commentary on', 'megaphone'],
+                    ['off', 'Commentary off', 'volume-mute'],
+                  ]}
+                  onChange={(v) => setVoicePrefs({ on: v === 'on' })}
+                />
+                {voice.on ? (
+                  <Chips
+                    value={voice.lang}
+                    options={[
+                      ['ur', 'Urdu', 'chatbubble'],
+                      ['en', 'English', 'chatbubble-outline'],
+                    ]}
+                    onChange={(v) => setVoicePrefs({ lang: v })}
+                  />
+                ) : null}
+                <Text style={{ color: '#6B6B73', fontSize: 12 }}>Commentary phone ke speaker se bolti hai (4, 6, wide, out…). Mic on ho to live mein bhi sunai degi.</Text>
+              </Group>
+
+              <Group title="Score bar">
+                <Chips
+                  value={plan?.barSize ?? 'small'}
+                  options={[
+                    ['small', 'Chhota', 'remove'],
+                    ['medium', 'Darmiyana', 'add'],
+                  ]}
+                  onChange={(v) => changePlan({ barSize: v })}
+                />
+                <Chips
+                  value={String(quality)}
+                  disabled={streaming}
+                  options={[
+                    ['1080', 'Full HD 1080p', 'sparkles'],
+                    ['720', 'HD 720p (kam net)', 'cellular'],
+                  ]}
+                  onChange={(v) => changePlan({ quality: v === '720' ? 720 : 1080 })}
+                />
+              </Group>
+
+              {remote ? (
+                <Group title="Live kahan ja raha hai" note="Match banane wale ke account par. Woh apne phone se badal sakte hain." />
+              ) : (
+                <Group title="Live kahan jaye">
+                  <Text>{plan ? `YouTube: ${routeText(plan.youtube)} · Facebook: ${routeText(plan.facebook)}` : '…'}</Text>
+                  {plan?.facebook === 'account' ? (
+                    <Chips<FbPrivacy>
+                      value={plan.fbPrivacy ?? 'EVERYONE'}
+                      disabled={streaming}
+                      options={[
+                        ['EVERYONE', 'Public', 'globe-outline'],
+                        ['ALL_FRIENDS', 'Friends', 'people-outline'],
+                        ['SELF', 'Sirf main', 'lock-closed-outline'],
+                      ]}
+                      onChange={(v) => changePlan({ fbPrivacy: v })}
+                    />
+                  ) : null}
+                  <Action icon="options" label={streaming ? 'Live ke dauran nahi badal sakte' : 'Badlein: account, stream key, YouTube privacy'} disabled={streaming} onPress={() => setWhereOpen(true)} />
+                  <Action icon="help-circle-outline" label="Facebook live private ja raha hai? App ki visibility Public karein" onPress={() => void Linking.openURL('https://www.facebook.com/settings/?tab=business_tools')} />
+                </Group>
+              )}
+
+              <Group title="Links share karein" note="Yeh sirf aap ko dikhte hain, live video mein nahi.">
+                {watch[0] ? <Action icon="logo-youtube" label="YouTube live ka link" onPress={() => void Share.share({ message: watch[0] })} /> : null}
+                {watch[1] ? <Action icon="logo-facebook" label="Facebook live ka link" onPress={() => void Share.share({ message: watch[1] })} /> : null}
+                {!watch[0] && !watch[1] ? <Text style={{ color: '#6B6B73', fontSize: 13 }}>YouTube/Facebook ka link live shuru hone ke baad yahan aayega (account se live par).</Text> : null}
+                <Action icon="stats-chart" label="Live score ka link (bina video)" onPress={() => void Share.share({ message: `${match.setup.title} — live score: ${liveUrl(match.liveCode)}` })} />
+                {teamCode && !remote ? (
+                  <Action icon="key" label={`Team ka code: ${teamCode}`} onPress={() => void Share.share({ message: `${match.setup.title}: is code se judein (sirf apni team ko dein)\n${teamCode}` })} />
+                ) : null}
+                {remote ? <Action icon="key" label={`Juda hua code: ${remote.code}`} onPress={() => void Share.share({ message: remote.code })} /> : null}
+              </Group>
+            </ScrollView>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      <Modal visible={whereOpen} transparent animationType="fade" supportedOrientations={['portrait', 'landscape']} onRequestClose={() => setWhereOpen(false)}>
+        {keys && plan ? (
+          <LiveSetup
+            keys={keys}
+            plan={plan}
+            title={title}
+            onClose={() => setWhereOpen(false)}
+            onSave={async (k, pl, name) => {
+              await saveStreamKeys(k);
+              await savePlan(pl);
+              setKeys(k);
+              setPlan(pl);
+              setTitle(name);
+              setWhereOpen(false);
+            }}
+          />
+        ) : null}
+      </Modal>
     </View>
   );
 }
 
+const routeText = (r: LivePlan['youtube']) => (r === 'account' ? 'account se' : r === 'key' ? 'stream key' : 'band');
 
 function Center({ children }: { children: ReactNode }) {
   return <View style={{ flex: 1, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center', padding: 24 }}>{children}</View>;
 }
 
-function Badge({ text, live }: { text: string; live: boolean }) {
+function Round({ icon, label, onPress, tone }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void; tone?: string }) {
   return (
-    <View style={{ backgroundColor: live ? '#E5383B' : 'rgba(0,0,0,0.55)', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999 }}>
-      <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 12 }}>{text}</Text>
+    <Pressable accessibilityLabel={label} hitSlop={6} onPress={onPress} style={({ pressed }) => ({ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: tone ?? 'rgba(0,0,0,0.55)', opacity: pressed ? 0.7 : 1 })}>
+      <Ionicons name={icon} size={21} color="#FFF" />
+    </Pressable>
+  );
+}
+
+function Big({ label, bg, onPress, icon }: { label: string; bg: string; onPress: () => void; icon?: keyof typeof Ionicons.glyphMap }) {
+  return (
+    <Pressable onPress={onPress} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: bg, paddingHorizontal: 20, height: 52, borderRadius: 26, opacity: pressed ? 0.8 : 1 })}>
+      {icon ? <Ionicons name={icon} size={20} color="#FFF" /> : null}
+      <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 16 }}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function Group({ title, note, children }: { title: string; note?: string; children?: ReactNode }) {
+  return (
+    <View style={{ gap: 10 }}>
+      <Text style={{ fontWeight: '800', fontSize: 15 }}>{title}</Text>
+      {note ? <Text style={{ color: '#6B6B73', fontSize: 13 }}>{note}</Text> : null}
+      {children}
     </View>
   );
 }
 
-function Ctl({ label, onPress, tone, big }: { label: string; onPress: () => void; tone?: string; big?: boolean }) {
+function Chips<T extends string>({ value, options, onChange, disabled }: { value: T; options: Array<[T, string, keyof typeof Ionicons.glyphMap]>; onChange: (v: T) => void; disabled?: boolean }) {
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => ({ backgroundColor: tone ?? 'rgba(0,0,0,0.55)', paddingHorizontal: big ? 20 : 12, paddingVertical: big ? 14 : 8, borderRadius: 999, opacity: pressed ? 0.8 : 1 })}>
-      <Text style={{ color: '#FFF', fontWeight: '800', fontSize: big ? 17 : 14 }}>{label}</Text>
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, opacity: disabled ? 0.5 : 1 }}>
+      {options.map(([v, label, icon]) => {
+        const sel = v === value;
+        return (
+          <Pressable key={v} disabled={disabled} onPress={() => onChange(v)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 999, borderWidth: 1.5, borderColor: sel ? RED : '#E6E4DF', backgroundColor: sel ? '#FDECEE' : '#FFF' }}>
+            <Ionicons name={icon} size={16} color={sel ? RED : '#1B1B1F'} />
+            <Text style={{ fontWeight: '700', color: sel ? RED : '#1B1B1F' }}>{label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+function Action({ icon, label, onPress, disabled }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void; disabled?: boolean }) {
+  return (
+    <Pressable disabled={disabled} onPress={onPress} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 14, backgroundColor: '#F4F2EC', opacity: disabled ? 0.5 : pressed ? 0.7 : 1 })}>
+      <Ionicons name={icon} size={20} color={RED} />
+      <Text style={{ flex: 1, fontWeight: '600' }}>{label}</Text>
+      <Ionicons name="chevron-forward" size={18} color="#6B6B73" />
     </Pressable>
   );
 }

@@ -13,7 +13,17 @@ export interface LivePlan {
   fbTargetId: string;
   /** Stream height: 1080 (Full HD, needs good upload) or 720 (weak network). */
   quality?: 720 | 1080;
+  /** The video's way round: horizontal (TV) or vertical (phone/Reels). The screen locks to it. */
+  way?: 'landscape' | 'portrait';
+  /** Phone microphone in the live (ground sound, commentary from the speaker). */
+  mic?: boolean;
+  /** Who sees a Facebook profile live (a Page live is always public). */
+  fbPrivacy?: FbPrivacy;
+  /** How big the scoreboard sits on the video. */
+  barSize?: 'small' | 'medium';
 }
+
+export type FbPrivacy = 'EVERYONE' | 'ALL_FRIENDS' | 'SELF';
 
 const PLAN = 'cwm:livePlan';
 

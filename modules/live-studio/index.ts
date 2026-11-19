@@ -22,6 +22,10 @@ export interface LiveStudioViewProps extends ViewProps {
   overlayImage?: string;
   /** Stream height: 1080 (Full HD, default) or 720. Read when the camera is prepared. */
   quality?: 720 | 1080;
+  /** The screen's way round, sent after it turns; the stream is prepared again to match. */
+  orientation?: 'portrait' | 'landscape';
+  /** Phone microphone in the stream (default on). */
+  mic?: boolean;
   /** JSON {id,label,colour}; a new id plays the celebration once. */
   celebration: string;
   onStatus?: (event: { nativeEvent: LiveStatusEvent }) => void;

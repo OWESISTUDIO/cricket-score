@@ -44,7 +44,7 @@ export default function RemoteMatch() {
     );
   }
 
-  const remote = { actions: h.actions, cam: h.cam, askCam: h.askCam };
+  const remote = { actions: h.actions, cam: h.cam, askCam: h.askCam, code: code ?? '' };
   if (camera && Platform.OS !== 'web') {
     return (
       <>
