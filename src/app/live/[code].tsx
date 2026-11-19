@@ -1,12 +1,12 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { View } from 'react-native';
 import { Text } from '@/ui/Text';
 import { ScoreBar } from '@/design/ScoreBar';
 import { useLive } from '@/live/useLive';
 import { tossText } from '@/engine/summary';
 import { MatchCentre, type CentreTab } from '@/scoring/MatchCentre';
-import { Card, Empty, LiveBadge, Screen, Segmented, TeamDot } from '@/ui/kit';
+import { Card, Empty, LiveBadge, Loading, Screen, Segmented, TeamDot } from '@/ui/kit';
 import { space, useColors } from '@/ui/tokens';
 
 /** Anyone with the link: works in a browser and inside the app. */
@@ -25,10 +25,7 @@ export default function LiveViewer() {
   if (live.status === 'connecting') {
     return (
       <Screen>
-        <View style={{ alignItems: 'center', paddingTop: space(16), gap: 12 }}>
-          <ActivityIndicator color={c.primary} />
-          <Text style={{ color: c.muted }}>Live se jor raha hai…</Text>
-        </View>
+        <Loading title="Live se jor raha hai…" text={`Match ${code ?? ''} ka score aa raha hai`} />
       </Screen>
     );
   }

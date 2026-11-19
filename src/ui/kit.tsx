@@ -308,3 +308,16 @@ export function Section({ title, action }: { title: string; action?: ReactNode }
     </View>
   );
 }
+
+/** Waiting for something (a live link connecting): the same art as empty states, with a spinner. */
+export function Loading({ title, text }: { title: string; text?: string }) {
+  const c = useColors();
+  return (
+    <View style={{ alignItems: 'center', paddingVertical: space(12), paddingHorizontal: space(6), gap: space(3) }}>
+      <Spot icon="access-point" />
+      <ActivityIndicator color={c.primary} />
+      <Text style={{ color: c.text, fontSize: 18, fontWeight: '700', textAlign: 'center' }}>{title}</Text>
+      {text ? <Text style={{ color: c.muted, fontSize: 14, textAlign: 'center', lineHeight: 20 }}>{text}</Text> : null}
+    </View>
+  );
+}
