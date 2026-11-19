@@ -121,10 +121,10 @@ export function OverviewCard({ state, colours }: { state: MatchState; colours: [
                     borderRadius: 20,
                     alignItems: 'center',
                     justifyContent: 'center',
-                    backgroundColor: chip.border ? c.text : chip.bg,
+                    backgroundColor: chip.border ? c.slate : chip.bg,
                   }}
                 >
-                  <Text style={{ color: chip.border ? c.surface : chip.fg, fontWeight: '800', fontSize: 14 }}>{chip.label}</Text>
+                  <Text style={{ color: chip.border ? '#FFFFFF' : chip.fg, fontWeight: '800', fontSize: 14 }}>{chip.label}</Text>
                 </View>
               );
             })}

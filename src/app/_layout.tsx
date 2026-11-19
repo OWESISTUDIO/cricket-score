@@ -13,7 +13,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Stack, router, type ErrorBoundaryProps } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { Pressable, useColorScheme, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { Text } from '@/ui/Text';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { loadMatches } from '@/store/matches';
@@ -22,7 +22,6 @@ import { useColors } from '@/ui/tokens';
 
 export default function RootLayout() {
   const c = useColors();
-  const scheme = useColorScheme();
   // The app's face. If loading fails the system font is used rather than a blank screen.
   const [fontsLoaded, fontError] = useFonts({
     Poppins_400Regular,
@@ -47,7 +46,7 @@ export default function RootLayout() {
 
   return (
     <SafeAreaProvider>
-      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+      <StatusBar style="dark" />
       <Stack
         screenOptions={{
           headerStyle: { backgroundColor: c.bg },

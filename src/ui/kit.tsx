@@ -127,10 +127,18 @@ export function Button({
       }}
       style={({ pressed }) => [
         styles.button,
+        tone === 'primary' ? { shadowColor: c.primary, shadowOpacity: 0.3, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 4 } : null,
         { backgroundColor: bg, borderColor: tone === 'secondary' ? c.line : 'transparent', opacity: off ? 0.5 : pressed ? 0.85 : 1 },
         style,
       ]}
     >
+      {tone === 'primary' ? (
+        <LinearGradient
+          pointerEvents="none"
+          colors={[c.primaryTop, c.primaryBottom]}
+          style={[StyleSheet.absoluteFill, { borderRadius: radius.pill }]}
+        />
+      ) : null}
       {busy ? <ActivityIndicator color={fg} /> : icon}
       <Text style={{ color: fg, fontSize: 15, fontWeight: '700' }}>{title}</Text>
     </Pressable>
@@ -238,10 +246,10 @@ export function LiveBadge({ small }: { small?: boolean }) {
 }
 
 /** A small rounded label: RR 9.0, PP1, 2nd innings. */
-export function Badge({ text, tone = 'plain' }: { text: string; tone?: 'plain' | 'good' | 'live' | 'gold' }) {
+export function Badge({ text, tone = 'plain' }: { text: string; tone?: 'plain' | 'good' | 'live' | 'gold' | 'dark' }) {
   const c = useColors();
-  const bg = { plain: c.surface2, good: c.primarySoft, live: c.dangerSoft, gold: c.accentSoft }[tone];
-  const fg = { plain: c.text, good: c.primary, live: c.danger, gold: c.accent }[tone];
+  const bg = { plain: c.surface2, good: c.goodSoft, live: c.dangerSoft, gold: c.accentSoft, dark: c.slate }[tone];
+  const fg = { plain: c.text, good: c.good, live: c.danger, gold: c.accent, dark: '#FFFFFF' }[tone];
   return (
     <View style={{ backgroundColor: bg, borderRadius: radius.sm, paddingHorizontal: 10, paddingVertical: 4 }}>
       <Text style={{ color: fg, fontWeight: '700', fontSize: 12 }}>{text}</Text>
