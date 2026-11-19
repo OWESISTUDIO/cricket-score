@@ -37,8 +37,10 @@ cd E:\cricket-with-moosa\android
 
 ## 4. Scoring ki baatein
 
+- Naya match: **↺ Pichle match jaisa** se pichli teams, players aur overs ek tap mein bhar jaate hain.
+- Toss: **"Toss kis ne jeeta"** + **"Kya chuna"** — pehle kaun batting karega, app khud bata deti hai.
 - Har ball usi waqt phone mein save hoti hai — app band ho, battery khatam ho ya signal na ho, score nahi jata.
-- Galat ball? **Undo** — bilkul pehle jaisa ho jata hai.
+- Galat ball? **Undo** — bilkul pehle jaisa ho jata hai. Ghalti se Undo dab jaye to **Wapas lao**.
 - Ungli do dafa lag jaye to doosri ball (400 ms ke andar) khud nazar-andaz hoti hai.
 - **Retired out** ab ball nahi ginta (over aur free hit wahi rehte hain).
 - No-ball par sirf run-out, free hit par sirf run-out — app ghalat wicket khud rok deti hai.
@@ -54,3 +56,4 @@ cd E:\cricket-with-moosa\android
 
 - YouTube + Facebook ek saath ke liye ~5 Mbps upload. Ground mein sab se ache signal wali jagah dhoondein.
 - Upload kam ho to sirf YouTube rakhein (Facebook key khaali chhor dein).
+- Live ruk jaye to app saaf wajah batati hai (internet / stream key / app dobara kholein) — wahi karke dobara **● Live**.
