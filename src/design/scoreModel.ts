@@ -1,6 +1,6 @@
 import { chase, oversText } from '@/engine/replay';
 import type { BallMark, MatchState } from '@/engine/types';
-import { designById, readableOn, type Palette } from './themes';
+import { designById, readableOn, type Layout, type Palette } from './themes';
 
 /**
  * Everything the scoreboard shows, already decided: texts, and the colour of every chip.
@@ -16,6 +16,7 @@ export interface Chip {
 
 export interface ScoreModel {
   palette: Palette;
+  layout: Layout;
   corner: number;
   team: { short: string; name: string; colour: string; text: string };
   opponent: string;
@@ -78,6 +79,7 @@ export function scoreModel(state: MatchState, designId: string, teamColours: [st
 
   return {
     palette: p,
+    layout: d.layout,
     corner: d.shape === 'pill' ? 999 : d.shape === 'soft' ? 14 : 3,
     team: { short: bat.short, name: bat.name, colour, text: readableOn(colour) },
     opponent: bowl.short,

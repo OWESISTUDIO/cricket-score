@@ -8,6 +8,7 @@ import { Pressable, Switch, View } from 'react-native';
 import { Text } from '@/ui/Text';
 import { DEFAULT_RULES, type MatchSetup, type TeamSetup } from '@/engine/types';
 import { DesignPreview } from '@/design/DesignPreview';
+import { DesignThumb } from '@/design/DesignThumb';
 import { DESIGNS, TEAM_COLOURS } from '@/design/themes';
 import { TossCoin } from '@/scoring/TossCoin';
 import { ColorPicker } from '@/ui/ColorPicker';
@@ -213,18 +214,14 @@ export default function NewMatch() {
                 key={d.id}
                 onPress={() => setDesignId(d.id)}
                 style={{
-                  width: 104,
+                  width: 120,
                   borderRadius: radius.md,
                   overflow: 'hidden',
                   borderWidth: on ? 3 : 1,
                   borderColor: on ? c.primary : c.line,
                 }}
               >
-                <View style={{ height: 44, backgroundColor: d.palette.bg, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, gap: 4 }}>
-                  <View style={{ width: 18, height: 8, borderRadius: 4, backgroundColor: d.palette.accent }} />
-                  <View style={{ width: 10, height: 8, borderRadius: 4, backgroundColor: d.palette.four }} />
-                  <View style={{ width: 10, height: 8, borderRadius: 4, backgroundColor: d.palette.six }} />
-                </View>
+                <DesignThumb d={d} team={colours[0]} />
                 <Text style={{ color: c.text, fontSize: 12, fontWeight: on ? '800' : '500', padding: 6, textAlign: 'center', backgroundColor: c.surface }}>
                   {d.name}
                 </Text>
