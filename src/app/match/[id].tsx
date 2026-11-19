@@ -94,7 +94,7 @@ export default function Scoring() {
           title: `${match.setup.teams[0].short} vs ${match.setup.teams[1].short}`,
           headerRight: () => (
             <View style={{ flexDirection: 'row', gap: 4 }}>
-              <HeaderIcon name="videocam" label="Live camera" onPress={() => router.push(`/camera/${match.setup.id}`)} />
+              {state.result ? null : <HeaderIcon name="videocam" label="Live camera" onPress={() => router.push(`/camera/${match.setup.id}`)} />}
               <HeaderIcon name={voice.on ? 'volume-high' : 'volume-mute'} label="Aawaz" active={voice.on} onPress={() => setVoicePrefs({ on: !voice.on })} />
               <HeaderIcon name="ellipsis-horizontal" label="Aur" onPress={() => setMoreOpen(true)} />
             </View>
@@ -127,8 +127,14 @@ export default function Scoring() {
       </ScrollView>
       <Modal visible={moreOpen} transparent animationType="slide" onRequestClose={() => setMoreOpen(false)}>
         <Pressable onPress={() => setMoreOpen(false)} style={{ flex: 1, backgroundColor: 'rgba(10,10,12,0.5)', justifyContent: 'flex-end' }}>
-          <Pressable onPress={() => undefined} style={{ backgroundColor: c.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: space(5), paddingTop: space(3), paddingBottom: space(8), maxWidth: 720, width: '100%', alignSelf: 'center' }}>
-            <View style={{ alignSelf: 'center', width: 44, height: 5, borderRadius: 3, backgroundColor: c.line, marginBottom: space(4) }} />
+          <Pressable onPress={() => undefined} style={{ backgroundColor: c.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28, maxHeight: '85%', maxWidth: 720, width: '100%', alignSelf: 'center' }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: space(5), paddingTop: space(4), paddingBottom: space(2) }}>
+              <Text style={{ fontWeight: '800', fontSize: 18, flex: 1 }}>Match ke options</Text>
+              <Pressable onPress={() => setMoreOpen(false)} hitSlop={10} accessibilityLabel="Band karein">
+                <Ionicons name="close" size={26} color={c.muted} />
+              </Pressable>
+            </View>
+            <ScrollView contentContainerStyle={{ paddingHorizontal: space(5), paddingBottom: space(10) }}>
             {sheetRows.map((r) => (
               <Pressable
                 key={r.label}
@@ -151,6 +157,7 @@ export default function Scoring() {
             <View style={{ height: 1, backgroundColor: c.line, marginVertical: space(3) }} />
             <Text style={{ fontWeight: '700', marginBottom: space(2) }}>Aawaz wali commentary</Text>
             <VoiceControls />
+            </ScrollView>
           </Pressable>
         </Pressable>
       </Modal>

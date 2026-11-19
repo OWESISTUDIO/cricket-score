@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { getRandomBytes } from 'expo-crypto';
 import { Modal, Platform, Pressable, ScrollView, Share, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { webBase } from '@/live/links';
 import { setTeam, type StoredMatch } from '@/store/matches';
 import { Text } from '@/ui/Text';
@@ -21,6 +22,7 @@ const ROLES: Array<{ role: OwnerRole; icon: keyof typeof Ionicons.glyphMap; titl
  */
 export function TeamSheet({ match, visible, onClose }: { match: StoredMatch; visible: boolean; onClose: () => void }) {
   const c = useColors();
+  const insets = useSafeAreaInsets();
   const cam = useCamState(match.setup.id);
   const team = match.team;
   const code = team ? joinCode(match.liveCode, team.secret) : '';
@@ -43,7 +45,7 @@ export function TeamSheet({ match, visible, onClose }: { match: StoredMatch; vis
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable onPress={onClose} style={{ flex: 1, backgroundColor: 'rgba(10,10,12,0.55)', justifyContent: 'flex-end' }}>
         <Pressable onPress={() => undefined} style={{ backgroundColor: c.surface, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, maxHeight: '92%' }}>
-          <ScrollView contentContainerStyle={{ padding: space(5), gap: space(4) }}>
+          <ScrollView contentContainerStyle={{ padding: space(5), paddingBottom: insets.bottom + space(10), gap: space(4) }}>
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
               <Text style={{ fontWeight: '800', fontSize: 20, flex: 1 }}>Doosra phone jorein</Text>
               <Pressable onPress={onClose} hitSlop={8}>
@@ -82,9 +84,13 @@ export function TeamSheet({ match, visible, onClose }: { match: StoredMatch; vis
                   <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: seen !== null && seen < 120 ? c.good : c.muted }} />
                   <Text style={{ color: c.muted, fontSize: 13 }}>{seen === null ? 'Doosra phone abhi nahi juda' : `Doosra phone juda hua (${String(seen)} sec pehle)`}</Text>
                 </View>
-                <Text style={{ color: c.muted, fontSize: 12, textAlign: 'center' }}>
-                  Doosre phone par: app/website → upar live ka nishaan → yeh code daalein. Is phone ka app aur net on rakhein, har ball yahin se guzarti hai.
-                </Text>
+                <View style={{ alignSelf: 'stretch', backgroundColor: c.surface2, borderRadius: radius.lg, padding: space(4), gap: 6 }}>
+                  <Text style={{ fontWeight: '800' }}>Doosre phone par kya karein</Text>
+                  <Text>1. Cricket with Moosa app kholein (ya website owesistudio.github.io/cricket-live)</Text>
+                  <Text>2. Home par "Code se judein" dabayein</Text>
+                  <Text>3. Upar wala code likhein, ya "QR scan" se is phone ka QR scan karein</Text>
+                  <Text style={{ color: c.muted, fontSize: 12, marginTop: 4 }}>Dono phone internet se ek doosre se baat karte hain (koi alag server nahi). Is phone ki app khuli aur net on rakhein: har ball yahin se guzarti hai.</Text>
+                </View>
               </View>
             ) : null}
 
