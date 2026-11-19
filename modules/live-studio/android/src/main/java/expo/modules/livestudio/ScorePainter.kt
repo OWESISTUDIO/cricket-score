@@ -206,7 +206,7 @@ class ScorePainter {
     canvas.save()
     canvas.translate(W / 2f, H * 0.42f)
     canvas.scale(scale, scale)
-    text(96f, bold, Color.WHITE, Paint.Align.CENTER)
+    text(96f, bold, readableOn(colour), Paint.Align.CENTER)
     val w = paint.measureText(label) + 120f
     paint.reset()
     paint.isAntiAlias = true
@@ -214,7 +214,7 @@ class ScorePainter {
     paint.alpha = (alpha * 255).toInt()
     paint.setShadowLayer(30f, 0f, 6f, Color.argb((alpha * 100).toInt(), 0, 0, 0))
     canvas.drawRoundRect(RectF(-w / 2, -76f, w / 2, 76f), 76f, 76f, paint)
-    text(96f, bold, Color.WHITE, Paint.Align.CENTER)
+    text(96f, bold, readableOn(colour), Paint.Align.CENTER)
     paint.alpha = (alpha * 255).toInt()
     canvas.drawText(label, 0f, 34f, paint)
     canvas.restore()

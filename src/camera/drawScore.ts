@@ -150,7 +150,7 @@ export function drawCelebration(ctx: CanvasRenderingContext2D, label: string, co
   ctx.shadowBlur = 30;
   ctx.fill();
   ctx.shadowBlur = 0;
-  ctx.fillStyle = '#FFFFFF';
+  ctx.fillStyle = readableOn(colour);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(label, 0, 6);

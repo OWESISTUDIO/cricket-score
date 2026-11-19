@@ -175,7 +175,7 @@ function Flash({ state, model }: { state: MatchState; model: ScoreModel }) {
       }}
     >
       <View style={{ backgroundColor: show.colour, paddingHorizontal: 34, paddingVertical: 10, borderRadius: 999 }}>
-        <Text style={{ color: '#FFFFFF', fontWeight: '900', fontSize: 38, letterSpacing: 2 }}>{show.label}</Text>
+        <Text style={{ color: readableOn(show.colour), fontWeight: '900', fontSize: 38, letterSpacing: 2 }}>{show.label}</Text>
       </View>
     </Animated.View>
   );

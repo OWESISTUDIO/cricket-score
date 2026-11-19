@@ -12,6 +12,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { readableOn } from '@/design/themes';
 import { radius, space, useColors } from './tokens';
 
 /** Page frame: safe area, background, optional scroll, comfortable width on big screens. */
@@ -79,7 +80,7 @@ export function Button({
   const c = useColors();
   const [busy, setBusy] = useState(false);
   const bg = { primary: c.primary, secondary: c.surface, danger: c.danger, ghost: 'transparent' }[tone];
-  const fg = { primary: c.onPrimary, secondary: c.text, danger: '#FFFFFF', ghost: c.primary }[tone];
+  const fg = { primary: c.onPrimary, secondary: c.text, danger: readableOn(c.danger), ghost: c.primary }[tone];
   const off = disabled === true || busy;
   return (
     <Pressable
