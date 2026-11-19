@@ -12,7 +12,7 @@ export function PotmCard({ state }: { state: MatchState }) {
   if (!best) return null;
   return (
     <Card style={{ marginBottom: space(4), borderColor: c.accent, backgroundColor: c.accentSoft }}>
-      <Text style={{ color: c.accent, fontWeight: '800', fontSize: 12, letterSpacing: 1 }}>🏅 PLAYER OF THE MATCH</Text>
+      <Text style={{ color: c.accent, fontWeight: '800', fontSize: 12, letterSpacing: 1 }}>PLAYER OF THE MATCH</Text>
       <Text style={{ color: c.text, fontWeight: '800', fontSize: 20, marginTop: space(1) }}>{best.name}</Text>
       <Text style={{ color: c.text }}>
         {best.reason} · {state.setup.teams[best.team].name}

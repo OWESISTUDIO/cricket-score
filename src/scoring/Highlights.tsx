@@ -14,8 +14,8 @@ const ICON: Record<MomentKind, string> = {
   fifty: '50',
   hundred: '100',
   'five-for': '5W',
-  innings: '⏸',
-  result: '🏆',
+  innings: 'INN',
+  result: 'WIN',
 };
 
 function tone(c: Colors, kind: MomentKind): { fg: string; bg: string } {

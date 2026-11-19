@@ -1,4 +1,5 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { Share } from 'react-native';
 import { highlights, highlightsText } from '@/engine/highlights';
 import { HighlightsList } from '@/scoring/Highlights';
@@ -16,7 +17,7 @@ export default function HighlightsScreen() {
     <Screen>
       <Stack.Screen options={{ title: 'Highlights' }} />
       <Title sub="Chauke, chhakke, wickets aur khaas lamhe">{match.setup.title}</Title>
-      <Button title="💬 WhatsApp par bhejein" onPress={send} />
+      <Button title="WhatsApp par bhejein" icon={<Ionicons name="logo-whatsapp" size={20} color="#FFFFFF" />} onPress={send} />
       <HighlightsList setup={match.setup} events={match.events} />
     </Screen>
   );

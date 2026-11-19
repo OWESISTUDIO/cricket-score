@@ -9,7 +9,7 @@ import {
   Poppins_800ExtraBold_Italic,
   useFonts,
 } from '@expo-google-fonts/poppins';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Stack, router, type ErrorBoundaryProps } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
@@ -77,7 +77,7 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   console.error(error);
   return (
     <View style={{ flex: 1, backgroundColor: c.bg, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 }}>
-      <Text style={{ fontSize: 40 }}>🏏</Text>
+      <MaterialCommunityIcons name="cricket" size={48} color={c.primary} />
       <Text style={{ color: c.text, fontSize: 20, fontWeight: '800', textAlign: 'center' }}>Kuch ghalat ho gaya</Text>
       <Text style={{ color: c.muted, textAlign: 'center', maxWidth: 360 }}>
         Fikar na karein — aap ka score phone mein mehfooz hai. Har ball usi waqt save hoti hai.

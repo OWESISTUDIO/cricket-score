@@ -64,7 +64,7 @@ export default function Scoring() {
           ))}
         </ScrollView>
         {note ? <Text style={{ color: c.primary, fontWeight: '600' }}>{note}</Text> : null}
-        {tossText(match.setup) ? <Text style={{ color: c.muted, fontSize: 13 }}>🪙 {tossText(match.setup)}</Text> : null}
+        {tossText(match.setup) ? <Text style={{ color: c.muted, fontSize: 13 }}>Toss: {tossText(match.setup)}</Text> : null}
         <Segmented
           value={tab}
           onChange={setTab}

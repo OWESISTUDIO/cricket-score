@@ -64,7 +64,7 @@ export default function TournamentPage() {
         <Card style={{ marginBottom: space(4) }}>
           {leaders.series ? (
             <Text style={{ color: c.accent, fontWeight: '800', marginBottom: space(3) }}>
-              🏅 Player of the series: <Text style={{ color: c.text }}>{leaders.series.name}</Text>
+              Player of the series: <Text style={{ color: c.text }}>{leaders.series.name}</Text>
             </Text>
           ) : null}
           <View style={{ flexDirection: 'row', gap: space(4) }}>

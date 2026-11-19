@@ -71,7 +71,7 @@ function Row({ it, c }: { it: FeedItem; c: Colors }) {
           CRR {it.crr}
           {it.batters ? `  ·  ${it.batters}` : ''}
         </Text>
-        {it.bowler ? <Text style={{ color: c.muted, fontSize: 12, marginTop: 2 }}>⚾ {it.bowler}</Text> : null}
+        {it.bowler ? <Text style={{ color: c.muted, fontSize: 12, marginTop: 2 }}>Bowler: {it.bowler}</Text> : null}
       </View>
     );
   }

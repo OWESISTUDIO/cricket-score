@@ -89,7 +89,7 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
         <Badge text={`FB ${badge('facebook')}`} live={dest.facebook === 'live'} />
         <View style={{ flex: 1 }} />
         <Ctl label="⟲" onPress={() => setFacing((f) => (f === 'back' ? 'front' : 'back'))} />
-        <Ctl label="🔑" onPress={() => setEditKeys(true)} />
+        <Ctl label="Keys" onPress={() => setEditKeys(true)} />
         {streaming ? (
           <Ctl label="■ Band" tone="#E5383B" onPress={() => setStreaming(false)} />
         ) : (
@@ -126,7 +126,7 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
         </View>
       ) : (
         <View style={{ position: 'absolute', right: 14, bottom: 18 }}>
-          <Ctl label="🏏 Scoring" tone="#1E7A4C" big onPress={() => setScoring(true)} />
+          <Ctl label="Scoring" tone="#D10F25" big onPress={() => setScoring(true)} />
         </View>
       )}
 

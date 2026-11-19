@@ -55,7 +55,7 @@ export default function LiveViewer() {
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: space(3) }}>
         {live.connected ? <LiveBadge /> : <Text style={{ color: c.accent, fontWeight: '700' }}>Connection gaya — dobara jor raha hai…</Text>}
         <Text style={{ color: c.muted, fontSize: 13, flex: 1, textAlign: 'right' }} numberOfLines={1}>
-          {snapshot.setup.overs} overs{tossText(state.setup) ? ` · 🪙 ${tossText(state.setup) ?? ''}` : ''}
+          {snapshot.setup.overs} overs{tossText(state.setup) ? ` · ${tossText(state.setup) ?? ''}` : ''}
         </Text>
       </View>
       <View style={{ marginTop: space(10), marginBottom: space(5) }}>

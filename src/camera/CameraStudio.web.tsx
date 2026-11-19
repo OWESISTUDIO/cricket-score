@@ -259,7 +259,7 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
         </View>
       ) : (
         <View style={{ position: 'absolute', right: 14, bottom: 18 }}>
-          <Ctl label="🏏 Scoring" tone="#1E7A4C" big onPress={() => setScoring(true)} />
+          <Ctl label="Scoring" tone="#D10F25" big onPress={() => setScoring(true)} />
         </View>
       )}
 

@@ -1,4 +1,5 @@
 import { View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { chipFor, stripFor } from '@/design/scoreModel';
 import { oversText } from '@/engine/replay';
 import type { MatchEvent, MatchState, PlayerId } from '@/engine/types';
@@ -25,6 +26,7 @@ export function MatchCentre({
   events: readonly MatchEvent[];
   colours: [string, string];
 }) {
+  const c = useColors();
   if (tab === 'scorecard') {
     const played = state.innings.filter((i) => i.order.length > 0);
     return (
@@ -45,7 +47,10 @@ export function MatchCentre({
       <OverviewCard state={state} colours={colours} />
       <PotmCard state={state} />
       <Card style={{ marginBottom: space(4) }}>
-        <Text style={{ fontWeight: '800', fontSize: 17, marginBottom: space(2) }}>⭐ Highlights</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: space(2) }}>
+          <Ionicons name="star" size={18} color={c.accent} />
+          <Text style={{ fontWeight: '800', fontSize: 17 }}>Highlights</Text>
+        </View>
         <HighlightsList setup={state.setup} events={events} limit={6} filters={false} />
       </Card>
       <Manhattan state={state} colours={colours} />
@@ -161,7 +166,7 @@ export function OverviewCard({ state, colours }: { state: MatchState; colours: [
           {bowler ? (
             <View style={{ flexDirection: 'row', paddingTop: 10, marginTop: 4, borderTopWidth: 1, borderTopColor: c.line }}>
               <Text style={{ flex: 1, color: c.muted }} numberOfLines={1}>
-                ⚾ {name(bowler.player)}
+                {name(bowler.player)}
               </Text>
               <Text style={{ fontWeight: '700' }}>
                 {bowler.wickets}-{bowler.runs}{' '}

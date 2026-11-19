@@ -24,8 +24,8 @@ export default function Stats() {
         value={tab}
         onChange={setTab}
         options={[
-          { value: 'bat', label: '🏏 Batting' },
-          { value: 'bowl', label: '⚾ Bowling' },
+          { value: 'bat', label: 'Batting' },
+          { value: 'bowl', label: 'Bowling' },
         ]}
       />
       <View style={{ height: space(4) }} />

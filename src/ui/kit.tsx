@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { artFor, Spot } from './Art';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -211,7 +212,9 @@ export function Empty({ emoji, title, text, action }: { emoji: string; title: st
   const c = useColors();
   return (
     <View style={{ alignItems: 'center', paddingVertical: space(10), paddingHorizontal: space(6) }}>
-      <Text style={{ fontSize: 44, marginBottom: 12 }}>{emoji}</Text>
+      <View style={{ marginBottom: space(4) }}>
+        <Spot icon={artFor(emoji)} />
+      </View>
       <Text style={{ color: c.text, fontSize: 18, fontWeight: '700', textAlign: 'center' }}>{title}</Text>
       <Text style={{ color: c.muted, fontSize: 14, marginTop: 6, textAlign: 'center', lineHeight: 20 }}>{text}</Text>
       {action ? <View style={{ marginTop: space(5) }}>{action}</View> : null}

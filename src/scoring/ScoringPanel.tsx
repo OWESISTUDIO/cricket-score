@@ -1,4 +1,5 @@
 import { type ReactNode, useRef, useState } from 'react';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Alert, Modal, Platform, Pressable, ScrollView, Vibration, View } from 'react-native';
 import { Text } from '@/ui/Text';
 import type { DismissalKind, Extra, MatchEvent, MatchState, NoBallRunsFrom, PlayerId } from '@/engine/types';
@@ -440,7 +441,7 @@ function ResultCard({ state, c }: { state: MatchState; c: Colors }) {
         : `${state.setup.teams[r.winner].name} jeet gaye — ${String(r.margin)} ${r.by === 'runs' ? 'run' : 'wicket'} se`;
   return (
     <View style={{ backgroundColor: c.primarySoft, borderRadius: radius.lg, padding: space(5), alignItems: 'center' }}>
-      <Text style={{ fontSize: 40 }}>🏆</Text>
+      <MaterialCommunityIcons name="trophy" size={44} color={c.primary} />
       <Text style={{ color: c.primary, fontSize: 20, fontWeight: '900', textAlign: 'center', marginTop: 6 }}>{text}</Text>
     </View>
   );

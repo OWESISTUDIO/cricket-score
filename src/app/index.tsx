@@ -72,7 +72,7 @@ function MatchCard({ m, width }: { m: StoredMatch; width?: number }) {
         <TeamLine m={m} st={st} side={m.setup.battingFirst} />
         <TeamLine m={m} st={st} side={m.setup.battingFirst === 0 ? 1 : 0} />
         <Text style={{ color: live ? c.muted : c.primary, fontWeight: live ? '500' : '700', fontSize: 13 }} numberOfLines={1}>
-          {live ? 'Scoring jaari hai — kholne ke liye dabayein' : `🏆 ${resultLine(m, st)}`}
+          {live ? 'Scoring jaari hai — kholne ke liye dabayein' : resultLine(m, st)}
         </Text>
       </Card>
     </Pressable>
@@ -124,7 +124,7 @@ export default function Home() {
           </View>
         </View>
       ) : (
-        <Text style={{ color: c.text, fontWeight: '800', fontSize: 30, marginBottom: space(2) }}>Assalam-o-alaikum 👋</Text>
+        <Text style={{ color: c.text, fontWeight: '800', fontSize: 30, marginBottom: space(2) }}>Assalam-o-alaikum</Text>
       )}
 
       {/* Watch a live match by code */}

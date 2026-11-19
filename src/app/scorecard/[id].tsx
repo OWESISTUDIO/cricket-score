@@ -1,4 +1,5 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { useMemo } from 'react';
 import { Share } from 'react-native';
 import { Text } from '@/ui/Text';
@@ -26,7 +27,7 @@ export default function Scorecard() {
         {state.setup.title}
       </Title>
       {tossText(state.setup) ? (
-        <Text style={{ color: c.muted, marginBottom: space(3) }}>🪙 {tossText(state.setup)}</Text>
+        <Text style={{ color: c.muted, marginBottom: space(3) }}>Toss: {tossText(state.setup)}</Text>
       ) : null}
       <PotmCard state={state} />
       {state.innings.filter((i) => i.order.length > 0).map((inn, i) => (
@@ -35,7 +36,7 @@ export default function Scorecard() {
       <Manhattan state={state} colours={match.teamColours} />
       <CommentaryFeed setup={match.setup} events={match.events} />
       {state.innings[0]?.order.length ? null : <Text style={{ color: c.muted, marginBottom: space(4) }}>Abhi koi ball nahi hui.</Text>}
-      <Button title="💬 WhatsApp par bhejein" onPress={() => void Share.share({ message: summaryText(state) }).catch(() => undefined)} />
+      <Button title="WhatsApp par bhejein" icon={<Ionicons name="logo-whatsapp" size={20} color="#FFFFFF" />} onPress={() => void Share.share({ message: summaryText(state) }).catch(() => undefined)} />
     </Screen>
   );
 }

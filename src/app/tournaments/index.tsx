@@ -59,7 +59,7 @@ export default function Tournaments() {
             return (
               <Pressable key={t.id} onPress={() => router.push({ pathname: '/tournaments/[id]', params: { id: t.id } })}>
                 <Card>
-                  <Text style={{ color: c.text, fontWeight: '800', fontSize: 16 }}>🏆 {t.name}</Text>
+                  <Text style={{ color: c.text, fontWeight: '800', fontSize: 16 }}>{t.name}</Text>
                   <Text style={{ color: c.muted, marginTop: 4 }}>
                     {t.teams.length} teams · {t.overs} over · {played}/{t.fixtures.length} matches
                   </Text>

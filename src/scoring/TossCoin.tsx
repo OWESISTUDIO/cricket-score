@@ -116,12 +116,12 @@ export function TossCoin({
               style={({ pressed }) => ({ marginTop: space(5), alignSelf: 'stretch', borderRadius: radius.pill, overflow: 'hidden', opacity: flying ? 0.6 : 1, transform: [{ scale: pressed ? 0.97 : 1 }] })}
             >
               <LinearGradient colors={[c.primaryTop, c.primaryBottom]} style={{ paddingVertical: 15, alignItems: 'center' }}>
-                <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 16 }}>{flying ? 'Hawa mein…' : '🪙 Sikka uchhalein'}</Text>
+                <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 16 }}>{flying ? 'Hawa mein…' : 'Sikka uchhalein'}</Text>
               </LinearGradient>
             </Pressable>
           ) : (
             <View style={{ alignSelf: 'stretch', marginTop: space(5), alignItems: 'center' }}>
-              <Text style={{ fontWeight: '800', fontSize: 20, textAlign: 'center' }}>{names[winner]} ne toss jeeta! 🎉</Text>
+              <Text style={{ fontWeight: '800', fontSize: 20, textAlign: 'center' }}>{names[winner]} ne toss jeeta!</Text>
               <Text style={{ color: c.muted, marginTop: 4 }}>Kya chuna?</Text>
               <View style={{ flexDirection: 'row', gap: 10, marginTop: space(3), alignSelf: 'stretch' }}>
                 {(['bat', 'bowl'] as const).map((k) => (
@@ -130,7 +130,7 @@ export function TossCoin({
                     onPress={() => onDone(winner, k)}
                     style={({ pressed }) => ({ flex: 1, paddingVertical: 14, borderRadius: radius.pill, backgroundColor: c.primarySoft, alignItems: 'center', transform: [{ scale: pressed ? 0.97 : 1 }] })}
                   >
-                    <Text style={{ color: c.primary, fontWeight: '700', fontSize: 16 }}>{k === 'bat' ? '🏏 Batting' : '⚾ Bowling'}</Text>
+                    <Text style={{ color: c.primary, fontWeight: '700', fontSize: 16 }}>{k === 'bat' ? 'Batting' : 'Bowling'}</Text>
                   </Pressable>
                 ))}
               </View>
