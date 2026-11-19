@@ -1,13 +1,15 @@
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import * as MediaLibrary from 'expo-media-library';
 import * as Sharing from 'expo-sharing';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useRef, useState, type ComponentRef } from 'react';
+import { useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Modal, Platform, Pressable, ScrollView, View } from 'react-native';
 import { captureRef } from 'react-native-view-shot';
 import { readableOn } from '@/design/themes';
 import { playerOfTheMatch } from '@/engine/potm';
 import { oversText } from '@/engine/replay';
 import { topBatters, topBowlers } from '@/engine/top';
+import { InningsCard } from './Scorecard';
 import type { MatchState } from '@/engine/types';
 import { TeamDot } from '@/ui/kit';
 import { Text } from '@/ui/Text';
@@ -123,39 +125,167 @@ export function ScoreImage({ state, colours, link }: { state: MatchState; colour
   );
 }
 
-/** A button that shows the picture, then shares it (phone) or downloads it (web). */
-export function ShareImageButton({ state, colours, link, label = 'Scorecard image share karein' }: { state: MatchState; colours: [string, string]; link?: string; label?: string }) {
+/** One innings as a picture: the brand band, then the full batting and bowling card. */
+export function InningsImage({ state, index, colour }: { state: MatchState; index: number; colour: string }) {
   const c = useColors();
-  const [open, setOpen] = useState(false);
+  const inn = state.innings[index];
+  return (
+    <View style={{ width: W, backgroundColor: '#F7F5EF', borderRadius: 22, overflow: 'hidden' }}>
+      <LinearGradient colors={[c.primaryTop, c.primaryBottom]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ paddingHorizontal: 18, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <MaterialCommunityIcons name="cricket" size={20} color="#FFFFFF" />
+        <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 14, letterSpacing: 0.5, flex: 1 }} numberOfLines={1}>
+          {state.setup.title}
+        </Text>
+        <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 12, opacity: 0.9 }}>{index === 0 ? 'Pehli innings' : 'Doosri innings'}</Text>
+      </LinearGradient>
+      <View style={{ padding: 12, paddingBottom: 2 }}>{inn ? <InningsCard state={state} inn={inn} colour={colour} /> : null}</View>
+      <Text style={{ textAlign: 'center', color: '#8A8A90', fontSize: 11, paddingBottom: 10 }}>Cricket with Moosa</Text>
+    </View>
+  );
+}
+
+type Shot = ComponentRef<typeof View>;
+
+/**
+ * Every picture of the match, one under the other: the summary, then each innings (batting and
+ * bowling). Each has its own Share (WhatsApp) button; the footer saves them all to the gallery on
+ * a phone, or downloads / shares them all from a browser.
+ */
+export function ShareImages({ visible, onClose, state, colours, link }: { visible: boolean; onClose: () => void; state: MatchState; colours: [string, string]; link?: string }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
-  const card = useRef<ComponentRef<typeof View>>(null);
-  // view-shot types predate React 19's ref shapes; the ref is a plain host view.
-  const target = card as unknown as Parameters<typeof captureRef>[0];
+  const shots = useRef<Record<string, Shot | null>>({});
+  const file = state.setup.title.replace(/[^\w -]+/g, '').trim() || 'match';
+  const cards: Array<{ key: string; label: string; node: ReactNode }> = [
+    { key: 'khulasa', label: 'Khulasa', node: <ScoreImage state={state} colours={colours} {...(link ? { link } : {})} /> },
+    ...state.innings.map((inn, i) => ({
+      key: `innings-${String(i + 1)}`,
+      label: `${state.setup.teams[inn.batting].name} ki batting`,
+      node: <InningsImage state={state} index={i} colour={colours[inn.batting]} />,
+    })),
+  ];
 
-  const share = async () => {
+  const capture = async (key: string): Promise<string> => {
+    // view-shot types predate React 19's ref shapes; the ref is a plain host view.
+    const target = shots.current[key] as unknown as Parameters<typeof captureRef>[0];
+    return Platform.OS === 'web'
+      ? captureRef(target, { format: 'png', quality: 1, result: 'data-uri' })
+      : captureRef(target, { format: 'png', quality: 1, result: 'tmpfile', width: W * 3 });
+  };
+
+  const run = async (job: () => Promise<string | null>) => {
     setBusy(true);
     setMsg(null);
     try {
-      if (Platform.OS === 'web') {
-        const uri = await captureRef(target, { format: 'png', quality: 1, result: 'data-uri' });
-        const a = document.createElement('a');
-        a.href = uri;
-        a.download = `${state.setup.title.replace(/[^\w -]+/g, '')}-scorecard.png`;
-        a.click();
-        setMsg('Image download ho gayi — ab WhatsApp par bhej dein.');
-      } else {
-        const uri = await captureRef(target, { format: 'png', quality: 1, result: 'tmpfile', width: W * 3 });
-        if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(uri, { mimeType: 'image/png', dialogTitle: 'Scorecard share karein' });
-        else setMsg('Is phone par share ka option nahi mila.');
-      }
+      setMsg(await job());
     } catch {
-      setMsg('Image nahi ban saki. Dobara koshish karein.');
+      setMsg('Tasveer nahi ban saki. Dobara koshish karein.');
     } finally {
       setBusy(false);
     }
   };
 
+  const webFiles = async (keys: string[]) =>
+    Promise.all(
+      keys.map(async (k) => {
+        const blob = await (await fetch(await capture(k))).blob();
+        return new File([blob], `${file}-${k}.png`, { type: 'image/png' });
+      }),
+    );
+
+  /** One picture: the share sheet on a phone (WhatsApp is there), share or download in a browser. */
+  const shareOne = (key: string) =>
+    run(async () => {
+      if (Platform.OS !== 'web') {
+        const uri = await capture(key);
+        if (!(await Sharing.isAvailableAsync())) return 'Is phone par share ka option nahi mila.';
+        await Sharing.shareAsync(uri, { mimeType: 'image/png', dialogTitle: 'WhatsApp par bhejein' });
+        return null;
+      }
+      const files = await webFiles([key]);
+      if (navigator.canShare?.({ files })) {
+        await navigator.share({ files }).catch(() => undefined);
+        return null;
+      }
+      download(files);
+      return 'Tasveer download ho gayi. Ab WhatsApp par bhej dein.';
+    });
+
+  /** All pictures: into the gallery on a phone; shared together or downloaded in a browser. */
+  const all = () =>
+    run(async () => {
+      const keys = cards.map((x) => x.key);
+      if (Platform.OS !== 'web') {
+        const perm = await MediaLibrary.requestPermissionsAsync(true);
+        if (!perm.granted) return 'Gallery ki ijazat chahiye. Har tasveer ka Share button bhi chalta hai.';
+        for (const k of keys) await MediaLibrary.saveToLibraryAsync(await capture(k));
+        return `${String(keys.length)} tasveerein gallery mein save ho gayin. WhatsApp mein ek saath chun kar bhejein.`;
+      }
+      const files = await webFiles(keys);
+      if (navigator.canShare?.({ files })) {
+        await navigator.share({ files }).catch(() => undefined);
+        return null;
+      }
+      download(files);
+      return `${String(files.length)} tasveerein download ho gayin.`;
+    });
+
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <View style={{ flex: 1, backgroundColor: 'rgba(10,10,12,0.8)' }}>
+        <ScrollView contentContainerStyle={{ alignItems: 'center', padding: space(5), gap: space(4), paddingBottom: 120 }}>
+          {cards.map((card) => (
+            <View key={card.key} style={{ gap: 8 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', width: W }}>
+                <Text style={{ color: '#FFFFFF', fontWeight: '700', flex: 1 }}>{card.label}</Text>
+                <Pressable disabled={busy} onPress={() => void shareOne(card.key)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#25D366', paddingHorizontal: 14, paddingVertical: 8, borderRadius: radius.pill, opacity: busy ? 0.6 : 1 }}>
+                  <Ionicons name={Platform.OS === 'web' ? 'share-social' : 'logo-whatsapp'} size={16} color="#FFFFFF" />
+                  <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 13 }}>Share</Text>
+                </Pressable>
+              </View>
+              <View
+                ref={(v) => {
+                  shots.current[card.key] = v;
+                }}
+                collapsable={false}
+              >
+                {card.node}
+              </View>
+            </View>
+          ))}
+        </ScrollView>
+        <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: space(4), backgroundColor: 'rgba(10,10,12,0.92)', gap: 8, alignItems: 'center' }}>
+          {msg ? <Text style={{ color: '#FFFFFF', textAlign: 'center' }}>{msg}</Text> : null}
+          <View style={{ flexDirection: 'row', gap: 10, width: '100%', maxWidth: W + 40 }}>
+            <Pressable onPress={onClose} style={{ flex: 1, paddingVertical: 14, borderRadius: radius.pill, backgroundColor: 'rgba(255,255,255,0.15)', alignItems: 'center' }}>
+              <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>Band karein</Text>
+            </Pressable>
+            <Pressable disabled={busy} onPress={() => void all()} style={{ flex: 1.4, flexDirection: 'row', gap: 8, paddingVertical: 14, borderRadius: radius.pill, backgroundColor: '#25D366', alignItems: 'center', justifyContent: 'center', opacity: busy ? 0.6 : 1 }}>
+              <Ionicons name="download" size={18} color="#FFFFFF" />
+              <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>{busy ? 'Ban rahi hain…' : Platform.OS === 'web' ? 'Sab download' : 'Sab gallery mein'}</Text>
+            </Pressable>
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+function download(files: File[]) {
+  files.forEach((f, i) => {
+    setTimeout(() => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(f);
+      a.download = f.name;
+      a.click();
+    }, i * 400);
+  });
+}
+
+/** The button that opens all the match pictures. */
+export function ShareImageButton({ state, colours, link, label = 'Scorecard tasveerein (WhatsApp)' }: { state: MatchState; colours: [string, string]; link?: string; label?: string }) {
+  const c = useColors();
+  const [open, setOpen] = useState(false);
   return (
     <>
       <Pressable
@@ -163,32 +293,10 @@ export function ShareImageButton({ state, colours, link, label = 'Scorecard imag
         style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 50, borderRadius: radius.pill, overflow: 'hidden', transform: [{ scale: pressed ? 0.98 : 1 }] })}
       >
         <LinearGradient pointerEvents="none" colors={[c.primaryTop, c.primaryBottom]} style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 }} />
-        <Ionicons name="image" size={20} color="#FFFFFF" />
+        <Ionicons name="images" size={20} color="#FFFFFF" />
         <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 15 }}>{label}</Text>
       </Pressable>
-      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-        <View style={{ flex: 1, backgroundColor: 'rgba(10,10,12,0.75)' }}>
-          <ScrollView contentContainerStyle={{ alignItems: 'center', padding: space(5), gap: space(4) }}>
-            <View ref={card} collapsable={false}>
-              <ScoreImage state={state} colours={colours} {...(link ? { link } : {})} />
-            </View>
-            {msg ? <Text style={{ color: '#FFFFFF', textAlign: 'center' }}>{msg}</Text> : null}
-            <View style={{ flexDirection: 'row', gap: 10, width: W }}>
-              <Pressable onPress={() => setOpen(false)} style={{ flex: 1, paddingVertical: 14, borderRadius: radius.pill, backgroundColor: 'rgba(255,255,255,0.15)', alignItems: 'center' }}>
-                <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>Band karein</Text>
-              </Pressable>
-              <Pressable
-                disabled={busy}
-                onPress={() => void share()}
-                style={{ flex: 1, flexDirection: 'row', gap: 8, paddingVertical: 14, borderRadius: radius.pill, backgroundColor: '#25D366', alignItems: 'center', justifyContent: 'center', opacity: busy ? 0.6 : 1 }}
-              >
-                <Ionicons name={Platform.OS === 'web' ? 'download' : 'logo-whatsapp'} size={18} color="#FFFFFF" />
-                <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>{busy ? 'Ban rahi hai…' : Platform.OS === 'web' ? 'Download' : 'Share'}</Text>
-              </Pressable>
-            </View>
-          </ScrollView>
-        </View>
-      </Modal>
+      <ShareImages visible={open} onClose={() => setOpen(false)} state={state} colours={colours} {...(link ? { link } : {})} />
     </>
   );
 }

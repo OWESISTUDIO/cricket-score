@@ -8,6 +8,7 @@ import { liveUrl, overlayUrl } from '@/live/links';
 import { PotmCard } from '@/scoring/PotmCard';
 import { ScoreHeader } from '@/scoring/ScoreHeader';
 import { ScoringPanel } from '@/scoring/ScoringPanel';
+import { ShareImages } from '@/scoring/ShareImage';
 import { stateOf, useMatch } from '@/store/matches';
 import { MatchCentre } from '@/scoring/MatchCentre';
 import { setVoicePrefs, useVoiceCommentary, useVoicePrefs, VoiceControls } from '@/scoring/Voice';
@@ -31,6 +32,7 @@ export default function Scoring() {
   const [obsOpen, setObsOpen] = useState(false);
   const [obsCopied, setObsCopied] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [imagesOpen, setImagesOpen] = useState(false);
   const voice = useVoicePrefs();
   useVoiceCommentary(match?.setup ?? EMPTY_SETUP, match?.events ?? NO_EVENTS);
 
@@ -75,7 +77,8 @@ export default function Scoring() {
     { icon: 'link', label: 'Live link share karein', sub: 'Log app ya browser mein score dekhein', onPress: () => void share() },
     { icon: 'qr-code', label: 'QR code', sub: 'Ground par scan karke live dekhein', onPress: () => setQrOpen(true) },
     { icon: 'desktop', label: 'OBS / Streamlabs', sub: 'Transparent score overlay ka link', onPress: () => setObsOpen(true) },
-    { icon: 'logo-whatsapp', label: 'WhatsApp khulasa', sub: 'Score, chase aur khaas lamhe text mein', onPress: () => void Share.share({ message: summaryText(state, liveUrl(match.liveCode), match.events) }).catch(() => undefined) },
+    { icon: 'images', label: 'Scorecard tasveerein', sub: 'Khulasa + har team ki batting/bowling, WhatsApp par', onPress: () => setImagesOpen(true) },
+    { icon: 'logo-whatsapp', label: 'Text khulasa', sub: 'Score, chase aur khaas lamhe text mein', onPress: () => void Share.share({ message: summaryText(state, liveUrl(match.liveCode), match.events) }).catch(() => undefined) },
     { icon: 'star', label: 'Highlights', sub: 'Chauke, chhakke, wickets', onPress: () => router.push({ pathname: '/highlights/[id]' as never, params: { id: match.setup.id } }) },
     { icon: 'people', label: 'Players ke naam', sub: 'Naam badlein ya jorein', onPress: () => router.push({ pathname: '/players/[id]', params: { id: match.setup.id } }) },
   ];
@@ -175,6 +178,7 @@ export default function Scoring() {
           </Pressable>
         </Pressable>
       </Modal>
+      <ShareImages visible={imagesOpen} onClose={() => setImagesOpen(false)} state={state} colours={match.teamColours} link={liveUrl(match.liveCode)} />
       <Modal visible={qrOpen} transparent animationType="fade" onRequestClose={() => setQrOpen(false)}>
         <Pressable onPress={() => setQrOpen(false)} style={{ flex: 1, backgroundColor: 'rgba(10,10,12,0.72)', alignItems: 'center', justifyContent: 'center', padding: space(5) }}>
           <Pressable onPress={() => undefined} style={{ backgroundColor: c.surface, borderRadius: radius.xl, padding: space(6), alignItems: 'center', gap: space(3), maxWidth: 380, width: '100%' }}>
