@@ -31,19 +31,19 @@ export default function RemoteMatch() {
   if (!h.valid) {
     return (
       <Screen>
-        <Stack.Screen options={{ title: 'Judein' }} />
-        <Empty emoji="🔑" title="Code sahi nahi" text="Judne ka code 16 harf ka hota hai, maslan K7M3PX-ABCDEFGHJK. Sirf 6 harf wala code dekhne ke liye hai." />
+        <Stack.Screen options={{ title: 'Join' }} />
+        <Empty emoji="🔑" title="Wrong code" text="A join code has 16 letters, e.g. K7M3PX-ABCDEFGHJK. A 6-letter code is only for watching." />
       </Screen>
     );
   }
   if (!h.match || !state) {
     return (
       <Screen>
-        <Stack.Screen options={{ title: 'Judein' }} />
+        <Stack.Screen options={{ title: 'Join' }} />
         {h.status === 'waiting' ? (
-          <Empty emoji="⏳" title="Match ka intezar" text="Code sahi hai, lekin match banane wale ka score abhi nahi aaya. Us ka app aur net on hona chahiye." />
+          <Empty emoji="⏳" title="Waiting for the match" text="The code is right, but no score yet. The owner’s app must be open and online." />
         ) : (
-          <Loading title="Jor raha hai…" text="Match banane wale ke phone se score aa raha hai" />
+          <Loading title="Connecting…" text="Getting the score from the owner’s phone" />
         )}
       </Screen>
     );
@@ -66,10 +66,10 @@ export default function RemoteMatch() {
       <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: space(3) }}>
         <Ionicons name={h.role === 'camera' ? 'videocam' : 'create'} size={22} color={c.primary} />
         <View style={{ flex: 1 }}>
-          <Text style={{ fontWeight: '800' }}>{h.role === 'camera' ? 'Aap camera phone hain' : 'Aap scorer hain'}</Text>
-          <Text style={{ color: c.muted, fontSize: 12 }}>Har ball match banane wale ke phone se guzarti hai.</Text>
+          <Text style={{ fontWeight: '800' }}>{h.role === 'camera' ? 'You are the camera phone' : 'You are the scorer'}</Text>
+          <Text style={{ color: c.muted, fontSize: 12 }}>Every ball goes through the owner’s phone.</Text>
         </View>
-        <Badge text={h.ownerHeard ? 'Juda hua' : 'Jor raha hai'} tone={h.ownerHeard ? 'good' : 'plain'} />
+        <Badge text={h.ownerHeard ? 'Connected' : 'Connecting'} tone={h.ownerHeard ? 'good' : 'plain'} />
       </Card>
 
       <ScoreHeader match={h.match} state={state} />
@@ -78,12 +78,12 @@ export default function RemoteMatch() {
         <View style={{ gap: space(3), marginVertical: space(3) }}>
           {Platform.OS === 'web' ? (
             <Card>
-              <Text style={{ color: c.muted }}>Camera se live sirf phone ki app mein hota hai. Yahan scoring kar sakte hain.</Text>
+              <Text style={{ color: c.muted }}>Camera live works only in the phone app. You can score here.</Text>
             </Card>
           ) : (
-            <Button title="Camera kholein" icon={<Ionicons name="videocam" size={20} color="#FFFFFF" />} onPress={() => setCamera(true)} />
+            <Button title="Open camera" icon={<Ionicons name="videocam" size={20} color="#FFFFFF" />} onPress={() => setCamera(true)} />
           )}
-          {!scoreToo ? <Button title="Is phone se scoring bhi karein" tone="secondary" onPress={() => setScoreToo(true)} /> : null}
+          {!scoreToo ? <Button title="Also score from this phone" tone="secondary" onPress={() => setScoreToo(true)} /> : null}
         </View>
       ) : null}
 

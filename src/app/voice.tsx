@@ -13,20 +13,20 @@ import { radius, space, useColors } from '@/ui/tokens';
 
 /** What each kind is, and a line to say with energy — the commentator can say anything. */
 const KINDS: Record<ClipKind, { title: string; say: string }> = {
-  six: { title: 'Chhakka', say: 'CHHAKKA! Gend maidan se bahar! Kya zabardast shot hai!' },
-  four: { title: 'Chauka', say: 'CHAUKA! Seedha boundary ke paar!' },
-  bowled: { title: 'Bowled', say: 'BOWLED! Gilliyan hawa mein! Kya ball thi!' },
-  caught: { title: 'Catch out', say: 'Hawa mein… aur CATCH! Out!' },
-  runout: { title: 'Run out', say: 'RUN OUT! Crease tak nahi pohanch sake!' },
-  lbw: { title: 'LBW', say: 'L B W! Umpire ki ungli utth gayi!' },
+  six: { title: 'Six', say: 'SIX!' },
+  four: { title: 'Four', say: 'FOUR!' },
+  bowled: { title: 'Bowled', say: 'BOWLED!' },
+  caught: { title: 'Caught', say: 'CAUGHT!' },
+  runout: { title: 'Run out', say: 'RUN OUT!' },
+  lbw: { title: 'LBW', say: 'L B W!' },
   stumped: { title: 'Stumped', say: 'STUMPED! Keeper ne kamaal kar diya!' },
-  out: { title: 'Out (baqi)', say: 'OUT! Bara wicket!' },
+  out: { title: 'Out (other)', say: 'OUT!' },
   noball: { title: 'No-ball', say: 'No-ball! Agli gend free hit!' },
   fifty: { title: 'Fifty', say: 'FIFTY! Shandaar half century!' },
-  hundred: { title: 'Hundred', say: 'HUNDRED! Kya innings hai, kya khiladi hai!' },
-  partnership: { title: 'Partnership', say: 'Pachaas ki partnership! Dono jam gaye hain!' },
-  innings: { title: 'Innings khatam', say: 'Innings khatam! Ab dekhte hain chase kaisi hoti hai!' },
-  result: { title: 'Natija', say: 'Aur match khatam! Kya muqabla tha!' },
+  hundred: { title: 'Hundred', say: 'HUNDRED!' },
+  partnership: { title: 'Partnership', say: 'FIFTY PARTNERSHIP!' },
+  innings: { title: 'Innings over', say: 'INNINGS OVER!' },
+  result: { title: 'Result', say: 'MATCH OVER!' },
 };
 
 /**
@@ -46,17 +46,17 @@ export default function VoiceStudio() {
       if (Platform.OS === 'web') {
         const a = document.createElement('a');
         a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
-        a.download = 'cricket-aawaz-clips.json';
+        a.download = 'cricket-voice-clips.json';
         a.click();
-        setNote('Backup file download ho gayi.');
+        setNote('Backup file downloaded.');
         return;
       }
       const FS = await import('expo-file-system/legacy');
       const uri = `${FS.cacheDirectory ?? ''}cricket-aawaz-clips.json`;
       await FS.writeAsStringAsync(uri, text);
-      await Sharing.shareAsync(uri, { mimeType: 'application/json', dialogTitle: 'Clips ka backup' });
+      await Sharing.shareAsync(uri, { mimeType: 'application/json', dialogTitle: 'Voice clips backup' });
     } catch {
-      setNote('Backup nahi ban saka. Dobara koshish karein.');
+      setNote('Could not make the backup. Try again.');
     }
   };
 
@@ -68,27 +68,27 @@ export default function VoiceStudio() {
       if (!file) return;
       const text = Platform.OS === 'web' ? await (await fetch(file.uri)).text() : await (await import('expo-file-system/legacy')).readAsStringAsync(file.uri);
       const n = await restoreFrom(text);
-      setNote(n === null ? 'Yeh clips ka backup nahi lagta.' : `${String(n)} clips aa gaye.`);
+      setNote(n === null ? 'This is not a voice clips backup.' : `${String(n)} clips added.`);
     } catch {
-      setNote('Backup khul nahi saka.');
+      setNote('Could not open the backup.');
     }
   };
   return (
     <Screen>
-      <Stack.Screen options={{ title: 'Apni aawaz' }} />
-      <Title sub={`${String(total)} clips · har qism ke kai clips rakh sakte hain, baari baari chalenge`}>Commentary clips</Title>
+      <Stack.Screen options={{ title: 'My voice' }} />
+      <Title sub={`${String(total)} clips · several per moment play in turn`}>Commentary clips</Title>
       <Card style={{ marginBottom: space(4), backgroundColor: c.accentSoft, borderColor: c.accentSoft }}>
-        <Text style={{ color: c.accent, fontWeight: '700' }}>Kaise:</Text>
+        <Text style={{ color: c.accent, fontWeight: '700' }}>How:</Text>
         <Text style={{ color: c.text, fontSize: 13, marginTop: 4, lineHeight: 19 }}>
-          Mic dabayein, josh se bolein, phir "Band karein". Khiladi ka naam mat lein — naam alag se khiladi ki apni aawaz mein chalega (match → … → Players ke naam). Jis qism ka clip nahi, wahan phone ki aawaz bolegi.
+          Tap the mic, say it with energy, then tap Stop. Players record their own names (match → … → Players). Where there is no clip, the phone voice speaks.
         </Text>
       </Card>
       <View style={{ flexDirection: 'row', gap: space(3), marginBottom: space(4) }}>
         <View style={{ flex: 1 }}>
-          <Button title="Backup share" tone="secondary" icon={<Ionicons name="share-outline" size={18} color={c.text} />} onPress={() => void doBackup()} />
+          <Button title="Share backup" tone="secondary" icon={<Ionicons name="share-outline" size={18} color={c.text} />} onPress={() => void doBackup()} />
         </View>
         <View style={{ flex: 1 }}>
-          <Button title="Backup se laayein" tone="secondary" icon={<Ionicons name="download-outline" size={18} color={c.text} />} onPress={() => void doRestore()} />
+          <Button title="Restore backup" tone="secondary" icon={<Ionicons name="download-outline" size={18} color={c.text} />} onPress={() => void doRestore()} />
         </View>
       </View>
       {note ? <Text style={{ color: c.primary, fontWeight: '600', marginBottom: space(3) }}>{note}</Text> : null}
@@ -99,16 +99,16 @@ export default function VoiceStudio() {
             <Card key={k} style={{ gap: space(2) }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <Text style={{ fontWeight: '800', fontSize: 16, flex: 1 }}>{KINDS[k].title}</Text>
-                <RecordButton small label={list.length ? 'Aur' : 'Record'} onDone={(uri) => addLine(k, uri)} />
+                <RecordButton small label={list.length ? 'More' : 'Record'} onDone={(uri) => addLine(k, uri)} />
               </View>
               <Text style={{ color: c.muted, fontSize: 13, fontStyle: 'italic' }}>"{KINDS[k].say}"</Text>
               {list.map((uri, i) => (
                 <View key={uri} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: c.surface2, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 8 }}>
-                  <Pressable accessibilityLabel="Sunein" onPress={() => void playClip(uri)} hitSlop={6}>
+                  <Pressable accessibilityLabel="Play" onPress={() => void playClip(uri)} hitSlop={6}>
                     <Ionicons name="play-circle" size={26} color={c.primary} />
                   </Pressable>
                   <Text style={{ flex: 1, fontWeight: '600' }}>Clip {i + 1}</Text>
-                  <Pressable accessibilityLabel="Hatayein" onPress={() => removeLine(k, uri)} hitSlop={6}>
+                  <Pressable accessibilityLabel="Delete" onPress={() => removeLine(k, uri)} hitSlop={6}>
                     <Ionicons name="trash-outline" size={20} color={c.muted} />
                   </Pressable>
                 </View>

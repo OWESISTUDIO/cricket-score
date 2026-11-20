@@ -54,7 +54,7 @@ export function RecordButton({ onDone, label = 'Record', small }: { onDone: (uri
       if (!recording) {
         const p = await requestRecordingPermissionsAsync();
         if (!p.granted) {
-          setNote('Mic ki ijazat chahiye');
+          setNote('Microphone permission needed');
           return;
         }
         await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
@@ -69,7 +69,7 @@ export function RecordButton({ onDone, label = 'Record', small }: { onDone: (uri
       }
     } catch {
       setRecording(false);
-      setNote('Record nahi ho saka');
+      setNote('Could not record');
     } finally {
       setBusy(false);
     }
@@ -79,7 +79,7 @@ export function RecordButton({ onDone, label = 'Record', small }: { onDone: (uri
     <View style={{ alignItems: 'flex-start', gap: 4 }}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={recording ? 'Recording band karein' : label}
+        accessibilityLabel={recording ? 'Stop recording' : label}
         onPress={() => void toggle()}
         style={({ pressed }) => ({
           flexDirection: 'row',
@@ -94,7 +94,7 @@ export function RecordButton({ onDone, label = 'Record', small }: { onDone: (uri
         })}
       >
         <Ionicons name={recording ? 'stop' : 'mic'} size={small ? 15 : 18} color={recording ? '#FFFFFF' : c.primary} />
-        <Text style={{ color: recording ? '#FFFFFF' : c.primary, fontWeight: '700', fontSize: small ? 12 : 14 }}>{recording ? 'Band karein' : label}</Text>
+        <Text style={{ color: recording ? '#FFFFFF' : c.primary, fontWeight: '700', fontSize: small ? 12 : 14 }}>{recording ? 'Stop' : label}</Text>
       </Pressable>
       {note ? <Text style={{ color: c.danger, fontSize: 12 }}>{note}</Text> : null}
     </View>

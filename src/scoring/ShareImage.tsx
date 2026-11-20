@@ -34,8 +34,8 @@ export function ScoreImage({ state, colours, link }: { state: MatchState; colour
       ? `${state.setup.teams[r.winner].name} jeet gaye — ${String(r.margin)} ${r.by === 'runs' ? 'run' : 'wicket'} se`
       : r.kind === 'tie'
         ? 'Match tie'
-        : 'Natija nahi nikla'
-    : 'Match jaari hai';
+        : 'No result'
+    : 'Match in progress';
 
   return (
     <View style={{ width: W, backgroundColor: '#F7F5EF', borderRadius: 22, overflow: 'hidden' }}>
@@ -64,7 +64,7 @@ export function ScoreImage({ state, colours, link }: { state: MatchState; colour
                   <Text style={{ color: c.muted, fontWeight: '500', fontSize: 13 }}> ({oversText(inn.legalBalls, bpo)})</Text>
                 </Text>
               ) : (
-                <Text style={{ color: c.muted }}>Batting baqi</Text>
+                <Text style={{ color: c.muted }}>Yet to bat</Text>
               )}
             </View>
           );
@@ -157,7 +157,7 @@ export function ShareImages({ visible, onClose, state, colours, link }: { visibl
   const shots = useRef<Record<string, Shot | null>>({});
   const file = state.setup.title.replace(/[^\w -]+/g, '').trim() || 'match';
   const cards: Array<{ key: string; label: string; node: ReactNode }> = [
-    { key: 'khulasa', label: 'Khulasa', node: <ScoreImage state={state} colours={colours} {...(link ? { link } : {})} /> },
+    { key: 'summary', label: 'Summary', node: <ScoreImage state={state} colours={colours} {...(link ? { link } : {})} /> },
     ...state.innings.map((inn, i) => ({
       key: `innings-${String(i + 1)}`,
       label: `${state.setup.teams[inn.batting].name} ki batting`,
@@ -174,7 +174,7 @@ export function ShareImages({ visible, onClose, state, colours, link }: { visibl
     try {
       setMsg(await job());
     } catch {
-      setMsg('Tasveer nahi ban saki. Dobara koshish karein.');
+      setMsg('Could not make the image. Try again.');
     } finally {
       setBusy(false);
     }
@@ -193,8 +193,8 @@ export function ShareImages({ visible, onClose, state, colours, link }: { visibl
     run(async () => {
       if (Platform.OS !== 'web') {
         const uri = await capture(key);
-        if (!(await Sharing.isAvailableAsync())) return 'Is phone par share ka option nahi mila.';
-        await Sharing.shareAsync(uri, { mimeType: 'image/png', dialogTitle: 'WhatsApp par bhejein' });
+        if (!(await Sharing.isAvailableAsync())) return 'Sharing is not available on this phone.';
+        await Sharing.shareAsync(uri, { mimeType: 'image/png', dialogTitle: 'Send on WhatsApp' });
         return null;
       }
       const files = await webFiles([key]);
@@ -203,7 +203,7 @@ export function ShareImages({ visible, onClose, state, colours, link }: { visibl
         return null;
       }
       download(files);
-      return 'Tasveer download ho gayi. Ab WhatsApp par bhej dein.';
+      return 'Image downloaded. Send it on WhatsApp.';
     });
 
   /** All pictures: into the gallery on a phone; shared together or downloaded in a browser. */
@@ -212,7 +212,7 @@ export function ShareImages({ visible, onClose, state, colours, link }: { visibl
       const keys = cards.map((x) => x.key);
       if (Platform.OS !== 'web') {
         const perm = await MediaLibrary.requestPermissionsAsync(true);
-        if (!perm.granted) return 'Gallery ki ijazat chahiye. Har tasveer ka Share button bhi chalta hai.';
+        if (!perm.granted) return 'Gallery permission needed. Each image also has a Share button.';
         for (const k of keys) await MediaLibrary.saveToLibraryAsync(await capture(k));
         return `${String(keys.length)} tasveerein gallery mein save ho gayin. WhatsApp mein ek saath chun kar bhejein.`;
       }
@@ -253,11 +253,11 @@ export function ShareImages({ visible, onClose, state, colours, link }: { visibl
           {msg ? <Text style={{ color: '#FFFFFF', textAlign: 'center' }}>{msg}</Text> : null}
           <View style={{ flexDirection: 'row', gap: 10, width: '100%', maxWidth: W + 40 }}>
             <Pressable onPress={onClose} style={{ flex: 1, paddingVertical: 14, borderRadius: radius.pill, backgroundColor: 'rgba(255,255,255,0.15)', alignItems: 'center' }}>
-              <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>Band karein</Text>
+              <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>Close</Text>
             </Pressable>
             <Pressable disabled={busy} onPress={() => void all()} style={{ flex: 1.4, flexDirection: 'row', gap: 8, paddingVertical: 14, borderRadius: radius.pill, backgroundColor: '#25D366', alignItems: 'center', justifyContent: 'center', opacity: busy ? 0.6 : 1 }}>
               <Ionicons name="download" size={18} color="#FFFFFF" />
-              <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>{busy ? 'Ban rahi hain…' : Platform.OS === 'web' ? 'Sab download' : 'Sab gallery mein'}</Text>
+              <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>{busy ? 'Making…' : Platform.OS === 'web' ? 'Download all' : 'Save all'}</Text>
             </Pressable>
           </View>
         </View>

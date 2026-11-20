@@ -30,7 +30,7 @@ export default function EditMatch() {
   if (!match) {
     return (
       <Screen>
-        <Empty emoji="🔎" title="Match nahi mila" text="Shayad delete ho gaya." />
+        <Empty emoji="🔎" title="Match not found" text="It may have been deleted." />
       </Screen>
     );
   }
@@ -39,26 +39,26 @@ export default function EditMatch() {
 
   return (
     <Screen>
-      <Stack.Screen options={{ title: 'Match edit' }} />
-      <Title sub="Har badlaav poore match se milaya jata hai">Match edit</Title>
+      <Stack.Screen options={{ title: 'Edit match' }} />
+      <Title sub="Each change is checked against the whole match">Edit match</Title>
 
       <Card style={{ gap: space(3), marginBottom: space(3) }}>
         <Text style={{ fontWeight: '800', fontSize: 17 }}>Overs</Text>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(4) }}>
-          <Pressable accessibilityLabel="Kam" onPress={() => setOversText(Math.max(1, shownOvers - 1))} style={{ width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: c.surface2 }}>
+          <Pressable accessibilityLabel="Fewer" onPress={() => setOversText(Math.max(1, shownOvers - 1))} style={{ width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: c.surface2 }}>
             <Ionicons name="remove" size={24} color={c.text} />
           </Pressable>
           <Text style={{ fontSize: 30, fontWeight: '900', minWidth: 60, textAlign: 'center' }}>{shownOvers}</Text>
-          <Pressable accessibilityLabel="Zyada" onPress={() => setOversText(Math.min(100, shownOvers + 1))} style={{ width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: c.surface2 }}>
+          <Pressable accessibilityLabel="More" onPress={() => setOversText(Math.min(100, shownOvers + 1))} style={{ width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: c.surface2 }}>
             <Ionicons name="add" size={24} color={c.text} />
           </Pressable>
           <View style={{ flex: 1 }} />
           {shownOvers !== match.setup.overs ? (
             <Button
-              title="Mehfooz"
+              title="Save"
               onPress={async () => {
                 const why = await setOvers(match.setup.id, shownOvers);
-                setNote(why ?? `Overs ab ${String(shownOvers)}.`);
+                setNote(why ?? `Overs are now ${String(shownOvers)}.`);
                 if (!why) setOversText(null);
               }}
             />
@@ -70,8 +70,8 @@ export default function EditMatch() {
         <Pressable onPress={() => router.push({ pathname: '/players/[id]', params: { id: match.setup.id } })} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <Ionicons name="people" size={22} color={c.primary} />
           <View style={{ flex: 1 }}>
-            <Text style={{ fontWeight: '800', fontSize: 17 }}>Players ke naam</Text>
-            <Text style={{ color: c.muted, fontSize: 13 }}>Ghalat naam theek karein ya naya player jorein</Text>
+            <Text style={{ fontWeight: '800', fontSize: 17 }}>Players</Text>
+            <Text style={{ color: c.muted, fontSize: 13 }}>Fix a name or add a player</Text>
           </View>
           <Ionicons name="chevron-forward" size={20} color={c.muted} />
         </Pressable>
@@ -83,8 +83,8 @@ export default function EditMatch() {
         </View>
       ) : null}
 
-      <Text style={{ fontWeight: '800', fontSize: 17, marginBottom: space(2) }}>Balls (nayi pehle) — badalne ke liye dabayein</Text>
-      {balls.length === 0 ? <Text style={{ color: c.muted }}>Abhi koi ball nahi.</Text> : null}
+      <Text style={{ fontWeight: '800', fontSize: 17, marginBottom: space(2) }}>Balls (newest first): tap to change</Text>
+      {balls.length === 0 ? <Text style={{ color: c.muted }}>No balls yet.</Text> : null}
       <View style={{ gap: 8 }}>
         {balls.map((b) => {
           const index = Number(b.id.split('-')[1]) - 1;
@@ -115,7 +115,7 @@ export default function EditMatch() {
             const fixed = next && next.wicket && !next.wicket.out ? { ...next, wicket: { ...next.wicket, out: editing.batter ?? '' } } : next;
             const why = await editEvent(match.setup.id, editing.index, fixed);
             if (why) return why;
-            setNote(next ? `Ball ${editing.over} badal di.` : `Ball ${editing.over} hata di.`);
+            setNote(next ? `Ball ${editing.over} changed.` : `Ball ${editing.over} deleted.`);
             setEditing(null);
             return null;
           }}
@@ -144,10 +144,10 @@ function BallEditor({ over, ev, onClose, onSave }: { over: string; ev: BallEvent
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
       <View style={{ flex: 1, backgroundColor: 'rgba(10,10,12,0.5)', justifyContent: 'flex-end' }}>
-        <Pressable style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} onPress={onClose} accessibilityLabel="Band karein" />
+        <Pressable style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} onPress={onClose} accessibilityLabel="Close" />
         <View style={{ backgroundColor: c.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: '88%' }}>
           <ScrollView contentContainerStyle={{ padding: space(5), gap: space(3), paddingBottom: space(10) }}>
-            <Text style={{ fontWeight: '800', fontSize: 20 }}>Ball {over} badlein</Text>
+            <Text style={{ fontWeight: '800', fontSize: 20 }}>Change ball {over}</Text>
             <Label>Runs</Label>
             <Choice value={runs} onChange={setRuns} options={[0, 1, 2, 3, 4, 5, 6].map((n) => ({ value: n, label: String(n) }))} />
             <Label>Extra</Label>
@@ -155,7 +155,7 @@ function BallEditor({ over, ev, onClose, onSave }: { over: string; ev: BallEvent
               value={extra}
               onChange={setExtra}
               options={[
-                { value: 'none', label: 'Koi nahi' },
+                { value: 'none', label: 'None' },
                 { value: 'wide', label: 'Wide' },
                 { value: 'noball', label: 'No-ball' },
                 { value: 'bye', label: 'Bye' },
@@ -167,7 +167,7 @@ function BallEditor({ over, ev, onClose, onSave }: { over: string; ev: BallEvent
               value={out}
               onChange={setOut}
               options={[
-                { value: 'none', label: 'Nahi' },
+                { value: 'none', label: 'Not out' },
                 { value: 'bowled', label: 'Bowled' },
                 { value: 'caught', label: 'Catch' },
                 { value: 'lbw', label: 'LBW' },
@@ -176,9 +176,9 @@ function BallEditor({ over, ev, onClose, onSave }: { over: string; ev: BallEvent
               ]}
             />
             {why ? <Text style={{ color: c.danger, fontWeight: '600' }}>{why}</Text> : null}
-            <Button title="Mehfooz karein" onPress={async () => setWhy(await onSave(build()))} />
-            <Button title="Yeh ball hatayein" tone="secondary" onPress={async () => setWhy(await onSave(null))} />
-            <Button title="Rehne dein" tone="secondary" onPress={onClose} />
+            <Button title="Save" onPress={async () => setWhy(await onSave(build()))} />
+            <Button title="Delete this ball" tone="secondary" onPress={async () => setWhy(await onSave(null))} />
+            <Button title="Cancel" tone="secondary" onPress={onClose} />
           </ScrollView>
         </View>
       </View>

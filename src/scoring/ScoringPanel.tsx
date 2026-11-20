@@ -12,7 +12,7 @@ import { radius, space, useColors, type Colors } from '@/ui/tokens';
 
 const DISMISSALS: Array<{ value: DismissalKind; label: string }> = [
   { value: 'bowled', label: 'Bowled' },
-  { value: 'caught', label: 'Catch' },
+  { value: 'caught', label: 'Caught' },
   { value: 'lbw', label: 'LBW' },
   { value: 'runout', label: 'Run out' },
   { value: 'stumped', label: 'Stumped' },
@@ -74,7 +74,7 @@ export function ScoringPanel({ match, state, compact, actions }: { match: Stored
   } else if (inn.needs === 'batter') {
     main = (
       <PickOne
-        title="Naya batter"
+        title="New batter"
         players={batting.players.filter((p) => !inn.order.includes(p.id)).map((p) => p.id)}
         name={name}
         askStrike={!!inn.striker || !!inn.nonStriker}
@@ -84,7 +84,7 @@ export function ScoringPanel({ match, state, compact, actions }: { match: Stored
   } else if (inn.needs === 'bowler') {
     main = (
       <PickOne
-        title="Agla over kaun karega?"
+        title="Who bowls the next over?"
         players={bowling.players.map((p) => p.id).filter((p) => p !== inn.lastOverBowler)}
         name={name}
         onPick={(p) => send({ type: 'bowler', player: p })}
@@ -107,7 +107,7 @@ export function ScoringPanel({ match, state, compact, actions }: { match: Stored
       {main}
       {undone ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(3), backgroundColor: c.surface2, borderRadius: radius.md, padding: space(3) }}>
-          <Text style={{ flex: 1, color: c.text }}>Aakhri entry hata di.</Text>
+          <Text style={{ flex: 1, color: c.text }}>Last ball undone.</Text>
           <Pressable
             accessibilityRole="button"
             hitSlop={8}
@@ -117,7 +117,7 @@ export function ScoringPanel({ match, state, compact, actions }: { match: Stored
               if (ev) setMessage(await act.record(ev));
             }}
           >
-            <Text style={{ color: c.primary, fontWeight: '800' }}>Wapas lao</Text>
+            <Text style={{ color: c.primary, fontWeight: '800' }}>Redo</Text>
           </Pressable>
         </View>
       ) : null}
@@ -144,14 +144,14 @@ export function ScoringPanel({ match, state, compact, actions }: { match: Stored
       </View>
       {!state.result && !compact ? (
         <Button
-          title="Innings khatam karein"
+          title="End innings"
           tone="ghost"
           onPress={() => {
             const end = () => void send({ type: 'end-innings', reason: 'declared' });
             if (Platform.OS === 'web') {
-              if (typeof window !== 'undefined' && window.confirm('Yeh innings yahin band ho jayegi. Pakka?')) end();
+              if (typeof window !== 'undefined' && window.confirm('End this innings now?')) end();
             } else {
-              Alert.alert('Innings khatam?', 'Yeh innings yahin band ho jayegi.', [{ text: 'Nahi' }, { text: 'Haan', onPress: end }]);
+              Alert.alert('End innings?', 'This innings will end now.', [{ text: 'Cancel' }, { text: 'End', onPress: end }]);
             }
           }}
         />
@@ -268,7 +268,7 @@ function ExtraSheet({ sheet, onClose, onSend }: { sheet: Sheet; onClose: () => v
   const [from, setFrom] = useState<NoBallRunsFrom>('bat');
   const extra = sheet?.kind === 'extra' ? sheet.extra : null;
   const title =
-    extra === 'wide' ? 'Wide — aur kitne run bhaage?' : extra === 'noball' ? 'No-ball — kitne run?' : extra === 'bye' ? 'Bye — kitne run?' : 'Leg-bye — kitne run?';
+    extra === 'wide' ? 'Wide: runs run?' : extra === 'noball' ? 'No-ball: runs?' : extra === 'bye' ? 'Bye: runs?' : 'Leg-bye: runs?';
   const options = extra === 'noball' ? [0, 1, 2, 3, 4, 6] : extra === 'wide' ? [0, 1, 2, 3, 4] : [1, 2, 3, 4];
   return (
     <BottomSheet open={extra !== null} onClose={onClose} title={title}>
@@ -277,7 +277,7 @@ function ExtraSheet({ sheet, onClose, onSend }: { sheet: Sheet; onClose: () => v
           value={from}
           onChange={setFrom}
           options={[
-            { value: 'bat', label: 'Bat se' },
+            { value: 'bat', label: 'Off the bat' },
             { value: 'bye', label: 'Bye' },
             { value: 'legbye', label: 'Leg-bye' },
           ]}
@@ -335,11 +335,11 @@ function WicketSheet({
   const outPlayer = either && out === 'nonStriker' ? inn.nonStriker : inn.striker;
 
   return (
-    <BottomSheet open={open} onClose={onClose} title="Kaise out hua?">
+    <BottomSheet open={open} onClose={onClose} title="How out?">
       <Choice value={kind} onChange={setKind} options={DISMISSALS} />
       {either && inn.nonStriker ? (
         <>
-          <Label>Kaun out hua?</Label>
+          <Label>Who is out?</Label>
           <Choice
             value={out}
             onChange={setOut}
@@ -352,13 +352,13 @@ function WicketSheet({
       ) : null}
       {kind === 'runout' ? (
         <>
-          <Label>Out se pehle kitne run poore hue?</Label>
+          <Label>Runs completed before the run out</Label>
           <Choice value={runs} onChange={setRuns} options={[0, 1, 2, 3].map((r) => ({ value: r, label: String(r) }))} />
         </>
       ) : null}
       {needsFielder ? (
         <>
-          <Label>Fielder (zaroori nahi)</Label>
+          <Label>Fielder (optional)</Label>
           <ScrollView horizontal showsHorizontalScrollIndicator={false}>
             <Choice value={fielder} onChange={setFielder} options={[{ value: '', label: '—' }, ...bowling.players.map((p) => ({ value: p.id, label: p.name }))]} />
           </ScrollView>
@@ -460,8 +460,8 @@ function PickOne({
           value={onStrike ? 1 : 0}
           onChange={(v) => setOnStrike(v === 1)}
           options={[
-            { value: 1, label: 'Strike par' },
-            { value: 0, label: 'Doosri taraf' },
+            { value: 1, label: 'On strike' },
+            { value: 0, label: 'Non-striker' },
           ]}
         />
       ) : null}
@@ -481,7 +481,7 @@ function PickOpeners({ state, onDone }: { state: MatchState; onDone: (e: MatchEv
   const [bowler, setBowler] = useState('');
   const step = !striker ? 0 : !nonStriker ? 1 : !bowler ? 2 : 3;
   const nameOf = (id: string) => [...batting, ...bowling].find((p) => p.id === id)?.name ?? '';
-  const questions = ['Strike par kaun khelega?', 'Doosra batter kaun?', 'Pehla over kaun karega?'];
+  const questions = ['Who is on strike?', 'Who is the other batter?', 'Who bowls the first over?'];
 
   const picked = (label: string, id: string, clear: () => void) =>
     id ? (
@@ -499,14 +499,14 @@ function PickOpeners({ state, onDone }: { state: MatchState; onDone: (e: MatchEv
           <View key={i} style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: i <= step ? c.primary : c.line }} />
         ))}
       </View>
-      <Text style={{ color: c.muted, fontWeight: '600', fontSize: 13 }}>{state.innings.length === 2 ? 'Doosri innings' : 'Match shuru'}</Text>
+      <Text style={{ color: c.muted, fontWeight: '600', fontSize: 13 }}>{state.innings.length === 2 ? 'Second innings' : 'Start of match'}</Text>
       {striker || nonStriker || bowler ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
           {picked('Strike', striker, () => {
             setStriker('');
             setNonStriker('');
           })}
-          {picked('Doosra', nonStriker, () => setNonStriker(''))}
+          {picked('Non-striker', nonStriker, () => setNonStriker(''))}
           {picked('Bowler', bowler, () => setBowler(''))}
         </View>
       ) : null}
@@ -518,7 +518,7 @@ function PickOpeners({ state, onDone }: { state: MatchState; onDone: (e: MatchEv
           {step === 2 ? <PlayerGrid players={bowling} onPick={setBowler} /> : null}
         </>
       ) : (
-        <Button title="Pehli ball shuru karein" onPress={() => onDone({ type: 'openers', striker, nonStriker, bowler })} />
+        <Button title="Start first ball" onPress={() => onDone({ type: 'openers', striker, nonStriker, bowler })} />
       )}
     </View>
   );

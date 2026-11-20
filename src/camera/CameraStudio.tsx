@@ -260,8 +260,8 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   if (!granted) {
     return (
       <Center>
-        <Text style={{ color: '#FFF', fontSize: 18, fontWeight: '800', textAlign: 'center' }}>Camera aur mic ki ijazat chahiye</Text>
-        <Text style={{ color: '#AAA', textAlign: 'center', marginTop: 8 }}>Phone ki Settings → Apps → Cricket with Moosa → Permissions.</Text>
+        <Text style={{ color: '#FFF', fontSize: 18, fontWeight: '800', textAlign: 'center' }}>Camera and microphone access needed</Text>
+        <Text style={{ color: '#AAA', textAlign: 'center', marginTop: 8 }}>Phone Settings → Apps → Cricket with Moosa → Permissions.</Text>
       </Center>
     );
   }
@@ -294,7 +294,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
       </View>
     ) : (
       <Pressable
-        accessibilityLabel={streaming ? 'Live band karein' : 'Live shuru karein'}
+        accessibilityLabel={streaming ? 'Stop live' : 'Go live'}
         onPress={() => (streaming ? stop() : void goLive())}
         style={({ pressed }) => ({ width: 68, height: 68, borderRadius: 34, borderWidth: 4, borderColor: '#FFF', alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.8 : 1 })}
       >
@@ -307,7 +307,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   const RecordButton = () =>
     remote ? null : (
       <Pressable
-        accessibilityLabel={recordOnly ? 'Recording band karein' : 'Record karein'}
+        accessibilityLabel={recordOnly ? 'Stop recording' : 'Record'}
         onPress={() => setRecordOnly((v) => !v)}
         style={({ pressed }) => ({ width: 46, height: 46, borderRadius: 23, borderWidth: 2.5, borderColor: recording ? '#FF5A5A' : 'rgba(255,255,255,0.8)', alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}
       >
@@ -364,7 +364,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
           const r = e.nativeEvent;
           if (r.state === 'failed') {
             setReplayState(null);
-            setMessage(`Replay nahi chal saka. ${r.message ?? ''}`.trim());
+            setMessage(`Replay did not play. ${r.message ?? ''}`.trim());
           } else setReplayState(r.state === 'ended' ? null : r.state);
         }}
         onRecord={(e) => {
@@ -398,7 +398,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
             <View style={{ flex: 1 }} />
             <ZoomChip />
             <Round icon="camera-reverse" label="Camera badlein" onPress={() => setFacing((f) => (f === 'back' ? 'front' : 'back'))} />
-            <Round icon={mic ? 'mic' : 'mic-off'} label={mic ? 'Mic band karein' : 'Mic chalayein'} tone={mic ? undefined : RED} onPress={() => changePlan({ mic: !mic })} />
+            <Round icon={mic ? 'mic' : 'mic-off'} label={mic ? 'Mute microphone' : 'Unmute microphone'} tone={mic ? undefined : RED} onPress={() => changePlan({ mic: !mic })} />
             <Round icon="settings-sharp" label="Settings" onPress={() => setSettings(true)} />
           </View>
           {!scoring ? (
@@ -416,7 +416,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
           <View style={{ position: 'absolute', left: insets.left + 8, top: insets.top + 10, bottom: insets.bottom + 10, width: Math.max(58, video.x - insets.left - 12), alignItems: 'center', justifyContent: 'space-between' }}>
             <Round icon="chevron-back" label="Wapas" onPress={() => router.back()} />
             <Status vertical />
-            <Round icon={mic ? 'mic' : 'mic-off'} label={mic ? 'Mic band karein' : 'Mic chalayein'} tone={mic ? undefined : RED} onPress={() => changePlan({ mic: !mic })} />
+            <Round icon={mic ? 'mic' : 'mic-off'} label={mic ? 'Mute microphone' : 'Unmute microphone'} tone={mic ? undefined : RED} onPress={() => changePlan({ mic: !mic })} />
             <Round icon="camera-reverse" label="Camera badlein" onPress={() => setFacing((f) => (f === 'back' ? 'front' : 'back'))} />
             <ZoomChip />
           </View>
@@ -450,7 +450,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
       {message ? (
         <Pressable onPress={() => setMessage(null)} style={{ position: 'absolute', top: video.y + 10, left: video.x + 10, width: Math.min(video.w - 20, 520), backgroundColor: 'rgba(194,45,45,0.94)', padding: 12, borderRadius: 14 }}>
           <Text style={{ color: '#FFF', fontWeight: '700' }}>{message}</Text>
-          <Text style={{ color: 'rgba(255,255,255,0.8)', fontSize: 12, marginTop: 4 }}>Band karne ke liye dabayein</Text>
+          <Text style={{ color: 'rgba(255,255,255,0.8)', fontSize: 12, marginTop: 4 }}>Tap to close</Text>
         </Pressable>
       ) : null}
 
@@ -483,16 +483,16 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
 
       <Modal visible={graphicsOpen} transparent animationType="slide" supportedOrientations={['portrait', 'landscape']} onRequestClose={() => setGraphicsOpen(false)}>
         <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' }}>
-          <Pressable accessibilityLabel="Band karein" onPress={() => setGraphicsOpen(false)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+          <Pressable accessibilityLabel="Close" onPress={() => setGraphicsOpen(false)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
           <View style={{ backgroundColor: '#FFF', borderTopLeftRadius: 22, borderTopRightRadius: 22, maxHeight: '90%', width: '100%', maxWidth: 640, alignSelf: 'center' }}>
             <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: insets.bottom + 24, gap: 14 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <Text style={{ fontWeight: '800', fontSize: 20, flex: 1 }}>Live par graphics</Text>
-                <Pressable onPress={() => setGraphicsOpen(false)} hitSlop={10} accessibilityLabel="Band karein">
+                <Text style={{ fontWeight: '800', fontSize: 20, flex: 1 }}>Graphics</Text>
+                <Pressable onPress={() => setGraphicsOpen(false)} hitSlop={10} accessibilityLabel="Close">
                   <Ionicons name="close" size={26} color="#6B6B73" />
                 </Pressable>
               </View>
-              <Text style={{ color: '#6B6B73', fontSize: 13 }}>Jo chunein woh live video par aayega. Score bar us waqt chhup jata hai.</Text>
+              <Text style={{ color: '#6B6B73', fontSize: 13 }}>Shows on the live video in place of the score bar.</Text>
               {GRAPHICS.map((g) => (
                 <View key={g.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 14, backgroundColor: graphic === g.id ? '#FDECEE' : '#F4F2EC' }}>
                   <Ionicons name={g.icon} size={22} color={RED} />
@@ -501,19 +501,19 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
                     <Text style={{ fontWeight: '700' }}>10 sec</Text>
                   </Pressable>
                   <Pressable onPress={() => { showGraphic(g.id); setGraphicsOpen(false); }} style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, backgroundColor: RED }}>
-                    <Text style={{ color: '#FFF', fontWeight: '800' }}>Dikhayein</Text>
+                    <Text style={{ color: '#FFF', fontWeight: '800' }}>Show</Text>
                   </Pressable>
                 </View>
               ))}
-              {graphic ? <Action icon="close-circle" label="Graphic hatayein" onPress={() => { showGraphic(null); setGraphicsOpen(false); }} /> : null}
+              {graphic ? <Action icon="close-circle" label="Hide graphic" onPress={() => { showGraphic(null); setGraphicsOpen(false); }} /> : null}
               {remote ? null : (
-                <Group title="Recording (highlights ke liye)" note="Live ke saath match phone mein record hota hai; baad mein Highlights se video aur reel banti hai. 1080p par taqreeban 2 GB fi ghanta.">
+                <Group title="Record match" note="For replays and highlights. About 2 GB an hour at 1080p.">
                   <Chips
                     value={(plan?.record ?? true) ? 'on' : 'off'}
                     disabled={streaming}
                     options={[
-                      ['on', 'Record karein', 'recording'],
-                      ['off', 'Record na karein', 'close-circle-outline'],
+                      ['on', 'On', 'recording'],
+                      ['off', 'Off', 'close-circle-outline'],
                     ]}
                     onChange={(v) => changePlan({ record: v === 'on' })}
                   />
@@ -524,8 +524,8 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
                 <Chips
                   value={hideBar ? 'off' : 'on'}
                   options={[
-                    ['on', 'Dikhayein', 'eye'],
-                    ['off', 'Chhupayein', 'eye-off'],
+                    ['on', 'Show', 'eye'],
+                    ['off', 'Hide', 'eye-off'],
                   ]}
                   onChange={(v) => setHideBar(v === 'off')}
                 />
@@ -537,29 +537,29 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
 
       <Modal visible={settings} transparent animationType="slide" supportedOrientations={['portrait', 'landscape']} onRequestClose={() => setSettings(false)}>
         <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' }}>
-          <Pressable accessibilityLabel="Band karein" onPress={() => setSettings(false)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+          <Pressable accessibilityLabel="Close" onPress={() => setSettings(false)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
           <View style={{ backgroundColor: '#FFF', borderTopLeftRadius: 22, borderTopRightRadius: 22, maxHeight: '90%', width: '100%', maxWidth: 640, alignSelf: 'center' }}>
             <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: insets.bottom + 24, gap: 18 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <Text style={{ fontWeight: '800', fontSize: 20, flex: 1 }}>Live ki settings</Text>
-                <Pressable onPress={() => setSettings(false)} hitSlop={10} accessibilityLabel="Band karein">
+                <Text style={{ fontWeight: '800', fontSize: 20, flex: 1 }}>Live settings</Text>
+                <Pressable onPress={() => setSettings(false)} hitSlop={10} accessibilityLabel="Close">
                   <Ionicons name="close" size={26} color="#6B6B73" />
                 </Pressable>
               </View>
 
-              <Group title="Video ka rukh" note={streaming ? 'Live ke dauran nahi badal sakte.' : 'Screen isi rukh par ruk jayegi; phone usi tarah pakrein.'}>
+              <Group title="Orientation" note={streaming ? 'Cannot change while live.' : 'The screen locks this way. Hold the phone the same way.'}>
                 <Chips
                   value={way}
                   disabled={streaming}
                   options={[
-                    ['landscape', 'Horizontal (TV)', 'phone-landscape-outline'],
-                    ['portrait', 'Vertical (Reels)', 'phone-portrait-outline'],
+                    ['landscape', 'Landscape', 'phone-landscape-outline'],
+                    ['portrait', 'Portrait', 'phone-portrait-outline'],
                   ]}
                   onChange={(v) => changePlan({ way: v })}
                 />
               </Group>
 
-              <Group title="Aawaz">
+              <Group title="Sound">
                 <Chips
                   value={mic ? 'on' : 'off'}
                   options={[
@@ -586,15 +586,15 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
                     onChange={(v) => setVoicePrefs({ lang: v })}
                   />
                 ) : null}
-                <Text style={{ color: '#6B6B73', fontSize: 12 }}>Commentary phone ke speaker se bolti hai (4, 6, wide, out…). Mic on ho to live mein bhi sunai degi.</Text>
+                <Text style={{ color: '#6B6B73', fontSize: 12 }}>Commentary plays on the phone speaker; with the mic on, the live hears it too.</Text>
               </Group>
 
               <Group title="Score bar">
                 <Chips
                   value={plan?.barSize ?? 'small'}
                   options={[
-                    ['small', 'Chhota', 'remove'],
-                    ['medium', 'Darmiyana', 'add'],
+                    ['small', 'Small', 'remove'],
+                    ['medium', 'Medium', 'add'],
                   ]}
                   onChange={(v) => changePlan({ barSize: v })}
                 />
@@ -602,17 +602,17 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
                   value={String(quality)}
                   disabled={streaming}
                   options={[
-                    ['1080', 'Full HD 1080p', 'sparkles'],
-                    ['720', 'HD 720p (kam net)', 'cellular'],
+                    ['1080', '1080p', 'sparkles'],
+                    ['720', '720p (slow net)', 'cellular'],
                   ]}
                   onChange={(v) => changePlan({ quality: v === '720' ? 720 : 1080 })}
                 />
               </Group>
 
               {remote ? (
-                <Group title="Live kahan ja raha hai" note="Match banane wale ke account par. Woh apne phone se badal sakte hain." />
+                <Group title="Going live to" note="The owner’s account. They can change it on their phone." />
               ) : (
-                <Group title="Live kahan jaye">
+                <Group title="Go live to">
                   <Text>{plan ? `YouTube: ${routeText(plan.youtube)} · Facebook: ${routeText(plan.facebook)}` : '…'}</Text>
                   {plan?.facebook === 'account' ? (
                     <Chips<FbPrivacy>
@@ -621,31 +621,31 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
                       options={[
                         ['EVERYONE', 'Public', 'globe-outline'],
                         ['ALL_FRIENDS', 'Friends', 'people-outline'],
-                        ['SELF', 'Sirf main', 'lock-closed-outline'],
+                        ['SELF', 'Only me', 'lock-closed-outline'],
                       ]}
                       onChange={(v) => changePlan({ fbPrivacy: v })}
                     />
                   ) : null}
-                  <Action icon="options" label={streaming ? 'Live ke dauran nahi badal sakte' : 'Badlein: account, stream key, YouTube privacy'} disabled={streaming} onPress={() => setWhereOpen(true)} />
-                  <Action icon="help-circle-outline" label="Facebook live private ja raha hai? App ki visibility Public karein" onPress={() => void Linking.openURL('https://www.facebook.com/settings/?tab=business_tools')} />
+                  <Action icon="options" label={streaming ? 'Cannot change while live' : 'Change: account, stream key, YouTube privacy'} disabled={streaming} onPress={() => setWhereOpen(true)} />
+                  <Action icon="help-circle-outline" label="Facebook live is private? Set app visibility to Public" onPress={() => void Linking.openURL('https://www.facebook.com/settings/?tab=business_tools')} />
                 </Group>
               )}
 
               {remote ? null : (
                 <Group title="Match">
-                  <Action icon="create" label="Match edit: overs, players ke naam, koi bhi ball" onPress={() => { setSettings(false); router.push(`/edit/${match.setup.id}` as never); }} />
+                  <Action icon="create" label="Edit match: overs, players, any ball" onPress={() => { setSettings(false); router.push(`/edit/${match.setup.id}` as never); }} />
                 </Group>
               )}
 
-              <Group title="Links share karein" note="Yeh sirf aap ko dikhte hain, live video mein nahi.">
-                {watch[0] ? <Action icon="logo-youtube" label="YouTube live ka link" onPress={() => void Share.share({ message: watch[0] })} /> : null}
-                {watch[1] ? <Action icon="logo-facebook" label="Facebook live ka link" onPress={() => void Share.share({ message: watch[1] })} /> : null}
-                {!watch[0] && !watch[1] ? <Text style={{ color: '#6B6B73', fontSize: 13 }}>YouTube/Facebook ka link live shuru hone ke baad yahan aayega (account se live par).</Text> : null}
-                <Action icon="stats-chart" label="Live score ka link (bina video)" onPress={() => void Share.share({ message: `${match.setup.title} — live score: ${liveUrl(match.liveCode)}` })} />
+              <Group title="Share" note="Only you see these, not the live video.">
+                {watch[0] ? <Action icon="logo-youtube" label="YouTube live link" onPress={() => void Share.share({ message: watch[0] })} /> : null}
+                {watch[1] ? <Action icon="logo-facebook" label="Facebook live link" onPress={() => void Share.share({ message: watch[1] })} /> : null}
+                {!watch[0] && !watch[1] ? <Text style={{ color: '#6B6B73', fontSize: 13 }}>YouTube and Facebook links appear here once you are live (account live).</Text> : null}
+                <Action icon="stats-chart" label="Live score link (no video)" onPress={() => void Share.share({ message: `${match.setup.title} — live score: ${liveUrl(match.liveCode)}` })} />
                 {teamCode && !remote ? (
-                  <Action icon="key" label={`Team ka code: ${teamCode}`} onPress={() => void Share.share({ message: `${match.setup.title}: is code se judein (sirf apni team ko dein)\n${teamCode}` })} />
+                  <Action icon="key" label={`Team code: ${teamCode}`} onPress={() => void Share.share({ message: `${match.setup.title}: join with this code (your team only)\n${teamCode}` })} />
                 ) : null}
-                {remote ? <Action icon="key" label={`Juda hua code: ${remote.code}`} onPress={() => void Share.share({ message: remote.code })} /> : null}
+                {remote ? <Action icon="key" label={`Joined code: ${remote.code}`} onPress={() => void Share.share({ message: remote.code })} /> : null}
               </Group>
             </ScrollView>
           </View>
@@ -675,12 +675,12 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
 }
 
 const GRAPHICS: Array<{ id: Graphic; label: string; icon: keyof typeof Ionicons.glyphMap }> = [
-  { id: 'card', label: 'Scorecard (batting + bowling)', icon: 'list' },
-  { id: 'summary', label: 'Match ka khulasa', icon: 'trophy' },
-  { id: 'stats', label: 'Run rate / partnership / target', icon: 'stats-chart' },
+  { id: 'card', label: 'Scorecard', icon: 'list' },
+  { id: 'summary', label: 'Match summary', icon: 'trophy' },
+  { id: 'stats', label: 'Run rate and target', icon: 'stats-chart' },
 ];
 
-const routeText = (r: LivePlan['youtube']) => (r === 'account' ? 'account se' : r === 'key' ? 'stream key' : 'band');
+const routeText = (r: LivePlan['youtube']) => (r === 'account' ? 'account' : r === 'key' ? 'stream key' : 'off');
 
 function Center({ children }: { children: ReactNode }) {
   return <View style={{ flex: 1, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center', padding: 24 }}>{children}</View>;

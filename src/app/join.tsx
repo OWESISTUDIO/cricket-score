@@ -32,7 +32,7 @@ export default function Join() {
   const go = (text: string) => {
     const to = target(text);
     if (!to) {
-      setNote('Yeh code sahi nahi lagta. Judne ka code 16 harf ka hota hai, maslan K7M3PX-ABCDEFGHJK.');
+      setNote('That code does not look right. A join code has 16 letters, e.g. K7M3PX-ABCDEFGHJK.');
       return;
     }
     router.replace(to as never);
@@ -40,11 +40,11 @@ export default function Join() {
 
   return (
     <Screen>
-      <Stack.Screen options={{ title: 'Code se judein' }} />
-      <Title sub="Match banane wale se code lein">Doosra phone jorein</Title>
+      <Stack.Screen options={{ title: 'Join' }} />
+      <Title sub="Get the code from the match owner">Join a match</Title>
       {recent.length ? (
         <Card style={{ gap: space(2), marginBottom: space(3) }}>
-          <Text style={{ fontWeight: '800' }}>Wapas judein</Text>
+          <Text style={{ fontWeight: '800' }}>Rejoin</Text>
           {recent.map((r) => (
             <Pressable key={r.code} onPress={() => router.replace(`/remote/${r.code}` as never)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 }}>
               <Ionicons name="refresh-circle" size={24} color={c.primary} />
@@ -58,7 +58,7 @@ export default function Join() {
         </Card>
       ) : null}
       <Card style={{ gap: space(3) }}>
-        <Text style={{ fontWeight: '800' }}>1. Code likhein</Text>
+        <Text style={{ fontWeight: '800' }}>Enter the code</Text>
         <TextInput
           value={code}
           onChangeText={(t) => {
@@ -71,12 +71,12 @@ export default function Join() {
           autoCorrect={false}
           style={{ borderWidth: 1, borderColor: c.line, borderRadius: radius.md, padding: 14, fontSize: 18, letterSpacing: 1, color: c.text }}
         />
-        <Button title="Judein" icon={<Ionicons name="enter" size={20} color="#FFFFFF" />} onPress={() => go(code)} />
+        <Button title="Join" icon={<Ionicons name="enter" size={20} color="#FFFFFF" />} onPress={() => go(code)} />
       </Card>
       <Card style={{ gap: space(3), marginTop: space(3) }}>
-        <Text style={{ fontWeight: '800' }}>2. Ya QR scan karein</Text>
-        {scan ? <QrScanner onCode={go} onClose={() => setScan(false)} /> : <Button title="QR scan karein" tone="secondary" icon={<Ionicons name="qr-code" size={20} color={c.text} />} onPress={() => setScan(true)} />}
-        <Text style={{ color: c.muted, fontSize: 13 }}>QR match banane wale ke phone par hai: match → ⋯ → "Doosra phone jorein".</Text>
+        <Text style={{ fontWeight: '800' }}>Or scan the QR</Text>
+        {scan ? <QrScanner onCode={go} onClose={() => setScan(false)} /> : <Button title="Scan QR" tone="secondary" icon={<Ionicons name="qr-code" size={20} color={c.text} />} onPress={() => setScan(true)} />}
+        <Text style={{ color: c.muted, fontSize: 13 }}>The QR is on the owner’s phone: match → ⋯ → Second phone.</Text>
       </Card>
       {note ? (
         <View style={{ backgroundColor: c.primarySoft, borderRadius: radius.md, padding: space(3), marginTop: space(3) }}>

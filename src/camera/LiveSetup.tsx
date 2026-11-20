@@ -88,7 +88,7 @@ export function LiveSetup({
   return (
     <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.7)', alignItems: 'center', justifyContent: 'center', padding: 12 }}>
       <ScrollView style={{ width: '100%', maxWidth: 520 }} contentContainerStyle={{ backgroundColor: '#FFF', borderRadius: 20, padding: 18, gap: 16 }}>
-        <Text style={{ fontWeight: '800', fontSize: 19, color: INK }}>Live ki jagah</Text>
+        <Text style={{ fontWeight: '800', fontSize: 19, color: INK }}>Go live to</Text>
 
         <View style={{ gap: 6 }}>
           <Text style={{ fontWeight: '700', color: INK }}>Video quality</Text>
@@ -99,7 +99,7 @@ export function LiveSetup({
         </View>
 
         <View style={{ gap: 6 }}>
-          <Text style={{ fontWeight: '700', color: INK }}>Live ka naam</Text>
+          <Text style={{ fontWeight: '700', color: INK }}>Live title</Text>
           <TextInput value={name} onChangeText={setName} placeholder="Team A vs Team B" style={input} />
         </View>
 
@@ -109,22 +109,22 @@ export function LiveSetup({
               {ytEmail ? (
                 <Connected label={ytEmail} onRemove={() => void disconnectYouTube().then(() => setYtEmail(null))} />
               ) : (
-                <ConnectButton label="YouTube connect karein" busy={busy === 'yt'} onPress={() => void linkYouTube()} />
+                <ConnectButton label="Connect YouTube" busy={busy === 'yt'} onPress={() => void linkYouTube()} />
               )}
               <View style={{ flexDirection: 'row', gap: 8 }}>
                 <Chip on={p.privacy === 'public'} label="Public" onPress={() => setP({ ...p, privacy: 'public' })} />
-                <Chip on={p.privacy === 'unlisted'} label="Unlisted (sirf link wale)" onPress={() => setP({ ...p, privacy: 'unlisted' })} />
+                <Chip on={p.privacy === 'unlisted'} label="Unlisted (link only)" onPress={() => setP({ ...p, privacy: 'unlisted' })} />
               </View>
             </View>
           ) : null}
-          {p.youtube === 'key' ? <KeyField value={yt} onChange={setYt} link={KEY_PAGES.youtube} linkLabel="YouTube Studio se key lein" /> : null}
+          {p.youtube === 'key' ? <KeyField value={yt} onChange={setYt} link={KEY_PAGES.youtube} linkLabel="Get the key from YouTube Studio" /> : null}
         </Platform>
 
         <Platform icon="logo-facebook" colour="#1877F2" name="Facebook" route={p.facebook} onRoute={(r) => setP({ ...p, facebook: r })}>
           {p.facebook === 'account' ? (
             targets.length ? (
               <View style={{ gap: 8 }}>
-                <Text style={{ color: MUTED, fontSize: 13 }}>Kahan live karein?</Text>
+                <Text style={{ color: MUTED, fontSize: 13 }}>Where?</Text>
                 {targets.map((t) => (
                   <Pressable
                     key={t.id}
@@ -142,14 +142,14 @@ export function LiveSetup({
                   </Pressable>
                 ))}
                 <Pressable onPress={() => void disconnectFacebook().then(() => setTargets([]))} hitSlop={6}>
-                  <Text style={{ color: MUTED, fontSize: 13, textDecorationLine: 'underline' }}>Facebook hatayein</Text>
+                  <Text style={{ color: MUTED, fontSize: 13, textDecorationLine: 'underline' }}>Remove Facebook</Text>
                 </Pressable>
               </View>
             ) : (
-              <ConnectButton label="Facebook connect karein" busy={busy === 'fb'} onPress={() => void linkFacebook()} />
+              <ConnectButton label="Connect Facebook" busy={busy === 'fb'} onPress={() => void linkFacebook()} />
             )
           ) : null}
-          {p.facebook === 'key' ? <KeyField value={fb} onChange={setFb} link={KEY_PAGES.facebook} linkLabel="Facebook Live Producer se key lein" /> : null}
+          {p.facebook === 'key' ? <KeyField value={fb} onChange={setFb} link={KEY_PAGES.facebook} linkLabel="Get the key from Facebook Live Producer" /> : null}
         </Platform>
 
         {note ? (
@@ -166,10 +166,10 @@ export function LiveSetup({
 
         <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10 }}>
           <Pressable onPress={onClose} style={{ paddingHorizontal: 16, paddingVertical: 12 }}>
-            <Text style={{ fontWeight: '700', color: INK }}>Rehne dein</Text>
+            <Text style={{ fontWeight: '700', color: INK }}>Cancel</Text>
           </Pressable>
           <Pressable onPress={() => void onSave({ youtube: yt, facebook: fb }, p, name)} style={{ backgroundColor: RED, paddingHorizontal: 20, paddingVertical: 12, borderRadius: 999 }}>
-            <Text style={{ color: '#FFF', fontWeight: '800' }}>Mehfooz karein</Text>
+            <Text style={{ color: '#FFF', fontWeight: '800' }}>Save</Text>
           </Pressable>
         </View>
       </ScrollView>
@@ -189,8 +189,8 @@ function Platform({ icon, colour, name, route, onRoute, children }: { icon: 'log
       <View style={{ flexDirection: 'row', gap: 6, backgroundColor: SOFT, borderRadius: 999, padding: 4 }}>
         {(
           [
-            ['off', 'Band'],
-            ['account', 'Account se'],
+            ['off', 'Off'],
+            ['account', 'Account'],
             ['key', 'Stream key'],
           ] as Array<[Route, string]>
         ).map(([r, label]) => (
@@ -221,7 +221,7 @@ function Connected({ label, onRemove }: { label: string; onRemove: () => void })
         {label}
       </Text>
       <Pressable onPress={onRemove} hitSlop={6}>
-        <Text style={{ color: MUTED, fontSize: 13, textDecorationLine: 'underline' }}>Hatayein</Text>
+        <Text style={{ color: MUTED, fontSize: 13, textDecorationLine: 'underline' }}>Remove</Text>
       </Pressable>
     </View>
   );
@@ -238,7 +238,7 @@ function Chip({ on, label, onPress }: { on: boolean; label: string; onPress: () 
 function KeyField({ value, onChange, link, linkLabel }: { value: string; onChange: (v: string) => void; link: string; linkLabel: string }) {
   return (
     <View style={{ gap: 8 }}>
-      <TextInput value={value} onChangeText={onChange} autoCapitalize="none" autoCorrect={false} secureTextEntry placeholder="Stream key paste karein" style={input} />
+      <TextInput value={value} onChangeText={onChange} autoCapitalize="none" autoCorrect={false} secureTextEntry placeholder="Paste the stream key" style={input} />
       <Pressable onPress={() => void Linking.openURL(link)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }} hitSlop={6}>
         <Ionicons name="open-outline" size={16} color={RED} />
         <Text style={{ color: RED, fontWeight: '700', fontSize: 13 }}>{linkLabel}</Text>
