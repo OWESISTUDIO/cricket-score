@@ -112,8 +112,16 @@ export function useMatch(id: string | undefined): StoredMatch | undefined {
   return id ? map.get(id) : undefined;
 }
 
+const stateCache = new WeakMap<StoredMatch, MatchState>();
+
+/** The match's state, worked out once per version of the match (lists ask for it often). */
 export function stateOf(m: StoredMatch): MatchState {
-  return replay(m.setup, m.events);
+  let st = stateCache.get(m);
+  if (!st) {
+    st = replay(m.setup, m.events);
+    stateCache.set(m, st);
+  }
+  return st;
 }
 
 function snapshot(m: StoredMatch): LiveSnapshot {

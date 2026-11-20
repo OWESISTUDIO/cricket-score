@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import * as MediaLibrary from 'expo-media-library';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Linking, Modal, PanResponder, PermissionsAndroid, Platform, Pressable, ScrollView, Share, useWindowDimensions, View } from 'react-native';
+import { AppState, Linking, Modal, PanResponder, PermissionsAndroid, Platform, Pressable, ScrollView, Share, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { noteProblem } from '@/accounts/errors';
 import { loadPlan, savePlan, type FbPrivacy, type LivePlan } from '@/accounts/plan';
@@ -171,6 +171,34 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
     return () => clearTimeout(t);
   }, [way]);
   const settled = !!plan && (waited || (way === 'portrait') === upright);
+
+  // The camera mends itself: no picture within 4 s → open it again (twice); Settings → Restart camera.
+  const [camKey, setCamKey] = useState(0);
+  const [previewOk, setPreviewOk] = useState(false);
+  const tries = useRef(0);
+  const restartCamera = useCallback(() => {
+    setPreviewOk(false);
+    setCamKey((k) => k + 1);
+  }, []);
+  useEffect(() => {
+    if (!settled || previewOk || streaming) return undefined;
+    const t = setTimeout(() => {
+      if (tries.current < 2) {
+        tries.current += 1;
+        restartCamera();
+      }
+    }, 4000);
+    return () => clearTimeout(t);
+  }, [settled, previewOk, streaming, camKey, restartCamera]);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'active' && !streaming) {
+        tries.current = 0;
+        restartCamera();
+      }
+    });
+    return () => sub.remove();
+  }, [streaming, restartCamera]);
   useEffect(
     () => () => {
       void ScreenOrientation.unlockAsync().catch(() => undefined);
@@ -437,6 +465,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
     <View style={{ flex: 1, backgroundColor: '#000' }}>
       {settled ? (
       <LiveStudioView
+        key={camKey}
         style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
         urls={liveUrls}
         streaming={streaming}
@@ -467,7 +496,10 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
         onZoom={(e) => setZoom(e.nativeEvent)}
         onStatus={(e) => {
           const s = e.nativeEvent;
-          if (s.state !== 'preview') setDest((d) => ({ ...d, [s.destination]: s.state }));
+          if (s.state === 'preview') {
+            setPreviewOk(true);
+            tries.current = 0;
+          } else setDest((d) => ({ ...d, [s.destination]: s.state }));
           if (s.state === 'failed' && s.message) {
             noteProblem(`${s.destination} stream: ${s.message}`);
             setMessage(`${s.destination === 'youtube' ? 'YouTube' : 'Facebook'}: ${failureText(s.message)}`);
@@ -532,6 +564,13 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
           ) : null}
         </>
       )}
+
+      {replayState === 'playing' ? (
+        <Pressable onPress={() => setReplayAsk(JSON.stringify({ id: Date.now(), stop: true }))} style={({ pressed }) => ({ position: 'absolute', ...(upright ? { bottom: insets.bottom + 120 } : { top: video.y + 54 }), alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(11,18,38,0.85)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)', paddingHorizontal: 16, paddingVertical: 9, borderRadius: 999, opacity: pressed ? 0.8 : 1 })}>
+          <Ionicons name="play-skip-forward" size={16} color="#FFF" />
+          <Text style={{ color: '#FFF', fontWeight: '800' }}>Skip replay</Text>
+        </Pressable>
+      ) : null}
 
       {/* The replay carries its own scoreboard and the REPLAY tag (on the video); here only while it is being made. */}
       {replayState === 'preparing' ? (
@@ -631,6 +670,10 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
             <Row icon="download-outline" colour="#1E7A4C" title="Save full match video" sub="To the gallery when you leave" right={<Toggle value={!!plan?.saveFull} onChange={(v) => changePlan({ saveFull: v, ...(v ? { record: true } : {}) })} />} />
           </Group>
         )}
+
+        <Group title="Fix">
+          <Row first icon="refresh" colour="#2F6FE4" title="Restart camera" sub="If the picture is black or stuck" onPress={() => { setSettings(false); tries.current = 0; restartCamera(); }} />
+        </Group>
 
         <Group title="Sound" footer="Commentary plays on the phone speaker; with the mic on, the live hears it too.">
           <Row first icon="mic-outline" colour="#1E7A4C" title="Microphone" right={<Toggle value={mic} onChange={(v) => changePlan({ mic: v })} />} />

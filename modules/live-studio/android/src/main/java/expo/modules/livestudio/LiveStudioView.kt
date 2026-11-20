@@ -151,6 +151,17 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     } catch (_: Exception) {
       return
     }
+    // Skip: the person ends the replay early; the way out plays and the camera comes back.
+    if (j.optBoolean("stop", false)) {
+      val player = replayPlayer ?: return
+      try {
+        player.pause()
+      } catch (_: Exception) {
+      }
+      val kind = MomentTiming.kindOf(replayLabel)
+      if (kind != null) runMoment(kind, true) { endReplay() } else endReplay()
+      return
+    }
     val seconds = j.optInt("seconds", 10)
     replaySlow = j.optBoolean("slow", true)
     replayEndAt = j.optLong("endAt", 0L)
