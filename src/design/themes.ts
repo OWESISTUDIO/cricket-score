@@ -175,7 +175,7 @@ export const DESIGNS: Design[] = [
     name: 'Lower Third',
     shape: 'sharp',
     layout: 'lowerthird',
-    palette: { bg: '#FFFFFF', panel: '#101B3A', text: '#101B3A', muted: '#5D6675', accent: '#D10F25', four: '#0A66C2', six: '#7B3FE4', wicket: '#D93025' },
+    palette: { bg: '#FFFFFF', panel: '#E8ECF3', text: '#101B3A', muted: '#5D6675', accent: '#D10F25', four: '#0A66C2', six: '#7B3FE4', wicket: '#D93025' },
   },
   {
     id: 'gradient',
