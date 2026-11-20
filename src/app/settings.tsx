@@ -45,7 +45,8 @@ export default function Settings() {
         <Row icon="sparkles-outline" colour={PURPLE} title="Quality" right={<Choices compact value={String(plan?.quality ?? 1080)} options={[['1080', '1080p'], ['720', '720p']]} onChange={(v) => change({ quality: v === '720' ? 720 : 1080 })} />} />
         <Row icon="albums-outline" colour={ORANGE} title="Score bar" right={<Choices compact value={plan?.barSize ?? 'small'} options={[['small', 'Small'], ['medium', 'Medium']]} onChange={(v) => change({ barSize: v })} />} />
         <Row icon="mic-outline" colour={GREEN} title="Microphone" right={<Toggle value={plan?.mic ?? true} onChange={(v) => change({ mic: v })} />} />
-        <Row icon="recording-outline" title="Record match" sub="For replays and highlights" right={<Toggle value={plan?.record ?? true} onChange={(v) => change({ record: v })} />} />
+        <Row icon="play-back" title="Instant replay" sub="Records by itself while the camera is open" right={<Toggle value={plan?.record ?? true} onChange={(v) => change({ record: v })} />} />
+        <Row icon="download-outline" colour="#1E7A4C" title="Save full match video" sub="To the gallery, about 2 GB an hour" right={<Toggle value={!!plan?.saveFull} onChange={(v) => change({ saveFull: v, ...(v ? { record: true } : {}) })} />} />
         <Row icon="logo-facebook" colour="#1877F2" title="Facebook audience" below={<Choices value={plan?.fbPrivacy ?? 'EVERYONE'} options={[['EVERYONE', 'Public'], ['ALL_FRIENDS', 'Friends'], ['SELF', 'Only me']]} onChange={(v) => change({ fbPrivacy: v })} />} />
       </Group>
 
