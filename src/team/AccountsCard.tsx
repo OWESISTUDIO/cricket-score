@@ -1,18 +1,19 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, View } from 'react-native';
+import { ActivityIndicator, Modal, View } from 'react-native';
 import { connectFacebook, connectYouTube, disconnectFacebook, disconnectYouTube, facebookSaved, youTubeAccount } from '@/accounts/auth';
 import { accountText } from '@/accounts/errors';
 import type { FbTarget } from '@/accounts/facebookApi';
 import { loadPlan, savePlan, type LivePlan } from '@/accounts/plan';
 import { LiveSetup } from '@/camera/LiveSetup';
 import { loadStreamKeys, saveStreamKeys, type StreamKeys } from '@/store/streamKeys';
-import { Card } from '@/ui/kit';
+import { Group, Row, RowButton } from '@/ui/SettingsKit';
 import { Text } from '@/ui/Text';
-import { radius, space, useColors } from '@/ui/tokens';
+import { space, useColors } from '@/ui/tokens';
 
-/** App settings: is YouTube / Facebook connected, connect or remove, and where live goes. */
-export function AccountsCard() {
+const where = (r: LivePlan['youtube']) => (r === 'account' ? 'Account se' : r === 'key' ? 'Stream key' : 'Band');
+
+/** Settings: YouTube and Facebook connected or not (connect / remove), and where live goes. */
+export function AccountsGroup() {
   const c = useColors();
   const [yt, setYt] = useState<string | null>(null);
   const [fb, setFb] = useState<FbTarget[]>([]);
@@ -43,46 +44,40 @@ export function AccountsCard() {
     }
   };
 
-  const row = (icon: 'logo-youtube' | 'logo-facebook', colour: string, name: string, who: string | null, connect: () => void, remove: () => void, b: boolean) => (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 }}>
-      <Ionicons name={icon} size={26} color={colour} />
-      <View style={{ flex: 1 }}>
-        <Text style={{ fontWeight: '800' }}>{name}</Text>
-        <Text style={{ color: who ? c.good : c.muted, fontSize: 13 }} numberOfLines={1}>
-          {who ? `Juda hua: ${who}` : 'Juda nahi'}
-        </Text>
-      </View>
-      {b ? (
-        <ActivityIndicator color={c.primary} />
-      ) : who ? (
-        <Pressable onPress={remove} style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: c.surface2 }}>
-          <Text style={{ fontWeight: '700' }}>Hatayein</Text>
-        </Pressable>
-      ) : (
-        <Pressable onPress={connect} style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: c.primary }}>
-          <Text style={{ color: '#FFF', fontWeight: '800' }}>Jorein</Text>
-        </Pressable>
-      )}
-    </View>
-  );
+  const action = (which: 'yt' | 'fb', joined: boolean, connect: () => void, remove: () => void) =>
+    busy === which ? <ActivityIndicator color={c.primary} /> : joined ? <RowButton label="Hatayein" tone="plain" onPress={remove} /> : <RowButton label="Jorein" onPress={connect} />;
 
   return (
-    <Card style={{ gap: space(2) }}>
-      <Text style={{ fontWeight: '800', fontSize: 17 }}>YouTube aur Facebook</Text>
-      {row('logo-youtube', '#FF0000', 'YouTube', yt, () => void run('yt', async () => setYt(await connectYouTube())), () => void run('yt', async () => {
-        await disconnectYouTube();
-        setYt(null);
-      }), busy === 'yt')}
-      {row('logo-facebook', '#1877F2', 'Facebook', fb.length ? fb.map((t) => t.name).join(', ') : null, () => void run('fb', async () => setFb((await connectFacebook()) ?? [])), () => void run('fb', async () => {
-        await disconnectFacebook();
-        setFb([]);
-      }), busy === 'fb')}
-      {note ? <Text style={{ color: c.danger }}>{note}</Text> : null}
-      <Pressable onPress={() => setEdit(true)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: radius.md, backgroundColor: c.surface2, marginTop: space(2) }}>
-        <Ionicons name="options" size={20} color={c.primary} />
-        <Text style={{ flex: 1, fontWeight: '700' }}>Live kahan jaye, privacy, quality, rukh</Text>
-        <Ionicons name="chevron-forward" size={18} color={c.muted} />
-      </Pressable>
+    <>
+      <Group title="YouTube aur Facebook" {...(note ? {} : { footer: 'Account jorne se bina stream key ke live hota hai. Login sirf is phone mein rehta hai.' })}>
+        <Row
+          first
+          icon="logo-youtube"
+          colour="#FF0000"
+          title="YouTube"
+          sub={yt ? `Juda hua · ${yt}` : 'Juda nahi'}
+          right={action('yt', !!yt, () => void run('yt', async () => setYt(await connectYouTube())), () => void run('yt', async () => {
+            await disconnectYouTube();
+            setYt(null);
+          }))}
+        />
+        <Row
+          icon="logo-facebook"
+          colour="#1877F2"
+          title="Facebook"
+          sub={fb.length ? `Juda hua · ${fb.map((t) => t.name).join(', ')}` : 'Juda nahi'}
+          right={action('fb', fb.length > 0, () => void run('fb', async () => setFb((await connectFacebook()) ?? [])), () => void run('fb', async () => {
+            await disconnectFacebook();
+            setFb([]);
+          }))}
+        />
+        <Row icon="options-outline" colour="#6C4BD8" title="Live kahan jaye" sub={plan ? `YouTube: ${where(plan.youtube)} · Facebook: ${where(plan.facebook)}` : undefined} onPress={() => setEdit(true)} />
+      </Group>
+      {note ? (
+        <View style={{ marginTop: -space(4), marginBottom: space(6), marginHorizontal: space(1) }}>
+          <Text style={{ color: c.danger, fontSize: 13 }}>{note}</Text>
+        </View>
+      ) : null}
       <Modal visible={edit} transparent animationType="fade" onRequestClose={() => setEdit(false)}>
         {keys && plan ? (
           <LiveSetup
@@ -102,6 +97,6 @@ export function AccountsCard() {
           />
         ) : null}
       </Modal>
-    </Card>
+    </>
   );
 }

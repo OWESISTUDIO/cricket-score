@@ -1,22 +1,29 @@
-import { Ionicons } from '@expo/vector-icons';
 import { Stack, router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Linking, Pressable, View } from 'react-native';
+import { Linking, View } from 'react-native';
 import { lastAccountProblem } from '@/accounts/errors';
 import { loadPlan, savePlan, type LivePlan } from '@/accounts/plan';
-import { VoiceControls } from '@/scoring/Voice';
+import { setVoicePrefs, useVoicePrefs } from '@/scoring/Voice';
 import { loadStreamKeys } from '@/store/streamKeys';
-import { AccountsCard } from '@/team/AccountsCard';
-import { Card, Screen, Title } from '@/ui/kit';
+import { AccountsGroup } from '@/team/AccountsCard';
+import { Screen } from '@/ui/kit';
+import { Choices, Group, Row, Toggle } from '@/ui/SettingsKit';
 import { Text } from '@/ui/Text';
-import { radius, space, useColors } from '@/ui/tokens';
+import { space, useColors } from '@/ui/tokens';
+
+const BLUE = '#1A6FD1';
+const GREEN = '#1E9E5A';
+const PURPLE = '#6C4BD8';
+const ORANGE = '#E8862A';
+const GREY = '#6B6B73';
 
 /**
- * The app's own settings: accounts, how a live looks and sounds by default, commentary, and
- * where to find help. Each match's camera has its own quick settings too.
+ * The app's settings in plain groups: accounts, how a live looks and sounds by default,
+ * commentary, and help. Each match's camera has the same quick settings.
  */
 export default function Settings() {
   const c = useColors();
+  const voice = useVoicePrefs();
   const [plan, setPlan] = useState<LivePlan | null>(null);
 
   useEffect(() => {
@@ -29,73 +36,55 @@ export default function Settings() {
     setPlan(next);
     void savePlan(next);
   };
-
-  const chips = <T extends string>(value: T, options: Array<[T, string]>, onChange: (v: T) => void) => (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-      {options.map(([v, label]) => {
-        const on = v === value;
-        return (
-          <Pressable key={v} onPress={() => onChange(v)} style={{ paddingHorizontal: 14, paddingVertical: 9, borderRadius: radius.pill, borderWidth: 1.5, borderColor: on ? c.primary : c.line, backgroundColor: on ? c.primarySoft : c.surface }}>
-            <Text style={{ fontWeight: '700', color: on ? c.primary : c.text }}>{label}</Text>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
+  const problem = lastAccountProblem();
 
   return (
     <Screen>
       <Stack.Screen options={{ title: 'Settings' }} />
-      <Title sub="Har match ke camera mein bhi yahi settings hain">Settings</Title>
-      <View style={{ gap: space(4) }}>
-        <AccountsCard />
+      <Text style={{ fontWeight: '800', fontSize: 28, marginBottom: space(1) }}>Settings</Text>
+      <Text style={{ color: c.muted, marginBottom: space(6) }}>Har match ke camera mein bhi yahi settings milti hain.</Text>
 
-        <Card style={{ gap: space(3) }}>
-          <Text style={{ fontWeight: '800', fontSize: 17 }}>Live ka andaz (default)</Text>
-          <Text style={{ fontWeight: '700' }}>Video ka rukh</Text>
-          {chips(plan?.way ?? 'landscape', [['landscape', 'Horizontal (TV)'], ['portrait', 'Vertical (Reels)']], (v) => change({ way: v }))}
-          <Text style={{ fontWeight: '700' }}>Quality</Text>
-          {chips(String(plan?.quality ?? 1080), [['1080', 'Full HD 1080p'], ['720', 'HD 720p (kam net)']], (v) => change({ quality: v === '720' ? 720 : 1080 }))}
-          <Text style={{ fontWeight: '700' }}>Score bar</Text>
-          {chips(plan?.barSize ?? 'small', [['small', 'Chhota'], ['medium', 'Darmiyana']], (v) => change({ barSize: v }))}
-          <Text style={{ fontWeight: '700' }}>Mic</Text>
-          {chips((plan?.mic ?? true) ? 'on' : 'off', [['on', 'Mic on'], ['off', 'Mic off']], (v) => change({ mic: v === 'on' }))}
-          <Text style={{ fontWeight: '700' }}>Facebook profile live kaun dekhe</Text>
-          {chips(plan?.fbPrivacy ?? 'EVERYONE', [['EVERYONE', 'Public'], ['ALL_FRIENDS', 'Friends'], ['SELF', 'Sirf main']], (v) => change({ fbPrivacy: v }))}
-          <Text style={{ color: c.muted, fontSize: 12 }}>YouTube Public/Unlisted "Live kahan jaye" mein hai (upar).</Text>
-        </Card>
+      <AccountsGroup />
 
-        <Card style={{ gap: space(3) }}>
-          <Text style={{ fontWeight: '800', fontSize: 17 }}>Aawaz wali commentary</Text>
-          <VoiceControls />
-        </Card>
+      <Group title="Live ka andaz" footer="Naye live par yahi chalega. Camera ke ⚙ se har match mein badal sakte hain.">
+        <Row first icon="phone-landscape-outline" colour={BLUE} title="Video ka rukh" below={<Choices value={plan?.way ?? 'landscape'} options={[['landscape', 'Horizontal (TV)'], ['portrait', 'Vertical (Reels)']]} onChange={(v) => change({ way: v })} />} />
+        <Row icon="sparkles-outline" colour={PURPLE} title="Quality" below={<Choices value={String(plan?.quality ?? 1080)} options={[['1080', 'Full HD 1080p'], ['720', 'HD 720p · kam net']]} onChange={(v) => change({ quality: v === '720' ? 720 : 1080 })} />} />
+        <Row icon="albums-outline" colour={ORANGE} title="Score bar ka size" below={<Choices value={plan?.barSize ?? 'small'} options={[['small', 'Chhota'], ['medium', 'Darmiyana']]} onChange={(v) => change({ barSize: v })} />} />
+        <Row icon="mic-outline" colour={GREEN} title="Mic" sub="Ground ki aawaz live mein" right={<Toggle value={plan?.mic ?? true} onChange={(v) => change({ mic: v })} />} />
+        <Row icon="recording-outline" title="Recording" sub="Highlights, reel aur replay ke liye · ~2 GB fi ghanta" right={<Toggle value={plan?.record ?? true} onChange={(v) => change({ record: v })} />} />
+        <Row icon="logo-facebook" colour="#1877F2" title="Facebook profile live kaun dekhe" below={<Choices value={plan?.fbPrivacy ?? 'EVERYONE'} options={[['EVERYONE', 'Public'], ['ALL_FRIENDS', 'Friends'], ['SELF', 'Sirf main']]} onChange={(v) => change({ fbPrivacy: v })} />} />
+      </Group>
 
-        <Card style={{ gap: space(2) }}>
-          <Text style={{ fontWeight: '800', fontSize: 17 }}>Madad</Text>
-          {(
-            [
-              ['people', 'Doosra phone kaise jorein', () => router.push('/join' as never)],
-              ['logo-facebook', 'Facebook live private ja raha hai? Visibility Public karein', () => void Linking.openURL('https://www.facebook.com/settings/?tab=business_tools')],
-              ['logo-youtube', 'YouTube par live on karein (pehli dafa 24 ghante)', () => void Linking.openURL('https://www.youtube.com/features')],
-              ['shield-checkmark', 'Privacy policy', () => router.push('/privacy' as never)],
-            ] as const
-          ).map(([icon, label, onPress]) => (
-            <Pressable key={label} onPress={onPress} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10 }}>
-              <Ionicons name={icon} size={20} color={c.primary} />
-              <Text style={{ flex: 1, fontWeight: '600' }}>{label}</Text>
-              <Ionicons name="chevron-forward" size={18} color={c.muted} />
-            </Pressable>
-          ))}
-          {lastAccountProblem() ? (
-            <View style={{ backgroundColor: c.surface2, borderRadius: radius.md, padding: space(3), marginTop: space(2) }}>
-              <Text style={{ fontWeight: '700', fontSize: 13 }}>Aakhri masle ki tafseel (madad ke liye bhejein)</Text>
-              <Text selectable style={{ color: c.muted, fontSize: 12, marginTop: 4 }}>
-                {new Date(lastAccountProblem()?.at ?? 0).toLocaleTimeString()} · {lastAccountProblem()?.text}
-              </Text>
-            </View>
-          ) : null}
-        </Card>
-      </View>
+      <Group title="Commentary">
+        <Row first icon="megaphone-outline" title="Aawaz wali commentary" sub="Six! Four! Wide ball! Out!…" right={<Toggle value={voice.on} onChange={(v) => setVoicePrefs({ on: v })} />} />
+        {voice.on ? (
+          <>
+            <Row icon="language-outline" colour={BLUE} title="Zaban" below={<Choices value={voice.lang} options={[['ur', 'Urdu'], ['en', 'English']]} onChange={(v) => setVoicePrefs({ lang: v })} />} />
+            <Row icon="list-outline" colour={GREY} title="Har ball par" sub="Dot aur single bhi bole" right={<Toggle value={voice.everyBall} onChange={(v) => setVoicePrefs({ everyBall: v })} />} />
+            <Row icon="people-outline" colour={ORANGE} title="Crowd ka shor" sub="4, 6 aur wicket par" right={<Toggle value={voice.crowd} onChange={(v) => setVoicePrefs({ crowd: v })} />} />
+          </>
+        ) : null}
+        <Row icon="mic-circle-outline" colour={PURPLE} title="Apni aawaz record karein" sub="Apne jumle aur khiladiyon ke naam" onPress={() => router.push('/voice' as never)} />
+      </Group>
+
+      <Group title="Madad">
+        <Row first icon="phone-portrait-outline" colour={BLUE} title="Doosra phone jorein" onPress={() => router.push('/join' as never)} />
+        <Row icon="logo-facebook" colour="#1877F2" title="Facebook live private ja raha hai?" sub="App ki visibility Public karein" onPress={() => void Linking.openURL('https://www.facebook.com/settings/?tab=business_tools')} />
+        <Row icon="logo-youtube" colour="#FF0000" title="YouTube par live on karein" sub="Pehli dafa 24 ghante lagte hain" onPress={() => void Linking.openURL('https://www.youtube.com/features')} />
+        <Row icon="shield-checkmark-outline" colour={GREEN} title="Privacy policy" onPress={() => router.push('/privacy' as never)} />
+      </Group>
+
+      {problem ? (
+        <Group title="Aakhri masla (madad ke liye bhejein)">
+          <View style={{ padding: space(4) }}>
+            <Text selectable style={{ color: c.muted, fontSize: 12 }}>
+              {new Date(problem.at).toLocaleTimeString()} · {problem.text}
+            </Text>
+          </View>
+        </Group>
+      ) : null}
+
+      <Text style={{ color: c.muted, fontSize: 12, textAlign: 'center', marginBottom: space(10) }}>Cricket with Moosa</Text>
     </Screen>
   );
 }
