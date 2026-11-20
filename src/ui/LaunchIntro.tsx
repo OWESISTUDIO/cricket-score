@@ -1,14 +1,26 @@
-import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Platform, StyleSheet, View } from 'react-native';
-import { Text } from '@/ui/Text';
+import { useEffect, useMemo, useState } from 'react';
+import { Image, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 
+/*
+ * The opening, like a broadcast title: a dark stadium whose floodlights flicker on, a red ball
+ * bowled in with a trail, the bat smashing it (flash, shake, shockwaves, sparks), the ball flying
+ * at the viewer until it fills the screen red, then a gold medallion with the emblem spins in,
+ * CRICKET drops in letter by letter, "with Moosa" and a pulsing LIVE follow, gold dust drifts, and
+ * the whole thing zooms through into the app. One clock drives everything on the UI thread, so
+ * it runs at the screen's own refresh rate. A tap skips it; the OBS overlay page never shows it.
+ */
+
+const TOTAL = 3.6;
 const RED = '#C8102E';
 const GOLD = '#FFC93C';
-const native = Platform.OS !== 'web';
+const HIT = 1.1;
+const LETTERS = 'CRICKET'.split('');
+const EMBLEM = require('../../assets/images/intro-emblem.png') as number;
 
-/** The OBS overlay page must stay transparent, so it never shows the intro. */
 function wanted(): boolean {
-  if (native) return true;
+  if (Platform.OS !== 'web') return true;
   try {
     return !window.location.pathname.includes('/overlay/');
   } catch {
@@ -16,105 +28,340 @@ function wanted(): boolean {
   }
 }
 
-/**
- * The opening a player sees after the splash: a ball is bowled in, the bat swings and sends it
- * away, the name comes up with a pulsing LIVE tag, and the whole thing fades into the app.
- * About two and a half seconds; the app loads underneath meanwhile, and a tap skips it.
- */
+function seg(p: number, a: number, b: number) {
+  'worklet';
+  return Math.min(1, Math.max(0, (p - a) / (b - a)));
+}
+function eOut(t: number) {
+  'worklet';
+  return 1 - (1 - t) * (1 - t) * (1 - t);
+}
+function eIn(t: number) {
+  'worklet';
+  return t * t * t;
+}
+function back(t: number) {
+  'worklet';
+  const c = 1.9;
+  return 1 + (c + 1) * (t - 1) ** 3 + c * (t - 1) ** 2;
+}
+
+function rng(seed: number) {
+  let s = seed;
+  return () => {
+    s = (s + 0x6d2b79f5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+type P = SharedValue<number>;
+
+/** Where the bat meets the ball, from the centre of the screen. */
+const HX = -36;
+const HY = -40;
+
 export function LaunchIntro() {
   const [show, setShow] = useState(wanted);
-  const ball = useRef(new Animated.Value(0)).current; // 0 → 1 bowled in, 1 → 2 hit away
-  const bat = useRef(new Animated.Value(0)).current; // the swing
-  const flash = useRef(new Animated.Value(0)).current;
-  const words = useRef(new Animated.Value(0)).current;
-  const live = useRef(new Animated.Value(0)).current;
-  const out = useRef(new Animated.Value(1)).current;
+  const p = useSharedValue(0);
+  const { width: W, height: H } = useWindowDimensions();
 
   useEffect(() => {
     if (!show) return;
-    const t = (v: Animated.Value, toValue: number, duration: number, easing = Easing.out(Easing.cubic)) =>
-      Animated.timing(v, { toValue, duration, easing, useNativeDriver: native });
-    const pulse = Animated.loop(Animated.sequence([t(live, 1, 450, Easing.inOut(Easing.quad)), t(live, 0.35, 450, Easing.inOut(Easing.quad))]));
-    const run = Animated.sequence([
-      Animated.parallel([t(ball, 1, 650, Easing.in(Easing.quad)), Animated.sequence([Animated.delay(380), t(bat, 1, 270, Easing.in(Easing.cubic))])]),
-      Animated.parallel([
-        t(ball, 2, 520, Easing.out(Easing.quad)),
-        Animated.sequence([t(flash, 1, 80), t(flash, 0, 300)]),
-        t(bat, 1.15, 200),
-        Animated.sequence([Animated.delay(120), t(words, 1, 520, Easing.out(Easing.back(1.6)))]),
-      ]),
-      Animated.delay(800),
-      t(out, 0, 380, Easing.in(Easing.quad)),
-    ]);
-    pulse.start();
-    run.start(() => {
-      pulse.stop();
-      setShow(false);
-    });
-    return () => {
-      pulse.stop();
-      run.stop();
-    };
-  }, [show, ball, bat, flash, words, live, out]);
+    p.value = withTiming(TOTAL, { duration: TOTAL * 1000, easing: Easing.linear });
+    const done = setTimeout(() => setShow(false), TOTAL * 1000 + 60);
+    return () => clearTimeout(done);
+  }, [show, p]);
+
+  const sparks = useMemo(() => {
+    const r = rng(7);
+    return Array.from({ length: 30 }, () => ({ a: r() * Math.PI * 2, v: 260 + r() * 420, len: 14 + r() * 26, c: r() < 0.6 ? GOLD : r() < 0.5 ? '#FFFFFF' : '#FF8A3D' }));
+  }, []);
+  const dust = useMemo(() => {
+    const r = rng(21);
+    return Array.from({ length: 18 }, () => ({ x: (r() - 0.5) * W, y: (r() - 0.2) * H * 0.6, s: 2 + r() * 4, d: r() * 0.8, sp: 40 + r() * 80 }));
+  }, [W, H]);
+
+  // Shake after the hit, and the zoom-through at the end, on the whole stage.
+  const stage = useAnimatedStyle(() => {
+    const k = seg(p.value, HIT, HIT + 0.38);
+    const shake = k > 0 && k < 1 ? Math.sin(p.value * 95) * 14 * (1 - k) : 0;
+    const out = seg(p.value, TOTAL - 0.42, TOTAL);
+    return { opacity: 1 - out, transform: [{ translateX: shake }, { translateY: shake * 0.5 }, { scale: 1 + eIn(out) * 0.35 }] };
+  });
+  const redBg = useAnimatedStyle(() => ({ opacity: seg(p.value, 1.36, 1.56) }));
+  const flash = useAnimatedStyle(() => {
+    const v = p.value;
+    return { opacity: v < HIT ? 0 : v < HIT + 0.04 ? 0.95 : 0.95 * (1 - seg(v, HIT + 0.04, HIT + 0.3)) };
+  });
 
   if (!show) return null;
-
-  const ballX = ball.interpolate({ inputRange: [0, 1, 2], outputRange: [-170, 18, 260] });
-  const ballY = ball.interpolate({ inputRange: [0, 1, 2], outputRange: [210, 40, -360] });
-  const ballScale = ball.interpolate({ inputRange: [0, 1, 2], outputRange: [0.6, 1, 0.35] });
-  const ballSpin = ball.interpolate({ inputRange: [0, 2], outputRange: ['0deg', '900deg'] });
-  const swing = bat.interpolate({ inputRange: [0, 1, 1.15], outputRange: ['-75deg', '30deg', '42deg'] });
+  const cx = W / 2;
+  const cy = H / 2;
 
   return (
-    <Animated.View style={[StyleSheet.absoluteFill, styles.root, { opacity: out }]} onTouchEnd={() => setShow(false)}>
-      <View style={styles.glow} />
-      <View style={styles.stage}>
-        {/* The bat swings about its handle at the bottom. */}
-        <Animated.View style={[styles.batPivot, { transform: [{ translateY: 70 }, { rotate: swing }, { translateY: -70 }] }]}>
-          <View style={styles.blade}>
-            <View style={styles.spine} />
-          </View>
-          <View style={styles.handle}>
-            {[0, 1, 2, 3].map((i) => (
-              <View key={i} style={styles.grip} />
-            ))}
-          </View>
+    <Animated.View style={[StyleSheet.absoluteFill, styles.root, stage]}>
+      <Pressable style={StyleSheet.absoluteFill} onPress={() => setShow(false)}>
+        {/* Night stadium, then the brand red. */}
+        <LinearGradient colors={['#05070F', '#101833', '#1B0A14']} style={StyleSheet.absoluteFill} />
+        <Animated.View style={[StyleSheet.absoluteFill, redBg]}>
+          <LinearGradient colors={['#E8253F', RED, '#8E0A1F']} locations={[0, 0.5, 1]} style={StyleSheet.absoluteFill} />
+          <Rays p={p} cx={cx} cy={cy} />
         </Animated.View>
-        <Animated.View style={[styles.ball, { transform: [{ translateX: ballX }, { translateY: ballY }, { scale: ballScale }, { rotate: ballSpin }] }]}>
-          <View style={styles.seam} />
-          <View style={styles.shine} />
-        </Animated.View>
-        <Animated.View pointerEvents="none" style={[styles.flash, { opacity: flash }]} />
-      </View>
 
-      <Animated.View style={{ alignItems: 'center', opacity: words, transform: [{ translateY: words.interpolate({ inputRange: [0, 1], outputRange: [40, 0] }) }] }}>
-        <View style={styles.liveTag}>
-          <Animated.View style={[styles.liveDot, { opacity: live }]} />
-          <Text style={styles.liveText}>LIVE</Text>
+        <Floodlight p={p} side={-1} W={W} H={H} />
+        <Floodlight p={p} side={1} W={W} H={H} />
+
+        {dust.map((d, i) => (
+          <Dust key={i} p={p} cx={cx} cy={cy} {...d} />
+        ))}
+
+        {/* The delivery, the shot, the ball through the screen. */}
+        {[4, 3, 2, 1].map((k) => (
+          <Ball key={k} p={p} cx={cx} cy={cy} lag={k * 0.035} ghost />
+        ))}
+        <Bat p={p} cx={cx} cy={cy} />
+        <Ring p={p} cx={cx} cy={cy} delay={0} colour={GOLD} />
+        <Ring p={p} cx={cx} cy={cy} delay={0.08} colour="#FFFFFF" />
+        {sparks.map((s, i) => (
+          <Spark key={i} p={p} cx={cx} cy={cy} {...s} />
+        ))}
+        <Ball p={p} cx={cx} cy={cy} lag={0} />
+
+        {/* The title. */}
+        <Medallion p={p} cx={cx} cy={cy} />
+        <View style={[styles.titleRow, { top: cy + 92, width: W }]}>
+          {LETTERS.map((ch, i) => (
+            <Letter key={i} p={p} ch={ch} i={i} />
+          ))}
         </View>
-        <Text style={styles.title}>CRICKET</Text>
+        <Sub p={p} cx={cx} cy={cy} W={W} />
+        <Live p={p} cx={cx} cy={cy} />
+
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#FFF' }, flash]} />
+      </Pressable>
+    </Animated.View>
+  );
+}
+
+function Floodlight({ p, side, W, H }: { p: P; side: 1 | -1; W: number; H: number }) {
+  const beamW = W * 0.34;
+  const s = useAnimatedStyle(() => {
+    const v = p.value;
+    // Flicker on like real floodlights, then settle softer once the screen goes red.
+    const on = v < 0.08 ? 0 : v < 0.12 ? 1 : v < 0.17 ? 0.15 : v < 0.22 ? 0.9 : v < 0.26 ? 0.4 : 1;
+    return { opacity: on * (1 - 0.7 * seg(v, 1.4, 1.6)) };
+  });
+  return (
+    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s]}>
+      <View
+        style={{
+          position: 'absolute',
+          top: -20,
+          left: side < 0 ? 44 - beamW / 2 : W - 44 - beamW / 2,
+          width: beamW,
+          height: H * 1.4,
+          opacity: 0.85,
+          transform: [{ translateY: -H * 0.7 }, { rotate: `${String(side * -24)}deg` }, { translateY: H * 0.7 }],
+        }}
+      >
+        {/* A soft shaft: bright in the middle, fading to the sides and further down. */}
+        <LinearGradient colors={['rgba(255,255,235,0)', 'rgba(255,255,235,0.38)', 'rgba(255,255,235,0)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
+        <LinearGradient colors={['rgba(5,7,15,0)', 'rgba(5,7,15,0.15)', 'rgba(5,7,15,0.85)']} style={StyleSheet.absoluteFill} />
+      </View>
+      <View style={[styles.lamp, { left: side < 0 ? 14 : W - 74 }]}>
+        {[0, 1, 2].map((i) => (
+          <View key={i} style={styles.lampDot} />
+        ))}
+      </View>
+    </Animated.View>
+  );
+}
+
+function Rays({ p, cx, cy }: { p: P; cx: number; cy: number }) {
+  const size = Math.max(cx, cy) * 3;
+  const s = useAnimatedStyle(() => ({ transform: [{ rotate: `${String(p.value * 14)}deg` }] }));
+  return (
+    <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: cx - size / 2, top: cy - 40 - size / 2, width: size, height: size, alignItems: 'center', justifyContent: 'center' }, s]}>
+      {[0, 22.5, 45, 67.5, 90, 112.5, 135, 157.5].map((d) => (
+        <View key={d} style={{ position: 'absolute', width: 54, height: size, backgroundColor: 'rgba(255,255,255,0.06)', transform: [{ rotate: `${String(d)}deg` }] }} />
+      ))}
+    </Animated.View>
+  );
+}
+
+function Ball({ p, cx, cy, lag, ghost }: { p: P; cx: number; cy: number; lag: number; ghost?: boolean }) {
+  const R = 30;
+  const s = useAnimatedStyle(() => {
+    const v = p.value - lag;
+    if (v < 0.42) return { opacity: 0 };
+    if (v < HIT) {
+      // Bowled in from far away, dipping and growing.
+      const k = eIn(seg(v, 0.42, HIT));
+      const x = 70 + (HX - 70) * k;
+      const y = -150 + (HY + 150) * k - Math.sin(k * Math.PI) * 40;
+      return { opacity: ghost ? 0.22 : 1, transform: [{ translateX: x }, { translateY: y }, { scale: 0.18 + 0.82 * k }, { rotate: `${String(v * 900)}deg` }] };
+    }
+    if (ghost) return { opacity: 0 };
+    // Hit: straight at the viewer until it fills the screen.
+    const k = eIn(seg(v, HIT, 1.56));
+    return { opacity: 1 - seg(v, 1.52, 1.62), transform: [{ translateX: HX * (1 - k) }, { translateY: HY * (1 - k) }, { scale: 1 + 34 * k }, { rotate: `${String(v * 600)}deg` }] };
+  });
+  return (
+    <Animated.View pointerEvents="none" style={[styles.ball, { left: cx - R, top: cy - R, width: R * 2, height: R * 2, borderRadius: R }, s]}>
+      <LinearGradient colors={['#E33A3A', '#B3121B', '#6E0710']} start={{ x: 0.2, y: 0.1 }} end={{ x: 0.9, y: 1 }} style={StyleSheet.absoluteFill} />
+      <View style={styles.seam} />
+      <View style={styles.ballShine} />
+    </Animated.View>
+  );
+}
+
+function Bat({ p, cx, cy }: { p: P; cx: number; cy: number }) {
+  const L = 300;
+  const s = useAnimatedStyle(() => {
+    const v = p.value;
+    const swing = v < 0.88 ? -118 : v < HIT ? -118 + 128 * eIn(seg(v, 0.88, HIT)) : 10 + 32 * eOut(seg(v, HIT, 1.4));
+    return {
+      opacity: seg(v, 0.55, 0.8) * (1 - seg(v, 1.3, 1.5)),
+      transform: [{ translateY: L / 2 }, { rotate: `${String(swing)}deg` }, { translateY: -L / 2 }],
+    };
+  });
+  return (
+    <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: cx - 58 - 30, top: cy + 200 - L, width: 60, height: L, alignItems: 'center' }, s]}>
+      <View style={styles.blade}>
+        <LinearGradient colors={['#FBE8C2', '#EFD29A', '#D9B375']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
+        <View style={styles.spine} />
+        <View style={styles.sticker} />
+      </View>
+      <View style={styles.handle}>
+        {[0, 1, 2, 3, 4].map((i) => (
+          <View key={i} style={styles.grip} />
+        ))}
+      </View>
+    </Animated.View>
+  );
+}
+
+function Ring({ p, cx, cy, delay, colour }: { p: P; cx: number; cy: number; delay: number; colour: string }) {
+  const s = useAnimatedStyle(() => {
+    const k = seg(p.value, HIT + delay, HIT + delay + 0.55);
+    return { opacity: k <= 0 || k >= 1 ? 0 : 1 - k, transform: [{ scale: 0.2 + eOut(k) * 9 }] };
+  });
+  return <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: cx + HX - 30, top: cy + HY - 30, width: 60, height: 60, borderRadius: 30, borderWidth: 3, borderColor: colour }, s]} />;
+}
+
+function Spark({ p, cx, cy, a, v, len, c }: { p: P; cx: number; cy: number; a: number; v: number; len: number; c: string }) {
+  const s = useAnimatedStyle(() => {
+    const k = seg(p.value, HIT, HIT + 0.7);
+    if (k <= 0 || k >= 1) return { opacity: 0 };
+    const d = eOut(k) * v;
+    const x = Math.cos(a) * d;
+    const y = Math.sin(a) * d + 260 * k * k;
+    return { opacity: 1 - k, transform: [{ translateX: x }, { translateY: y }, { rotate: `${String((a * 180) / Math.PI)}deg` }, { scaleX: 1 - k * 0.6 }] };
+  });
+  return <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: cx + HX - len / 2, top: cy + HY - 2, width: len, height: 4, borderRadius: 2, backgroundColor: c }, s]} />;
+}
+
+function Dust({ p, cx, cy, x, y, s: size, d, sp }: { p: P; cx: number; cy: number; x: number; y: number; s: number; d: number; sp: number }) {
+  const st = useAnimatedStyle(() => {
+    const k = seg(p.value, 1.6 + d * 0.5, TOTAL);
+    return { opacity: k <= 0 ? 0 : (0.4 + 0.6 * Math.abs(Math.sin(p.value * 6 + d * 10))) * (1 - k * 0.5), transform: [{ translateY: -sp * k * 3 }] };
+  });
+  return <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: cx + x, top: cy + y, width: size, height: size, borderRadius: size, backgroundColor: GOLD }, st]} />;
+}
+
+function Medallion({ p, cx, cy }: { p: P; cx: number; cy: number }) {
+  const D = 176;
+  const s = useAnimatedStyle(() => {
+    const k = seg(p.value, 1.5, 1.95);
+    return { opacity: k > 0 ? 1 : 0, transform: [{ scale: k <= 0 ? 0 : back(k) }, { rotate: `${String(-160 * (1 - eOut(k)))}deg` }] };
+  });
+  const glow = useAnimatedStyle(() => {
+    const k = seg(p.value, 1.7, 2.1);
+    return { opacity: k * (0.55 + 0.25 * Math.sin(p.value * 7)), transform: [{ scale: 1 + 0.08 * Math.sin(p.value * 7) }] };
+  });
+  const shine = useAnimatedStyle(() => ({ transform: [{ translateX: -D + seg(p.value, 2.05, 2.55) * D * 2.2 }, { rotate: '20deg' }] }));
+  return (
+    <>
+      <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: cx - D * 0.75, top: cy - 70 - D * 0.75, width: D * 1.5, height: D * 1.5, borderRadius: D, backgroundColor: 'rgba(255,201,60,0.28)' }, glow]} />
+      <Animated.View pointerEvents="none" style={[styles.medal, { left: cx - D / 2, top: cy - 70 - D / 2, width: D, height: D, borderRadius: D / 2 }, s]}>
+        <LinearGradient colors={['#2A0910', '#7A0A1C', '#C8102E']} start={{ x: 0.5, y: 1 }} end={{ x: 0.5, y: 0 }} style={StyleSheet.absoluteFill} />
+        <Image source={EMBLEM} style={{ width: D * 0.86, height: D * 0.86 }} />
+        <Animated.View style={[styles.shine, { height: D * 1.6 }, shine]} />
+      </Animated.View>
+    </>
+  );
+}
+
+function Letter({ p, ch, i }: { p: P; ch: string; i: number }) {
+  const s = useAnimatedStyle(() => {
+    const k = seg(p.value, 1.85 + i * 0.055, 2.2 + i * 0.055);
+    return { opacity: Math.min(1, k * 3), transform: [{ translateY: -70 * (1 - eOut(k)) }, { scale: 2 - back(k) }] };
+  });
+  return (
+    <Animated.View style={s}>
+      <Text style={styles.letter}>{ch}</Text>
+    </Animated.View>
+  );
+}
+
+function Sub({ p, cx, cy, W }: { p: P; cx: number; cy: number; W: number }) {
+  const s = useAnimatedStyle(() => {
+    const k = seg(p.value, 2.35, 2.7);
+    return { opacity: k, transform: [{ translateY: 16 * (1 - eOut(k)) }] };
+  });
+  const bar = useAnimatedStyle(() => ({ transform: [{ scaleX: eOut(seg(p.value, 2.3, 2.65)) }] }));
+  return (
+    <>
+      <Animated.View style={[{ position: 'absolute', left: cx - 80, top: cy + 160, width: 160, height: 4, borderRadius: 2, backgroundColor: GOLD }, bar]} />
+      <Animated.View style={[{ position: 'absolute', top: cy + 168, width: W, alignItems: 'center' }, s]}>
         <Text style={styles.sub}>with Moosa</Text>
       </Animated.View>
+    </>
+  );
+}
+
+function Live({ p, cx, cy }: { p: P; cx: number; cy: number }) {
+  const s = useAnimatedStyle(() => {
+    const k = seg(p.value, 2.5, 2.8);
+    return { opacity: k, transform: [{ scale: k <= 0 ? 0.3 : back(k) }] };
+  });
+  const dot = useAnimatedStyle(() => ({ opacity: 0.35 + 0.65 * Math.abs(Math.cos(p.value * 5)) }));
+  const ripple = useAnimatedStyle(() => {
+    const k = (p.value * 1.6) % 1;
+    return { opacity: p.value < 2.6 ? 0 : 1 - k, transform: [{ scaleX: 1 + k * 0.5 }, { scaleY: 1 + k * 0.9 }] };
+  });
+  return (
+    <Animated.View style={[{ position: 'absolute', left: cx - 52, top: cy + 222, width: 104, height: 36, alignItems: 'center', justifyContent: 'center' }, s]}>
+      <Animated.View style={[styles.liveRipple, ripple]} />
+      <View style={styles.live}>
+        <Animated.View style={[styles.liveDot, dot]} />
+        <Text style={styles.liveText}>LIVE</Text>
+      </View>
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { backgroundColor: RED, alignItems: 'center', justifyContent: 'center', zIndex: 1000, elevation: 1000 },
-  glow: { position: 'absolute', top: -260, left: -120, right: -120, height: 520, borderRadius: 400, backgroundColor: 'rgba(255,255,255,0.10)' },
-  stage: { width: 260, height: 260, alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
-  batPivot: { position: 'absolute', alignItems: 'center', left: 80, top: 20 },
-  blade: { width: 42, height: 150, borderRadius: 18, backgroundColor: '#F2D6A0', borderWidth: 3, borderColor: '#C49658', alignItems: 'center', paddingVertical: 14 },
-  spine: { width: 3, flex: 1, backgroundColor: '#D6B074', borderRadius: 2 },
-  handle: { width: 16, height: 62, borderRadius: 8, backgroundColor: '#1E1E22', marginTop: -2, justifyContent: 'space-evenly', alignItems: 'center' },
-  grip: { width: 16, height: 3, backgroundColor: '#4A4A50', transform: [{ rotate: '-18deg' }] },
-  ball: { position: 'absolute', width: 54, height: 54, borderRadius: 27, backgroundColor: '#FFF', overflow: 'hidden', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 6 },
-  seam: { height: 9, marginHorizontal: -4, borderTopWidth: 2, borderBottomWidth: 2, borderStyle: 'dashed', borderColor: '#D10F25', transform: [{ rotate: '-30deg' }] },
-  shine: { position: 'absolute', top: 9, left: 11, width: 13, height: 9, borderRadius: 6, backgroundColor: 'rgba(209,15,37,0.25)' },
-  flash: { position: 'absolute', width: 160, height: 160, borderRadius: 80, backgroundColor: 'rgba(255,255,255,0.55)', left: 110, top: 30 },
-  liveTag: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FFF', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 5, marginBottom: 10 },
+  root: { zIndex: 1000, elevation: 1000, overflow: 'hidden', backgroundColor: '#05070F' },
+  lamp: { position: 'absolute', top: 18, width: 60, flexDirection: 'row', justifyContent: 'space-between' },
+  lampDot: { width: 14, height: 14, borderRadius: 7, backgroundColor: '#FFFDE8', shadowColor: '#FFF', shadowOpacity: 1, shadowRadius: 12, elevation: 8 },
+  ball: { position: 'absolute', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  seam: { position: 'absolute', width: '120%', height: 9, borderTopWidth: 2, borderBottomWidth: 2, borderStyle: 'dashed', borderColor: '#F7E6C4', transform: [{ rotate: '-28deg' }] },
+  ballShine: { position: 'absolute', top: 8, left: 10, width: 16, height: 10, borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.45)' },
+  blade: { width: 56, height: 215, borderRadius: 22, overflow: 'hidden', borderWidth: 3, borderColor: '#B98A4E', alignItems: 'center' },
+  spine: { position: 'absolute', top: 18, bottom: 18, width: 4, borderRadius: 2, backgroundColor: 'rgba(160,110,50,0.35)' },
+  sticker: { position: 'absolute', top: 36, width: 40, height: 46, borderRadius: 6, backgroundColor: RED },
+  handle: { width: 22, height: 88, borderRadius: 11, backgroundColor: '#17171B', marginTop: -3, justifyContent: 'space-evenly', alignItems: 'center' },
+  grip: { width: 22, height: 3, backgroundColor: '#45454D', transform: [{ rotate: '-20deg' }] },
+  medal: { position: 'absolute', overflow: 'hidden', alignItems: 'center', justifyContent: 'center', borderWidth: 5, borderColor: GOLD },
+  shine: { position: 'absolute', width: 34, backgroundColor: 'rgba(255,255,255,0.45)' },
+  titleRow: { position: 'absolute', left: 0, flexDirection: 'row', justifyContent: 'center' },
+  letter: { color: '#FFF', fontFamily: 'Poppins_800ExtraBold', fontSize: 50, letterSpacing: 3, textShadowColor: 'rgba(0,0,0,0.35)', textShadowOffset: { width: 0, height: 4 }, textShadowRadius: 10 },
+  sub: { color: GOLD, fontFamily: 'Poppins_700Bold', fontSize: 24 },
+  live: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: '#FFF', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 5 },
+  liveRipple: { position: 'absolute', width: 96, height: 32, borderRadius: 999, borderWidth: 2, borderColor: '#FFF' },
   liveDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#E5383B' },
-  liveText: { color: '#D10F25', fontWeight: '900', fontSize: 15, letterSpacing: 1 },
-  title: { color: '#FFF', fontWeight: '900', fontSize: 46, letterSpacing: 2 },
-  sub: { color: GOLD, fontWeight: '700', fontSize: 24, marginTop: -6 },
+  liveText: { color: '#D10F25', fontFamily: 'Poppins_800ExtraBold', fontSize: 15, letterSpacing: 1 },
 });
