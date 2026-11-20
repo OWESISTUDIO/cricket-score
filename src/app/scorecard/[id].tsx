@@ -28,7 +28,7 @@ export default function Scorecard() {
   const r = state.result;
   const result = r
     ? r.kind === 'won'
-      ? `${state.setup.teams[r.winner].name} jeet gaye — ${String(r.margin)} ${r.by === 'runs' ? 'run' : 'wicket'} se`
+      ? `${state.setup.teams[r.winner].name} won by ${String(r.margin)} ${r.by === 'runs' ? (r.margin === 1 ? 'run' : 'runs') : r.margin === 1 ? 'wicket' : 'wickets'}`
       : r.kind === 'tie'
         ? 'Match tie'
         : 'No result'

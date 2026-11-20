@@ -1,11 +1,11 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { battingAverage, economy, playerStats, strikeRate } from '@/engine/stats';
 import { PlayerVideos } from '@/scoring/PlayerVideos';
 import { stateOf, useMatches } from '@/store/matches';
-import { Empty, Screen } from '@/ui/kit';
+import { Empty, Screen, Segmented } from '@/ui/kit';
 import { Rise } from '@/ui/Motion';
 import { Text } from '@/ui/Text';
 import { space } from '@/ui/tokens';
@@ -14,9 +14,13 @@ const same = (a: string, b: string) => a.trim().replace(/\s+/g, ' ').toLowerCase
 
 /** One player across every match on this phone: their numbers, then their videos. */
 export default function Player() {
-  const { name: raw } = useLocalSearchParams<{ name: string }>();
+  const { name: raw, match: fromMatch } = useLocalSearchParams<{ name: string; match?: string }>();
   const name = decodeURIComponent(raw ?? '');
-  const matches = useMatches();
+  const all = useMatches();
+  // Opened from a match: that match first, with a switch to every match.
+  const [scope, setScope] = useState<'match' | 'all'>(fromMatch ? 'match' : 'all');
+  const matchId = scope === 'match' ? fromMatch : undefined;
+  const matches = useMemo(() => (matchId ? all.filter((m) => m.setup.id === matchId) : all), [all, matchId]);
   const s = useMemo(() => playerStats(matches.map(stateOf)).find((p) => same(p.name, name)), [matches, name]);
 
   if (!s) {
@@ -43,6 +47,18 @@ export default function Player() {
   return (
     <Screen>
       <Stack.Screen options={{ title: s.name }} />
+      {fromMatch ? (
+        <View style={{ marginBottom: space(3) }}>
+          <Segmented<'match' | 'all'>
+            value={scope}
+            onChange={setScope}
+            options={[
+              { value: 'match', label: 'This match' },
+              { value: 'all', label: 'All matches' },
+            ]}
+          />
+        </View>
+      ) : null}
       <Rise i={0}>
         <LinearGradient colors={['#EC2A45', '#C8102E', '#8E0A1F']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ borderRadius: 24, padding: space(5), gap: space(3), marginBottom: space(4) }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
@@ -71,7 +87,7 @@ export default function Player() {
         </LinearGradient>
       </Rise>
       <Rise i={1}>
-        <PlayerVideos name={s.name} />
+        <PlayerVideos name={s.name} {...(matchId ? { matchId } : {})} />
       </Rise>
     </Screen>
   );

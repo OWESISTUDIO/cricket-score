@@ -14,7 +14,7 @@ const sr = (runs: number, balls: number) => (balls > 0 ? ((runs * 100) / balls).
  * table (R B 4s 6s SR) with the top scorer marked, extras and total, fall of wickets, who did not
  * bat, and the bowling table (O M R W ECON) with the best bowler marked.
  */
-export function InningsCard({ state, inn, colour }: { state: MatchState; inn: InningsState; colour?: string }) {
+export function InningsCard({ state, inn, colour, part = 'all' }: { state: MatchState; inn: InningsState; colour?: string; part?: 'all' | 'batting' | 'bowling' }) {
   const c = useColors();
   const band = colour ?? c.primary;
   const names = new Map(state.setup.teams.flatMap((t) => t.players.map((p) => [p.id, p.name] as const)));
@@ -36,17 +36,27 @@ export function InningsCard({ state, inn, colour }: { state: MatchState; inn: In
       {/* Team band */}
       <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: band, paddingHorizontal: space(4), paddingVertical: 10 }}>
         <Text style={[cond, { color: readableOn(band), fontWeight: '900', fontSize: 17, letterSpacing: 1, flex: 1 }]} numberOfLines={1}>
-          {state.setup.teams[inn.batting].name.toUpperCase()}
+          {part === 'bowling' ? `${state.setup.teams[inn.batting === 0 ? 1 : 0].name.toUpperCase()} · BOWLING` : part === 'batting' ? `${state.setup.teams[inn.batting].name.toUpperCase()} · BATTING` : state.setup.teams[inn.batting].name.toUpperCase()}
         </Text>
-        <Text style={[cond, TABULAR, { color: readableOn(band), fontWeight: '900', fontSize: 22 }]}>
-          {inn.runs}-{inn.wickets}
-        </Text>
-        <Text style={[cond, TABULAR, { color: readableOn(band), fontWeight: '700', fontSize: 13, marginLeft: 6, opacity: 0.85 }]}>
-          ({oversText(inn.legalBalls, bpo)} OV)
-        </Text>
+        {part === 'bowling' ? (
+          <Text style={[cond, TABULAR, { color: readableOn(band), fontWeight: '700', fontSize: 13, opacity: 0.9 }]}>
+            {state.setup.teams[inn.batting].short} {inn.runs}-{inn.wickets} ({oversText(inn.legalBalls, bpo)})
+          </Text>
+        ) : (
+          <>
+            <Text style={[cond, TABULAR, { color: readableOn(band), fontWeight: '900', fontSize: 22 }]}>
+              {inn.runs}-{inn.wickets}
+            </Text>
+            <Text style={[cond, TABULAR, { color: readableOn(band), fontWeight: '700', fontSize: 13, marginLeft: 6, opacity: 0.85 }]}>
+              ({oversText(inn.legalBalls, bpo)} OV)
+            </Text>
+          </>
+        )}
       </View>
 
       <View style={{ paddingHorizontal: space(4), paddingTop: space(3), paddingBottom: space(4) }}>
+        {part !== 'bowling' ? (
+        <>
         {/* Batting */}
         <View style={{ flexDirection: 'row', paddingBottom: 6 }}>
           <Text style={[head, { flex: 1 }]}>BATTING</Text>
@@ -118,9 +128,12 @@ export function InningsCard({ state, inn, colour }: { state: MatchState; inn: In
           </View>
         ) : null}
 
+        </>
+        ) : null}
+
         {/* Bowling */}
-        {inn.bowlers.length ? (
-          <View style={{ marginTop: space(4) }}>
+        {part !== 'batting' && inn.bowlers.length ? (
+          <View style={{ marginTop: part === 'bowling' ? 0 : space(4) }}>
             <View style={{ flexDirection: 'row', paddingBottom: 6 }}>
               <Text style={[head, { flex: 1 }]}>BOWLING</Text>
               {['O', 'M', 'R', 'W', 'ECON'].map((h) => (

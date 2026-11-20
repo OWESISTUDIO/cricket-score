@@ -1,9 +1,10 @@
+import { useState } from 'react';
 import { View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { chipFor, stripFor } from '@/design/scoreModel';
 import { oversText } from '@/engine/replay';
 import type { MatchEvent, MatchState, PlayerId } from '@/engine/types';
-import { Badge, Card, TeamDot } from '@/ui/kit';
+import { Badge, Card, Segmented, TeamDot } from '@/ui/kit';
 import { Text } from '@/ui/Text';
 import { space, useColors } from '@/ui/tokens';
 import { CommentaryFeed } from './CommentaryFeed';
@@ -27,14 +28,30 @@ export function MatchCentre({
   colours: [string, string];
 }) {
   const c = useColors();
+  // Scorecard team by team: one team's batting, then the same team's bowling.
+  const [team, setTeam] = useState<0 | 1>(state.result ? state.setup.battingFirst : state.current.batting);
   if (tab === 'scorecard') {
     const played = state.innings.filter((i) => i.order.length > 0);
+    const batInn = played.find((i) => i.batting === team);
+    const bowlInn = played.find((i) => i.batting !== team);
     return (
       <View>
-        {played.map((inn, i) => (
-          <InningsCard key={i} state={state} inn={inn} colour={colours[inn.batting]} />
-        ))}
-        {played.length === 0 ? <EmptyNote text="No balls yet." /> : null}
+        {played.length === 0 ? (
+          <EmptyNote text="No balls yet." />
+        ) : (
+          <>
+            <Segmented<'0' | '1'>
+              value={team === 0 ? '0' : '1'}
+              onChange={(v) => setTeam(v === '0' ? 0 : 1)}
+              options={[
+                { value: '0', label: state.setup.teams[0].name },
+                { value: '1', label: state.setup.teams[1].name },
+              ]}
+            />
+            {batInn ? <InningsCard state={state} inn={batInn} colour={colours[team]} part="batting" /> : <EmptyNote text={`${state.setup.teams[team].name} have not batted yet.`} />}
+            {bowlInn ? <InningsCard state={state} inn={bowlInn} colour={colours[team]} part="bowling" /> : null}
+          </>
+        )}
         <Manhattan state={state} colours={colours} />
       </View>
     );

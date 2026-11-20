@@ -62,7 +62,7 @@ export function Manhattan({ state, colours }: { state: MatchState; colours: [str
         ))}
       </View>
       <Text style={{ color: c.muted, fontSize: 11, marginTop: 6 }}>
-        Har bar ek over ke runs · <Text style={{ color: c.danger }}>●</Text> wicket · sab se bara over {highest} runs
+        Runs in each over · <Text style={{ color: c.danger }}>●</Text> wicket · best over {highest} runs
       </Text>
     </View>
   );

@@ -12,6 +12,7 @@ import { ShareImages } from '@/scoring/ShareImage';
 import { TeamSheet } from '@/team/TeamSheet';
 import { stateOf, useMatch } from '@/store/matches';
 import { MatchCentre } from '@/scoring/MatchCentre';
+import { MatchPlayers } from '@/scoring/MatchPlayers';
 import { setVoicePrefs, useVoiceCommentary, useVoicePrefs, VoiceControls } from '@/scoring/Voice';
 import { QrCode } from '@/ui/QrCode';
 import { DEFAULT_RULES, type MatchEvent, type MatchSetup } from '@/engine/types';
@@ -28,7 +29,7 @@ export default function Scoring() {
   const match = useMatch(id);
   const state = useMemo(() => (match ? stateOf(match) : null), [match]);
   const [note, setNote] = useState<string | null>(null);
-  const [tab, setTab] = useState<'scoring' | 'scorecard' | 'commentary'>('scoring');
+  const [tab, setTab] = useState<'scoring' | 'scorecard' | 'players' | 'commentary'>('scoring');
   const [qrOpen, setQrOpen] = useState(false);
   const [obsOpen, setObsOpen] = useState(false);
   const [obsCopied, setObsCopied] = useState(false);
@@ -111,7 +112,8 @@ export default function Scoring() {
           options={[
             { value: 'scoring', label: 'Scoring' },
             { value: 'scorecard', label: 'Scorecard' },
-            { value: 'commentary', label: 'Commentary' },
+            { value: 'players', label: 'Players' },
+            { value: 'commentary', label: 'Balls' },
           ]}
         />
         {tab === 'scoring' ? (
@@ -120,6 +122,8 @@ export default function Scoring() {
             <PotmCard state={state} />
             <ScoringPanel match={match} state={state} />
           </>
+        ) : tab === 'players' ? (
+          <MatchPlayers match={match} state={state} />
         ) : (
           <MatchCentre tab={tab} state={state} events={match.events} colours={match.teamColours} />
         )}

@@ -214,7 +214,7 @@ export function ShareImages({ visible, onClose, state, colours, link }: { visibl
         const perm = await MediaLibrary.requestPermissionsAsync(true);
         if (!perm.granted) return 'Gallery permission needed. Each image also has a Share button.';
         for (const k of keys) await MediaLibrary.saveToLibraryAsync(await capture(k));
-        return `${String(keys.length)} tasveerein gallery mein save ho gayin. WhatsApp mein ek saath chun kar bhejein.`;
+        return `${String(keys.length)} images saved to the gallery. Pick them together in WhatsApp.`;
       }
       const files = await webFiles(keys);
       if (navigator.canShare?.({ files })) {
@@ -222,7 +222,7 @@ export function ShareImages({ visible, onClose, state, colours, link }: { visibl
         return null;
       }
       download(files);
-      return `${String(files.length)} tasveerein download ho gayin.`;
+      return `${String(files.length)} images downloaded.`;
     });
 
   return (
@@ -278,7 +278,7 @@ function download(files: File[]) {
 }
 
 /** The button that opens all the match pictures. */
-export function ShareImageButton({ state, colours, link, label = 'Scorecard tasveerein (WhatsApp)' }: { state: MatchState; colours: [string, string]; link?: string; label?: string }) {
+export function ShareImageButton({ state, colours, link, label = 'Scorecard images (WhatsApp)' }: { state: MatchState; colours: [string, string]; link?: string; label?: string }) {
   const c = useColors();
   const [open, setOpen] = useState(false);
   return (

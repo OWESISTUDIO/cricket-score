@@ -13,7 +13,6 @@ const TABS: Array<{ id: Tab; label: string; icon: keyof typeof Ionicons.glyphMap
   { id: 'home', label: 'Home', icon: 'home-outline', on: 'home', href: '/' },
   { id: 'matches', label: 'Matches', icon: 'baseball-outline', on: 'baseball', href: '/matches' },
   { id: 'tournaments', label: 'Tournaments', icon: 'trophy-outline', on: 'trophy', href: '/tournaments' },
-  { id: 'players', label: 'Players', icon: 'people-outline', on: 'people', href: '/stats' },
 ];
 
 /** Desktop and big tablets get a side rail; phones a floating bar at the bottom. */
@@ -27,7 +26,7 @@ const go = (href: string) => router.replace(href as never);
 /** Floating navy bar at the bottom with a raised red-and-gold "new match" button in the middle. */
 export function BottomNav({ active }: { active: Tab }) {
   const insets = useSafeAreaInsets();
-  const items = [TABS[0], TABS[1], null, TABS[2], TABS[3]];
+  const items = [TABS[0], TABS[1], null, TABS[2]];
   return (
     <View pointerEvents="box-none" style={{ position: 'absolute', left: space(4), right: space(4), bottom: Math.max(insets.bottom, space(3)) + 4, alignItems: 'center' }}>
       <LinearGradient

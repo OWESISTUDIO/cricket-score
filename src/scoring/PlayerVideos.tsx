@@ -24,9 +24,10 @@ function label(c: PlayerClip, side: Side): string {
  * One player's videos from every match recorded on this phone: batting (their 4s, 6s and how
  * they got out) or bowling (wickets they took), each as a clip, all as highlights, or a reel.
  */
-export function PlayerVideos({ name }: { name: string }) {
+export function PlayerVideos({ name, matchId }: { name: string; matchId?: string }) {
   const c = useColors();
-  const matches = useMatches();
+  const all = useMatches();
+  const matches = useMemo(() => (matchId ? all.filter((m) => m.setup.id === matchId) : all), [all, matchId]);
   const [side, setSide] = useState<Side>('bat');
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);

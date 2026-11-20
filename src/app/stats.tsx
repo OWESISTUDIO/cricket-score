@@ -28,8 +28,8 @@ export default function Stats() {
       : [String(s.wickets), economy(s).toFixed(1), s.bestRuns < 0 ? '-' : `${String(s.bestWickets)}/${String(s.bestRuns)}`];
 
   return (
-    <Screen nav="players">
-      <Title sub="All matches on this phone">Players</Title>
+    <Screen nav="matches">
+      <Title sub="Every match on this phone">All players</Title>
       <Segmented
         value={tab}
         onChange={setTab}

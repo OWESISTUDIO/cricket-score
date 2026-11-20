@@ -3,7 +3,7 @@ import { Text } from '@/ui/Text';
 import { useColors } from '@/ui/tokens';
 
 /** Videos are cut on the phone that recorded the matches. */
-export function PlayerVideos(_props: { name: string }) {
+export function PlayerVideos(_props: { name: string; matchId?: string }) {
   const c = useColors();
   return (
     <Card style={{ gap: 6 }}>

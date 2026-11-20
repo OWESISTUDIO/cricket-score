@@ -1,12 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
 import { useState } from 'react';
-import { View, useWindowDimensions } from 'react-native';
+import { Pressable, View, useWindowDimensions } from 'react-native';
 import { stateOf, useMatches } from '@/store/matches';
 import { Empty, Screen, Segmented, Title } from '@/ui/kit';
 import { LiveCard, ResultCard } from '@/ui/MatchCards';
 import { Rise } from '@/ui/Motion';
 import { useWide } from '@/ui/Nav';
-import { TextInput } from '@/ui/Text';
+import { Text, TextInput } from '@/ui/Text';
 import { radius, space, useColors } from '@/ui/tokens';
 
 type Show = 'all' | 'live' | 'done';
@@ -57,6 +58,11 @@ export default function Matches() {
           ))}
         {(show === 'live' ? live : show === 'done' ? done : shown).length === 0 ? <Empty emoji={needle ? '🔍' : '🏏'} title={needle ? 'No match found' : 'No matches yet'} text={needle ? 'Try another team name.' : 'Tap + to start one.'} /> : null}
       </View>
+      <Pressable onPress={() => router.push('/stats' as never)} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: space(5), padding: space(4), borderRadius: radius.lg, borderWidth: 1, borderColor: c.line, backgroundColor: pressed ? c.surface2 : c.surface })}>
+        <Ionicons name="people" size={20} color={c.primary} />
+        <Text style={{ flex: 1, fontWeight: '700' }}>All players' records</Text>
+        <Ionicons name="chevron-forward" size={18} color={c.muted} />
+      </Pressable>
       <View style={{ height: 110 }} />
     </Screen>
   );
