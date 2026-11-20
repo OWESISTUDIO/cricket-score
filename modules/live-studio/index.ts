@@ -1,4 +1,4 @@
-import { requireNativeView } from 'expo';
+import { requireNativeModule, requireNativeView } from 'expo';
 import type { ComponentType } from 'react';
 import type { ViewProps } from 'react-native';
 
@@ -29,6 +29,10 @@ export interface LiveStudioViewProps extends ViewProps {
   /** JSON {id,label,colour}; a new id plays the celebration once. */
   celebration: string;
   onStatus?: (event: { nativeEvent: LiveStatusEvent }) => void;
+  /** Record the match to the phone while live (default on). */
+  record?: boolean;
+  /** Recording started / stopped / failed, with the file path and the time (ms). */
+  onRecord?: (event: { nativeEvent: { state: 'started' | 'stopped' | 'failed'; path: string; at: number; message?: string } }) => void;
   /** "level|id": a new id zooms to that level (clamped to what the camera can do). */
   zoomTo?: string;
   /** The camera's zoom now and its most, after a pinch, a button or a camera start. */
@@ -36,3 +40,12 @@ export interface LiveStudioViewProps extends ViewProps {
 }
 
 export const LiveStudioView: ComponentType<LiveStudioViewProps> = requireNativeView('LiveStudio');
+
+/**
+ * Cuts moments ([startMs, endMs] from the start of a recording) out of a recorded match and joins
+ * them into one MP4 at `output` (plain paths, no file://). Android only.
+ */
+export function makeHighlights(input: string, segments: Array<[number, number]>, output: string): Promise<string> {
+  const m = requireNativeModule<{ makeHighlights: (i: string, s: Array<[number, number]>, o: string) => Promise<string> }>('LiveStudio');
+  return m.makeHighlights(input, segments, output);
+}

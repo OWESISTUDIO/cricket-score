@@ -7,8 +7,13 @@ class LiveStudioModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("LiveStudio")
 
+    // Cuts the 4s, 6s and wickets out of a recorded match into one video (no re-encode).
+    AsyncFunction("makeHighlights") { input: String, segments: List<List<Double>>, output: String ->
+      Highlights.make(input, segments.map { Pair(it[0].toLong(), it[1].toLong()) }, output)
+    }
+
     View(LiveStudioView::class) {
-      Events("onStatus", "onZoom")
+      Events("onStatus", "onZoom", "onRecord")
 
       Prop("urls") { view: LiveStudioView, urls: List<String>? -> view.setUrls(urls ?: emptyList()) }
       Prop("streaming") { view: LiveStudioView, on: Boolean? -> view.setStreaming(on == true) }
@@ -18,6 +23,7 @@ class LiveStudioModule : Module() {
       Prop("orientation") { view: LiveStudioView, o: String? -> view.setScreenWay(o ?: "") }
       Prop("mic") { view: LiveStudioView, on: Boolean? -> view.setMic(on != false) }
       Prop("quality") { view: LiveStudioView, q: Int? -> view.setQuality(q ?: 1080) }
+      Prop("record") { view: LiveStudioView, on: Boolean? -> view.setRecord(on != false) }
       Prop("zoomTo") { view: LiveStudioView, z: String? -> view.setZoomTo(z ?: "") }
       Prop("celebration") { view: LiveStudioView, json: String? -> view.setCelebration(json) }
 

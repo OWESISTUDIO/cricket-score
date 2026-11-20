@@ -5,6 +5,7 @@ import { rosterChangeProblem } from '@/engine/roster';
 import type { MatchEvent, MatchSetup, MatchState } from '@/engine/types';
 import { LivePublisher, newLiveCode, type LiveSnapshot } from '@/live/sync';
 import { helperRoleFor, type OwnerRole } from '@/team/protocol';
+import type { Recording } from '@/engine/clips';
 
 /**
  * Matches live on the phone first: every ball is saved the moment it is recorded, so a closed
@@ -20,7 +21,14 @@ export interface StoredMatch {
   updatedAt: number;
   /** Set when a second phone is joined: the secret of the join code and this phone's part. */
   team?: { secret: string; ownerRole: OwnerRole };
+  /** When each event was scored on this phone (ms), lined up with `events`; 0 where unknown. */
+  times?: number[];
+  /** Recordings of this match made on this phone while live (for highlights and replays). */
+  recordings?: Recording[];
 }
+
+/** `times` the same length as `events` (older matches had none). */
+const timesOf = (m: StoredMatch) => Array.from({ length: m.events.length }, (_, i) => m.times?.[i] ?? 0);
 
 const INDEX_KEY = 'cwm:matches';
 const keyFor = (id: string) => `cwm:match:${id}`;
@@ -150,14 +158,14 @@ export async function record(id: string, event: MatchEvent): Promise<string | nu
   const problem = problemWith(stateOf(m), event);
   if (problem) return problem;
   // Updated time must always move forward, so viewers never take an older score for newer.
-  await save({ ...m, events: [...m.events, event], updatedAt: Math.max(Date.now(), m.updatedAt + 1) });
+  await save({ ...m, events: [...m.events, event], times: [...timesOf(m), Date.now()], updatedAt: Math.max(Date.now(), m.updatedAt + 1) });
   return null;
 }
 
 export async function undo(id: string): Promise<void> {
   const m = matches.get(id);
   if (!m || m.events.length === 0) return;
-  await save({ ...m, events: m.events.slice(0, -1), updatedAt: Math.max(Date.now(), m.updatedAt + 1) });
+  await save({ ...m, events: m.events.slice(0, -1), times: timesOf(m).slice(0, -1), updatedAt: Math.max(Date.now(), m.updatedAt + 1) });
 }
 
 export async function updateLook(id: string, look: Partial<Pick<StoredMatch, 'designId' | 'teamColours'>>): Promise<void> {
@@ -191,11 +199,15 @@ export async function editEvent(id: string, index: number, next: MatchEvent | nu
   if (!m) return 'Match nahi mila.';
   if (index < 0 || index >= m.events.length) return 'Yeh ball nahi mili.';
   const events = [...m.events];
+  const times = timesOf(m);
   if (next) events[index] = next;
-  else events.splice(index, 1);
+  else {
+    events.splice(index, 1);
+    times.splice(index, 1);
+  }
   const problem = sequenceProblem(m.setup, events);
   if (problem) return `Yeh badlaav nahi ho sakta: ${problem}`;
-  await save({ ...m, events, updatedAt: Math.max(Date.now(), m.updatedAt + 1) });
+  await save({ ...m, events, times, updatedAt: Math.max(Date.now(), m.updatedAt + 1) });
   return null;
 }
 
@@ -212,6 +224,15 @@ export async function setOvers(id: string, overs: number): Promise<string | null
   if (problem) return `Overs nahi badle: ${problem}`;
   await save({ ...m, setup, updatedAt: Math.max(Date.now(), m.updatedAt + 1) });
   return null;
+}
+
+/** A recording of the match started (or stopped) on this phone. */
+export async function noteRecording(id: string, path: string, at: number, state: 'started' | 'stopped'): Promise<void> {
+  const m = matches.get(id);
+  if (!m || !path) return;
+  const now = m.recordings ?? [];
+  const list = state === 'started' ? [...now, { path, start: at }] : now.map((x) => (x.path === path ? { ...x, end: at } : x));
+  await save({ ...m, recordings: list });
 }
 
 /** Turns a second phone on (with this phone's part) or off for a match. */

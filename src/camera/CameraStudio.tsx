@@ -12,7 +12,7 @@ import { deliveries, momentFor, scoreModel } from '@/design/scoreModel';
 import { liveUrl } from '@/live/links';
 import { ScoringPanel, type ScoreActions } from '@/scoring/ScoringPanel';
 import { setVoicePrefs, useVoiceCommentary, useVoicePrefs } from '@/scoring/Voice';
-import { stateOf, type StoredMatch } from '@/store/matches';
+import { noteRecording, stateOf, type StoredMatch } from '@/store/matches';
 import { loadStreamKeys, saveStreamKeys, type StreamKeys } from '@/store/streamKeys';
 import { joinCode, type CamOrder } from '@/team/protocol';
 import { Text } from '@/ui/Text';
@@ -240,6 +240,12 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
         mic={mic}
         celebration={celebration}
         zoomTo={zoomTo}
+        record={!remote && (plan?.record ?? true)}
+        onRecord={(e) => {
+          const r = e.nativeEvent;
+          if (r.state === 'failed') noteProblem(`recording: ${r.message ?? ''}`);
+          else void noteRecording(match.setup.id, r.path, r.at, r.state);
+        }}
         onZoom={(e) => setZoom(e.nativeEvent)}
         onStatus={(e) => {
           const s = e.nativeEvent;
@@ -362,6 +368,20 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
                 </View>
               ))}
               {graphic ? <Action icon="close-circle" label="Graphic hatayein" onPress={() => { showGraphic(null); setGraphicsOpen(false); }} /> : null}
+              {remote ? null : (
+                <Group title="Recording (highlights ke liye)" note="Live ke saath match phone mein record hota hai; baad mein Highlights se video aur reel banti hai. 1080p par taqreeban 2 GB fi ghanta.">
+                  <Chips
+                    value={(plan?.record ?? true) ? 'on' : 'off'}
+                    disabled={streaming}
+                    options={[
+                      ['on', 'Record karein', 'recording'],
+                      ['off', 'Record na karein', 'close-circle-outline'],
+                    ]}
+                    onChange={(v) => changePlan({ record: v === 'on' })}
+                  />
+                </Group>
+              )}
+
               <Group title="Score bar">
                 <Chips
                   value={hideBar ? 'off' : 'on'}

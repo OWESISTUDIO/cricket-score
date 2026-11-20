@@ -2,6 +2,7 @@ package expo.modules.livestudio
 
 import android.animation.ValueAnimator
 import android.content.Context
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.view.SurfaceHolder
@@ -30,6 +31,39 @@ import org.json.JSONObject
 class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(context, appContext), SurfaceHolder.Callback {
   private val onStatus by EventDispatcher<Map<String, Any?>>()
   private val onZoom by EventDispatcher<Map<String, Any?>>()
+  private val onRecord by EventDispatcher<Map<String, Any?>>()
+
+  /** Record the match (with the scoreboard) to the phone while live, for highlights and replays. */
+  private var recordOn = true
+  private var recordPath = ""
+
+  fun setRecord(on: Boolean) {
+    recordOn = on
+    if (!on) stopRecording()
+  }
+
+  private fun startRecording() {
+    if (!recordOn || camera.isRecording) return
+    try {
+      val dir = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir
+      dir.mkdirs()
+      val path = java.io.File(dir, "match-${System.currentTimeMillis()}.mp4").absolutePath
+      camera.startRecord(path)
+      recordPath = path
+      onRecord(mapOf("state" to "started", "path" to path, "at" to System.currentTimeMillis().toDouble()))
+    } catch (e: Exception) {
+      onRecord(mapOf("state" to "failed", "path" to "", "at" to System.currentTimeMillis().toDouble(), "message" to (e.message ?: "")))
+    }
+  }
+
+  private fun stopRecording() {
+    if (!camera.isRecording) return
+    try {
+      camera.stopRecord()
+    } catch (_: Exception) {
+    }
+    onRecord(mapOf("state" to "stopped", "path" to recordPath, "at" to System.currentTimeMillis().toDouble()))
+  }
   private val main = Handler(Looper.getMainLooper())
 
   private val glView = OpenGlView(context)
@@ -320,9 +354,11 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
       camera.getStreamClient(MultiType.RTMP, i).setReTries(1000)
       camera.startStream(MultiType.RTMP, i, url)
     }
+    startRecording()
   }
 
   private fun stopLive() {
+    stopRecording()
     for (i in 0..1) {
       try {
         camera.stopStream(MultiType.RTMP, i)

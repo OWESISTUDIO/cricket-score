@@ -21,6 +21,8 @@ export interface LivePlan {
   fbPrivacy?: FbPrivacy;
   /** How big the scoreboard sits on the video. */
   barSize?: 'small' | 'medium';
+  /** Record the match on the phone while live (for highlights, reels and replays). */
+  record?: boolean;
 }
 
 export type FbPrivacy = 'EVERYONE' | 'ALL_FRIENDS' | 'SELF';
