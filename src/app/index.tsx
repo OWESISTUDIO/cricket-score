@@ -2,13 +2,14 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useMemo, useState, type ReactNode } from 'react';
-import { Image, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Image, Linking, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { playerStats } from '@/engine/stats';
 import { stateOf, useMatches } from '@/store/matches';
 import { parseJoinCode } from '@/team/protocol';
 import { Button, Screen } from '@/ui/kit';
 import { LiveCard, ResultCard } from '@/ui/MatchCards';
 import { Rise, Shine, Squish, useCountUp } from '@/ui/Motion';
+import { useUpdate } from '@/update/useUpdate';
 import { Text, TextInput } from '@/ui/Text';
 import { radius, space, useColors } from '@/ui/tokens';
 
@@ -84,6 +85,7 @@ export default function Home() {
   const matches = useMatches();
   const [code, setCode] = useState('');
   const [watchOpen, setWatchOpen] = useState(false);
+  const update = useUpdate();
   const cleanCode = code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
   const join = parseJoinCode(code);
   const canGo = cleanCode.length === 6 || !!join;
@@ -104,6 +106,18 @@ export default function Home() {
 
   return (
     <Screen nav="home">
+      {update ? (
+        <Squish onPress={() => void Linking.openURL(update.url)} style={styles.update}>
+          <Ionicons name="arrow-down-circle" size={22} color="#1E7A4C" />
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontWeight: '800' }}>Update available · {update.version}</Text>
+            <Text style={{ color: c.muted, fontSize: 12 }} numberOfLines={1}>
+              {update.notes ?? 'Tap to download the new version'}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={c.muted} />
+        </Squish>
+      ) : null}
       <Rise i={0}>
         <Hero totals={totals} liveId={live[0]?.setup.id ?? null} />
       </Rise>
@@ -212,6 +226,7 @@ const styles = StyleSheet.create({
   statLabel: { color: 'rgba(255,255,255,0.75)', fontWeight: '600', fontSize: 11, letterSpacing: 0.5 },
   cta: { marginTop: space(4), flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: GOLD, borderRadius: 999, paddingVertical: 15, overflow: 'hidden' },
   tile: { width: 54, height: 54, borderRadius: 18, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 10, shadowOffset: { width: 0, height: 6 }, elevation: 5 },
+  update: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#E8F6EE', borderWidth: 1, borderColor: '#BFE6CB', borderRadius: 16, padding: 12, marginBottom: space(3) },
   howTo: { flexDirection: 'row', borderRadius: 20, borderWidth: 1, paddingVertical: space(4) },
   step: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
 });
