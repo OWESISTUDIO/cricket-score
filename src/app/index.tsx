@@ -72,8 +72,7 @@ function Stat({ value, label, delay }: { value: number; label: string; delay: nu
 function Hero({ totals, hasLive, onSearch }: { totals: { matches: number; sixes: number; wickets: number }; hasLive: boolean; onSearch: () => void }) {
   return (
     <LinearGradient colors={['#EC2A45', '#C8102E', '#8E0A1F']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
-      {/* Stadium light: a soft glow and faint beams. */}
-      <View style={styles.heroGlow} />
+      {/* Stadium light: faint beams. */}
       {[0, 1, 2].map((i) => (
         <View key={i} style={[styles.beam, { left: `${String(18 + i * 30)}%` }]} />
       ))}
@@ -385,7 +384,6 @@ export default function Home() {
 
 const styles = StyleSheet.create({
   hero: { borderRadius: 28, padding: space(5), overflow: 'hidden', shadowColor: '#C8102E', shadowOpacity: 0.35, shadowRadius: 24, shadowOffset: { width: 0, height: 12 }, elevation: 10 },
-  heroGlow: { position: 'absolute', width: 380, height: 380, borderRadius: 190, top: -200, right: -120, backgroundColor: 'rgba(255,255,255,0.12)' },
   beam: { position: 'absolute', top: -60, width: 46, height: 520, backgroundColor: 'rgba(255,255,255,0.05)', transform: [{ rotate: '24deg' }] },
   medal: { width: 46, height: 46, borderRadius: 23, borderWidth: 2.5, borderColor: GOLD, backgroundColor: '#7A0A1C', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   glassBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.18)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)' },

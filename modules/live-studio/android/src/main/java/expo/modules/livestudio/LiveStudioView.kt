@@ -76,6 +76,11 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
 
   private fun startRecording() {
     if (!recordOn || camera.isRecording || !camera.isOnPreview) return
+    // After a piece closed while not live, the library had shut the encoders: prepare them again.
+    if (!camera.isStreaming && !prepare()) {
+      onRecord(mapOf("state" to "failed", "path" to "", "at" to System.currentTimeMillis().toDouble(), "message" to "encoder"))
+      return
+    }
     try {
       val dir = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir
       dir.mkdirs()
@@ -106,6 +111,10 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     val prev = lastPiece
     if (prev != null && prev.first != path) previousPiece = prev
     lastPiece = Triple(path, start, end)
+    // Not live: closing the recording also shut the video and audio encoders (RootEncoder's
+    // stopRecord → stopStream). They must be prepared again before the next piece or a live,
+    // which is why only the first replay used to play.
+    if (!camera.isStreaming) prepared = false
     onRecord(mapOf("state" to "stopped", "path" to path, "at" to end.toDouble()))
     val seconds = replaySeconds
     replaySeconds = 0
@@ -524,6 +533,8 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     painters = if (upright) arrayOf(ScorePainter(720, 1280, k), ScorePainter(720, 1280, k)) else arrayOf(ScorePainter(1280, 720, k), ScorePainter(1280, 720, k))
     prepared = video && camera.prepareAudio(128 * 1024, 44100, true)
     if (prepared) applyMic()
+    // New painters start blank: draw the scoreboard into them again.
+    if (prepared && camera.isOnPreview) repaint()
     if (!prepared) emit("failed", 0, "This phone could not start the video encoder")
     return prepared
   }

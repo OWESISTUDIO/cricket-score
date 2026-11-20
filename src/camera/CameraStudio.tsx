@@ -323,7 +323,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   const ReplayButton = () =>
     recording ? (
       <Pressable
-        accessibilityLabel="Replay dikhayein"
+        accessibilityLabel="Show replay"
         disabled={!!replayState}
         onPress={askReplay}
         style={({ pressed }) => ({ width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: replayState ? RED : 'rgba(255,255,255,0.14)', opacity: pressed ? 0.7 : 1 })}
@@ -440,12 +440,12 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
 
       {replayState ? (
         <View style={{ position: 'absolute', top: video.y + 12, left: video.x + video.w / 2 - 90, width: 180, alignItems: 'center', backgroundColor: RED, paddingVertical: 8, borderRadius: 999 }}>
-          <Text style={{ color: '#FFF', fontWeight: '900', letterSpacing: 2 }}>{replayState === 'playing' ? '▶ REPLAY' : 'Replay tayyar…'}</Text>
+          <Text style={{ color: '#FFF', fontWeight: '900', letterSpacing: 2 }}>{replayState === 'playing' ? '▶ REPLAY' : 'Preparing replay…'}</Text>
         </View>
-      ) : suggest && recording && !scoring ? (
+      ) : suggest && recording ? (
         <Pressable onPress={askReplay} style={({ pressed }) => ({ position: 'absolute', top: video.y + 12, left: video.x + video.w / 2 - 110, width: 220, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: 'rgba(0,0,0,0.75)', borderWidth: 1.5, borderColor: '#FFC93C', paddingVertical: 10, borderRadius: 999, opacity: pressed ? 0.8 : 1 })}>
           <Ionicons name="play-circle" size={20} color="#FFC93C" />
-          <Text style={{ color: '#FFF', fontWeight: '800' }}>Replay dikhayein?</Text>
+          <Text style={{ color: '#FFF', fontWeight: '800' }}>Show replay?</Text>
           <Pressable hitSlop={10} onPress={() => setSuggest(false)}>
             <Ionicons name="close" size={18} color="rgba(255,255,255,0.7)" />
           </Pressable>
@@ -471,7 +471,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
           <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingTop: 10 }}>
             <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 17, flex: 1 }}>Scoring</Text>
             {streaming ? <Text style={{ color: '#2EE07A', fontWeight: '800', marginRight: 10 }}>● LIVE</Text> : null}
-            <Round icon={panelSide ? 'chevron-forward' : 'chevron-down'} label="Scoring chhupayein" onPress={() => setScoring(false)} />
+            <Round icon={panelSide ? 'chevron-forward' : 'chevron-down'} label="Hide scoring" onPress={() => setScoring(false)} />
           </View>
           <ScrollView contentContainerStyle={{ padding: 12, gap: 10 }}>
             <ScoringPanel match={match} state={state} compact {...(remote ? { actions: remote.actions } : {})} />
