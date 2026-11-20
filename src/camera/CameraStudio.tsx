@@ -19,7 +19,7 @@ import { Text } from '@/ui/Text';
 import { LiveStudioView, type LiveStatusEvent } from '../../modules/live-studio';
 import { failureText } from './failureText';
 import { LiveSetup } from './LiveSetup';
-import { OverlayCapture } from './OverlayCapture';
+import { OverlayCapture, type Graphic } from './OverlayCapture';
 
 type Dest = 'youtube' | 'facebook';
 type DestState = LiveStatusEvent['state'] | 'off';
@@ -58,6 +58,17 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   const [title, setTitle] = useState(`${match.setup.teams[0].name} vs ${match.setup.teams[1].name}`);
   const [settings, setSettings] = useState(false);
   const [whereOpen, setWhereOpen] = useState(false);
+  // TV graphics on the live video: only when chosen, until removed (or for a few seconds).
+  const [graphic, setGraphic] = useState<Graphic | null>(null);
+  const [graphicsOpen, setGraphicsOpen] = useState(false);
+  const [hideBar, setHideBar] = useState(false);
+  const graphicTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showGraphic = (g: Graphic | null, seconds?: number) => {
+    if (graphicTimer.current) clearTimeout(graphicTimer.current);
+    graphicTimer.current = null;
+    setGraphic(g);
+    if (g && seconds) graphicTimer.current = setTimeout(() => setGraphic(null), seconds * 1000);
+  };
   // The addresses the stream is sent to, fixed when "Live" is pressed (accounts make new ones).
   const [liveUrls, setLiveUrls] = useState<[string, string]>(['', '']);
   const [watch, setWatch] = useState<[string, string]>(['', '']);
@@ -236,7 +247,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
         }}
       />
 
-      <OverlayCapture state={state} designId={match.designId} teamColours={match.teamColours} upright={upright} onImage={onImage} quality={quality} size={plan?.barSize ?? 'small'} />
+      <OverlayCapture state={state} designId={match.designId} teamColours={match.teamColours} upright={upright} onImage={onImage} quality={quality} size={plan?.barSize ?? 'small'} graphic={graphic} hideBar={hideBar} />
 
       {/* Top bar: back, where it is live, camera flip, mic, settings. */}
       <View style={{ position: 'absolute', top: insets.top + 8, ...side, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -270,6 +281,9 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
             <Big label={preparing ? 'Tayyari…' : '● Live shuru'} bg={GREEN} onPress={() => void goLive()} />
           )}
           <View style={{ flex: 1 }} />
+          <Pressable accessibilityLabel="Graphics" onPress={() => setGraphicsOpen(true)} style={({ pressed }) => ({ width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: graphic ? RED : 'rgba(0,0,0,0.65)', opacity: pressed ? 0.8 : 1 })}>
+            <Ionicons name="easel" size={22} color="#FFF" />
+          </Pressable>
           <Big label="Scoring" icon="create" bg="rgba(0,0,0,0.65)" onPress={() => setScoring(true)} />
         </View>
       ) : null}
@@ -293,6 +307,52 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
           </ScrollView>
         </View>
       ) : null}
+
+      {graphic ? (
+        <Pressable onPress={() => showGraphic(null)} style={{ position: 'absolute', top: insets.top + 58, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: RED, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999 }}>
+          <Ionicons name="easel" size={16} color="#FFF" />
+          <Text style={{ color: '#FFF', fontWeight: '800' }}>Live par: {GRAPHICS.find((g) => g.id === graphic)?.label}  ✕ Hatayein</Text>
+        </Pressable>
+      ) : null}
+
+      <Modal visible={graphicsOpen} transparent animationType="slide" supportedOrientations={['portrait', 'landscape']} onRequestClose={() => setGraphicsOpen(false)}>
+        <Pressable onPress={() => setGraphicsOpen(false)} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' }}>
+          <Pressable onPress={() => undefined} style={{ backgroundColor: '#FFF', borderTopLeftRadius: 22, borderTopRightRadius: 22, maxHeight: '90%', width: '100%', maxWidth: 640, alignSelf: 'center' }}>
+            <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: insets.bottom + 24, gap: 14 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <Text style={{ fontWeight: '800', fontSize: 20, flex: 1 }}>Live par graphics</Text>
+                <Pressable onPress={() => setGraphicsOpen(false)} hitSlop={10} accessibilityLabel="Band karein">
+                  <Ionicons name="close" size={26} color="#6B6B73" />
+                </Pressable>
+              </View>
+              <Text style={{ color: '#6B6B73', fontSize: 13 }}>Jo chunein woh live video par aayega. Score bar us waqt chhup jata hai.</Text>
+              {GRAPHICS.map((g) => (
+                <View key={g.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 14, backgroundColor: graphic === g.id ? '#FDECEE' : '#F4F2EC' }}>
+                  <Ionicons name={g.icon} size={22} color={RED} />
+                  <Text style={{ flex: 1, fontWeight: '700' }}>{g.label}</Text>
+                  <Pressable onPress={() => { showGraphic(g.id, 10); setGraphicsOpen(false); }} style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, borderWidth: 1.5, borderColor: '#E6E4DF', backgroundColor: '#FFF' }}>
+                    <Text style={{ fontWeight: '700' }}>10 sec</Text>
+                  </Pressable>
+                  <Pressable onPress={() => { showGraphic(g.id); setGraphicsOpen(false); }} style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, backgroundColor: RED }}>
+                    <Text style={{ color: '#FFF', fontWeight: '800' }}>Dikhayein</Text>
+                  </Pressable>
+                </View>
+              ))}
+              {graphic ? <Action icon="close-circle" label="Graphic hatayein" onPress={() => { showGraphic(null); setGraphicsOpen(false); }} /> : null}
+              <Group title="Score bar">
+                <Chips
+                  value={hideBar ? 'off' : 'on'}
+                  options={[
+                    ['on', 'Dikhayein', 'eye'],
+                    ['off', 'Chhupayein', 'eye-off'],
+                  ]}
+                  onChange={(v) => setHideBar(v === 'off')}
+                />
+              </Group>
+            </ScrollView>
+          </Pressable>
+        </Pressable>
+      </Modal>
 
       <Modal visible={settings} transparent animationType="slide" supportedOrientations={['portrait', 'landscape']} onRequestClose={() => setSettings(false)}>
         <Pressable onPress={() => setSettings(false)} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' }}>
@@ -425,6 +485,12 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
     </View>
   );
 }
+
+const GRAPHICS: Array<{ id: Graphic; label: string; icon: keyof typeof Ionicons.glyphMap }> = [
+  { id: 'card', label: 'Scorecard (batting + bowling)', icon: 'list' },
+  { id: 'summary', label: 'Match ka khulasa', icon: 'trophy' },
+  { id: 'stats', label: 'Run rate / partnership / target', icon: 'stats-chart' },
+];
 
 const routeText = (r: LivePlan['youtube']) => (r === 'account' ? 'account se' : r === 'key' ? 'stream key' : 'band');
 
