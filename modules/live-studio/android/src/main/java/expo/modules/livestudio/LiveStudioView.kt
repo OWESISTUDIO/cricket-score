@@ -483,13 +483,13 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   }
 
   /** A SIX / FOUR / WICKET animation, in or out; calls back once when the screen is covered. */
-  private fun runMoment(kind: String, out: Boolean, atCover: () -> Unit) {
+  private fun runMoment(kind: String, out: Boolean, colourHex: String = replayColour, sub: String = replaySub, atCover: () -> Unit) {
     momentAnim?.cancel()
     val timing = MomentTiming.of(kind)
     val dur = timing[if (out) 2 else 0]
     val cover = timing[if (out) 3 else 1]
     val colour = try {
-      android.graphics.Color.parseColor(replayColour)
+      android.graphics.Color.parseColor(colourHex)
     } catch (_: Exception) {
       when (kind) {
         "six" -> android.graphics.Color.rgb(106, 31, 176)
@@ -503,7 +503,7 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
       interpolator = LinearInterpolator()
       addUpdateListener {
         val v = it.animatedValue as Float
-        moment = MomentFrame(kind, out, v, colour, if (out) "" else replaySub)
+        moment = MomentFrame(kind, out, v, colour, if (out) "" else sub)
         if (!covered && v >= cover) {
           covered = true
           atCover()
@@ -539,6 +539,13 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     val colour = c.optString("colour")
     val sub = c.optString("sub", "")
     val accent = c.optString("accent", "")
+    // A six, four or wicket plays the broadcast moment (bat and ball, stumps, the rope) on the
+    // live itself, the same one the replays open with; milestones keep the sweeping band.
+    val kind = MomentTiming.kindOf(label)
+    if (kind != null) {
+      if (replayPlayer == null && !replayBusy) runMoment(kind, false, colour, sub) {}
+      return
+    }
     animator?.cancel()
     animator = ValueAnimator.ofFloat(0f, 1f).apply {
       duration = 2400

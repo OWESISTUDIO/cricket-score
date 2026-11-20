@@ -22,6 +22,7 @@ import { useColors } from '@/ui/tokens';
 import { LiveStudioView, makeHighlightsMany, type LiveStatusEvent } from '../../modules/live-studio';
 import { failureText } from './failureText';
 import { LiveSetup } from './LiveSetup';
+import { graphicsFor } from './Graphics';
 import { OverlayCapture, type Graphic } from './OverlayCapture';
 
 type Dest = 'youtube' | 'facebook';
@@ -134,6 +135,13 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   // The app-drawn scoreboard picture for the stream (null → native painter draws the bar).
   const [overlayImage, setOverlayImage] = useState<string | null>(null);
   const onImage = useCallback((uri: string | null) => setOverlayImage(uri), []);
+  // The native fallback scoreboard only if the chosen design's picture has not come within 3 s,
+  // so the bar opens in the chosen design instead of flashing the default one first.
+  const [fallbackBar, setFallbackBar] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setFallbackBar(true), 3000);
+    return () => clearTimeout(t);
+  }, []);
   const { width: winW, height: winH } = useWindowDimensions();
   const upright = winH > winW;
   const finished = !!state.result;
@@ -433,7 +441,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
         urls={liveUrls}
         streaming={streaming}
         facing={facing}
-        overlay={JSON.stringify(model)}
+        overlay={overlayImage || fallbackBar ? JSON.stringify(model) : ''}
         overlayImage={overlayImage ?? ''}
         quality={quality}
         orientation={upright ? 'portrait' : 'landscape'}
@@ -474,21 +482,21 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
       {/* The picture's own area (the stream keeps its shape); controls live in the bands around it. */}
       <View {...pinchResponder.panHandlers} style={{ position: 'absolute', left: video.x, top: video.y, width: video.w, height: video.h }} />
 
-      {/* Status: what is live, recording and set up, over the top of the picture. */}
-      <View pointerEvents="box-none" style={{ position: 'absolute', top: upright ? insets.top + 62 : video.y + 10, left: video.x + 10, width: video.w - 20, alignItems: 'center' }}>
-        <StatusBar />
-      </View>
-
       {upright ? (
         <>
-          <View style={{ position: 'absolute', top: insets.top + 6, left: insets.left + 10, right: insets.right + 10, flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' }}>
+          {/* Top: back, what is live or ready, settings — one tidy row. */}
+          <View style={{ position: 'absolute', top: insets.top + 6, left: insets.left + 10, right: insets.right + 10, flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
             <BackTool />
-            <View style={{ flexDirection: 'row', gap: 6 }}>
-              <ZoomChip />
-              <FlipTool />
-              <MicTool />
-              <SettingsTool />
+            <View pointerEvents="box-none" style={{ flex: 1, alignItems: 'center', paddingTop: 6 }}>
+              <StatusBar />
             </View>
+            <SettingsTool />
+          </View>
+          {/* Right edge: the camera itself. */}
+          <View style={{ position: 'absolute', right: insets.right + 10, top: insets.top + 110, gap: 14, alignItems: 'center' }}>
+            <FlipTool />
+            <MicTool />
+            <ZoomChip />
           </View>
           {!scoring ? (
             <View style={{ position: 'absolute', bottom: insets.bottom + 12, left: insets.left + 12, right: insets.right + 12, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-around' }}>
@@ -501,24 +509,24 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
         </>
       ) : (
         <>
-          {/* Left: leaving and the camera itself. */}
-          <View style={{ position: 'absolute', left: insets.left + 6, top: insets.top + 8, bottom: insets.bottom + 8, width: Math.max(64, video.x - insets.left - 10), alignItems: 'center', justifyContent: 'space-between' }}>
-            <BackTool />
-            <View style={{ gap: 14, alignItems: 'center' }}>
-              <MicTool />
-              <FlipTool />
-              <ZoomChip />
-            </View>
+          {/* Status over the top of the picture. */}
+          <View pointerEvents="box-none" style={{ position: 'absolute', top: video.y + 10, left: video.x + 10, width: video.w - 20, alignItems: 'center' }}>
+            <StatusBar />
           </View>
-          {/* Right: the live and what goes on it. */}
+          {/* Left: leaving, the camera and the graphics. */}
+          <View style={{ position: 'absolute', left: insets.left + 6, top: insets.top + 6, bottom: insets.bottom + 6, width: Math.max(64, video.x - insets.left - 10), alignItems: 'center', justifyContent: 'space-between' }}>
+            <BackTool />
+            <MicTool />
+            <FlipTool />
+            <ZoomChip />
+            <GraphicsTool />
+          </View>
+          {/* Right: settings, the live, replay and scoring. */}
           {!scoring ? (
-            <View style={{ position: 'absolute', right: insets.right + 6, top: insets.top + 8, bottom: insets.bottom + 8, width: Math.max(72, W - video.x - video.w - insets.right - 10), alignItems: 'center', justifyContent: 'space-between' }}>
+            <View style={{ position: 'absolute', right: insets.right + 6, top: insets.top + 6, bottom: insets.bottom + 6, width: Math.max(72, W - video.x - video.w - insets.right - 10), alignItems: 'center', justifyContent: 'space-between' }}>
               <SettingsTool />
-              <View style={{ gap: 6, alignItems: 'center' }}>
-                <GraphicsTool />
-                <LiveButton />
-                <ReplayTool />
-              </View>
+              <LiveButton />
+              <ReplayTool />
               <ScoreTool />
             </View>
           ) : null}
@@ -573,13 +581,13 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
       {graphic ? (
         <Pressable onPress={() => showGraphic(null)} style={{ position: 'absolute', top: insets.top + 58, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: RED, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999 }}>
           <Ionicons name="easel" size={16} color="#FFF" />
-          <Text style={{ color: '#FFF', fontWeight: '800' }}>On the live: {GRAPHICS.find((g) => g.id === graphic)?.label}  ✕</Text>
+          <Text style={{ color: '#FFF', fontWeight: '800' }}>On the live: {graphicsFor(state).find((g) => g.id === graphic)?.label ?? 'Graphic'}  ✕</Text>
         </Pressable>
       ) : null}
 
       <Sheet visible={graphicsOpen} title="Graphics" onClose={() => setGraphicsOpen(false)}>
         <Group title="Show on the live" footer="Takes the place of the score bar on the video.">
-          {GRAPHICS.map((g, i) => (
+          {graphicsFor(state).map((g, i) => (
             <Row
               key={g.id}
               first={i === 0}
@@ -669,11 +677,6 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   );
 }
 
-const GRAPHICS: Array<{ id: Graphic; label: string; icon: keyof typeof Ionicons.glyphMap }> = [
-  { id: 'card', label: 'Scorecard', icon: 'list' },
-  { id: 'summary', label: 'Match summary', icon: 'trophy' },
-  { id: 'stats', label: 'Run rate and target', icon: 'stats-chart' },
-];
 
 const routeText = (r: LivePlan['youtube']) => (r === 'account' ? 'account' : r === 'key' ? 'stream key' : 'off');
 

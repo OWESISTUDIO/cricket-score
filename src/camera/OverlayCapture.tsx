@@ -2,14 +2,12 @@ import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { View } from 'react-native';
 import { snapshot } from '@/ui/snapshot';
 import { ScoreBar } from '@/design/ScoreBar';
-import { stripFor } from '@/design/scoreModel';
 import type { MatchState } from '@/engine/types';
-import { InningsCard } from '@/scoring/Scorecard';
-import { ScoreImage } from '@/scoring/ShareImage';
 import { Text } from '@/ui/Text';
+import { GraphicView, type Graphic } from './Graphics';
 
 /** A TV graphic shown on the live video, only when the scorer chooses. */
-export type Graphic = 'card' | 'summary' | 'stats';
+export type { Graphic } from './Graphics';
 
 /**
  * Draws the scoreboard exactly as the app shows it — in the match's own design and layout — into
@@ -95,37 +93,11 @@ export function OverlayCapture({
             }}
             style={{ transform: [{ scale: fit }], opacity: natural ? 1 : 0 }}
           >
-            <GraphicView state={state} graphic={graphic} colours={teamColours} />
+            <GraphicView state={state} graphic={graphic} colours={teamColours} designId={designId} />
           </View>
         ) : hideBar ? null : (
           <ScoreBar state={state} designId={designId} teamColours={teamColours} still />
         )}
-      </View>
-    </View>
-  );
-}
-
-function GraphicView({ state, graphic, colours }: { state: MatchState; graphic: Graphic; colours: [string, string] }) {
-  if (graphic === 'summary') return <ScoreImage state={state} colours={colours} />;
-  if (graphic === 'card') {
-    const inn = state.current;
-    return (
-      <View style={{ width: 380, backgroundColor: '#F7F5EF', borderRadius: 18, padding: 10, paddingBottom: 0 }}>
-        <InningsCard state={state} inn={inn} colour={colours[inn.batting]} />
-      </View>
-    );
-  }
-  // Stats: the strip items (run rate, partnership, what is needed) as a clean lower third.
-  const items = stripFor(state);
-  return (
-    <View style={{ width: 520, backgroundColor: 'rgba(12,16,28,0.94)', borderRadius: 18, padding: 18, gap: 10, borderTopWidth: 4, borderTopColor: colours[state.current.batting] }}>
-      <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 18, letterSpacing: 1 }}>{state.setup.teams[state.current.batting].name.toUpperCase()}</Text>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-        {items.map((s) => (
-          <View key={s.text} style={{ backgroundColor: s.hot ? '#FFC93C' : 'rgba(255,255,255,0.1)', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 }}>
-            <Text style={{ color: s.hot ? '#111' : '#FFFFFF', fontWeight: '800', fontSize: 16 }}>{s.text}</Text>
-          </View>
-        ))}
       </View>
     </View>
   );
