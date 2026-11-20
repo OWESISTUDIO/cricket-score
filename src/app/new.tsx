@@ -16,7 +16,7 @@ import { ColorPicker } from '@/ui/ColorPicker';
 import { createMatch, setTeam, useMatches } from '@/store/matches';
 import { getRandomBytes } from 'expo-crypto';
 import { newSecret } from '@/team/protocol';
-import { Button, Card, Field, Label, Screen, Title } from '@/ui/kit';
+import { Button, Card, Field, Label, Screen } from '@/ui/kit';
 import { Choices, Group, Row, Toggle as RowToggle } from '@/ui/SettingsKit';
 import { radius, space, useColors } from '@/ui/tokens';
 
@@ -191,7 +191,7 @@ export default function NewMatch() {
   return (
     <View style={{ flex: 1 }}>
       {/* A fresh page per step, so each one opens at its top. */}
-      <Screen key={step}>
+      <Screen key={step} scroll={step !== 5}>
         <View style={{ flexDirection: 'row', gap: 6, marginBottom: space(2) }}>
           {STEPS.map((label, k) => (
             <Pressable key={label} accessibilityLabel={label} onPress={() => k < step && setStep(k)} style={{ flex: 1 }}>
@@ -307,13 +307,12 @@ export default function NewMatch() {
         ) : null}
 
         {step === 5 ? (
-          <View style={{ gap: space(4) }}>
-            <Title sub="How the score looks on the live video">Design</Title>
+          <View style={{ flex: 1 }}>
             <DesignPicker designId={designId} onChange={setDesignId} names={[teamName(0), teamName(1)]} shorts={[shortName(teamName(0)), shortName(teamName(1))]} colours={colours} />
           </View>
         ) : null}
 
-        <View style={{ height: 110 }} />
+        {step === 5 ? null : <View style={{ height: 110 }} />}
       </Screen>
 
       {/* Sticky footer: back and next / start */}

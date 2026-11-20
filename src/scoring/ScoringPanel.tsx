@@ -126,6 +126,7 @@ export function ScoringPanel({ match, state, compact, actions }: { match: Stored
           <Text style={{ color: c.danger, fontWeight: '700', textAlign: 'center' }}>{message}</Text>
         </View>
       ) : null}
+      {match.events.length === 0 ? null : (
       <View style={{ flexDirection: 'row', gap: space(3) }}>
         <Button
           title="↶ Undo"
@@ -142,7 +143,8 @@ export function ScoringPanel({ match, state, compact, actions }: { match: Stored
           <Button title="⇄ Strike" tone="secondary" style={{ flex: 1 }} onPress={() => send({ type: 'swap' })} />
         ) : null}
       </View>
-      {!state.result && !compact ? (
+      )}
+      {!state.result && !compact && inn.order.length > 0 ? (
         <Button
           title="End innings"
           tone="ghost"
@@ -483,18 +485,17 @@ function PickOpeners({ state, onDone }: { state: MatchState; onDone: (e: MatchEv
         ))}
       </View>
       <Text style={{ color: c.muted, fontWeight: '600', fontSize: 13 }}>{state.innings.length === 2 ? 'Second innings' : 'Start of match'}</Text>
-      {striker || nonStriker || bowler ? (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-          {picked('Strike', striker, () => {
-            setStriker('');
-            setNonStriker('');
-          })}
-          {picked('Non-striker', nonStriker, () => setNonStriker(''))}
-          {picked('Bowler', bowler, () => setBowler(''))}
-        </View>
-      ) : null}
       {step < 3 ? (
         <>
+          {striker || nonStriker ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+              {picked('Strike', striker, () => {
+                setStriker('');
+                setNonStriker('');
+              })}
+              {picked('Non-striker', nonStriker, () => setNonStriker(''))}
+            </View>
+          ) : null}
           <View style={{ gap: 2 }}>
             <Text style={{ color: c.text, fontSize: 20, fontWeight: '800' }}>{questions[step]}</Text>
             <Text style={{ color: c.muted, fontSize: 13 }}>{step < 2 ? `${state.setup.teams[inn.batting].name} batting` : `${state.setup.teams[inn.batting === 0 ? 1 : 0].name} bowling`}</Text>
@@ -504,7 +505,34 @@ function PickOpeners({ state, onDone }: { state: MatchState; onDone: (e: MatchEv
           {step === 2 ? <PlayerGrid players={bowling} onPick={setBowler} /> : null}
         </>
       ) : (
-        <Button title="Start first ball" onPress={() => onDone({ type: 'openers', striker, nonStriker, bowler })} />
+        <>
+          <Text style={{ color: c.text, fontSize: 20, fontWeight: '800' }}>Ready to start</Text>
+          <View style={{ borderRadius: radius.lg, borderWidth: 1, borderColor: c.line, overflow: 'hidden' }}>
+            {(
+              [
+                ['On strike', striker, 'baseball', () => { setStriker(''); setNonStriker(''); }],
+                ['Non-striker', nonStriker, 'person', () => setNonStriker('')],
+                ['Bowler', bowler, 'ellipse', () => setBowler('')],
+              ] as const
+            ).map(([role, id, icon, change], k) => (
+              <View key={role} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: space(4), paddingVertical: 12, borderTopWidth: k ? 1 : 0, borderTopColor: c.line }}>
+                <View style={{ width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: k < 2 ? c.primarySoft : c.surface2 }}>
+                  <Ionicons name={icon} size={16} color={k < 2 ? c.primary : c.text} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: c.muted, fontSize: 12 }}>{role}</Text>
+                  <Text style={{ fontWeight: '800', fontSize: 15 }} numberOfLines={1}>
+                    {nameOf(id)}
+                  </Text>
+                </View>
+                <Pressable onPress={change} hitSlop={8}>
+                  <Text style={{ color: c.primary, fontWeight: '700' }}>Change</Text>
+                </Pressable>
+              </View>
+            ))}
+          </View>
+          <Button title="Start the first ball" onPress={() => onDone({ type: 'openers', striker, nonStriker, bowler })} />
+        </>
       )}
     </View>
   );

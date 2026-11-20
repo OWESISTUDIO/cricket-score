@@ -15,8 +15,11 @@ export function DesignPicker({ designId, onChange, names, shorts, colours }: { d
   const sample = useSampleState(names, shorts);
 
   return (
-    <View style={{ gap: space(4) }}>
+    // The preview stays put at the top; the colours and styles scroll under it, so every choice
+    // shows up there at once.
+    <View style={{ flex: 1, gap: space(3) }}>
       <DesignPreview designId={designId} names={names} shorts={shorts} colours={colours} />
+      <ScrollView style={{ flex: 1, marginHorizontal: -space(5) }} contentContainerStyle={{ paddingHorizontal: space(5), gap: space(4), paddingBottom: 120 }} showsVerticalScrollIndicator={false}>
 
       <Text style={{ color: c.muted, fontSize: 12, fontWeight: '700', letterSpacing: 1.2 }}>COLOURS</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingRight: 8 }}>
@@ -54,6 +57,7 @@ export function DesignPicker({ designId, onChange, names, shorts, colours }: { d
           );
         })}
       </View>
+      </ScrollView>
     </View>
   );
 }
