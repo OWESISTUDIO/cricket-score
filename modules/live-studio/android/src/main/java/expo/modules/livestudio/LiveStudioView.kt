@@ -29,6 +29,7 @@ import org.json.JSONObject
  */
 class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(context, appContext), SurfaceHolder.Callback {
   private val onStatus by EventDispatcher<Map<String, Any?>>()
+  private val onZoom by EventDispatcher<Map<String, Any?>>()
   private val main = Handler(Looper.getMainLooper())
 
   private val glView = OpenGlView(context)
@@ -59,6 +60,42 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     addView(glView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     camera = MultiCamera2(glView, arrayOf(checker(0), checker(1)), null, null, null)
     glView.holder.addCallback(this)
+    // Two fingers on the picture zoom the camera (one finger is left to the app's buttons).
+    glView.setOnTouchListener { _, e ->
+      if (e.pointerCount > 1) {
+        try {
+          camera.setZoom(e)
+          reportZoom()
+        } catch (_: Exception) {
+          // camera not ready yet
+        }
+        true
+      } else {
+        false
+      }
+    }
+  }
+
+  private fun reportZoom() {
+    try {
+      onZoom(mapOf("zoom" to camera.zoom.toDouble(), "max" to camera.zoomRange.upper.toDouble()))
+    } catch (_: Exception) {
+    }
+  }
+
+  private var zoomAsk = ""
+
+  /** "level|id" from the app's 1x / 2x / 3x buttons; a new id applies the level once. */
+  fun setZoomTo(value: String) {
+    if (value == zoomAsk) return
+    zoomAsk = value
+    val level = value.substringBefore('|').toFloatOrNull() ?: return
+    try {
+      val r = camera.zoomRange
+      camera.setZoom(level.coerceIn(r.lower, r.upper))
+      reportZoom()
+    } catch (_: Exception) {
+    }
   }
 
   private fun checker(index: Int) = object : ConnectChecker {
@@ -155,6 +192,7 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     if (camera.isOnPreview) {
       try {
         camera.switchCamera()
+        reportZoom()
       } catch (e: Exception) {
         emit("failed", 0, "Camera nahi badla: ${e.message}")
       }
@@ -250,6 +288,7 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     try {
       camera.startPreview(facing, size.first, size.second, CameraHelper.getCameraOrientation(context))
       attachOverlay()
+      reportZoom()
       emit("preview", 0, null)
     } catch (e: Exception) {
       emit("failed", 0, "Camera nahi khula: ${e.message}")

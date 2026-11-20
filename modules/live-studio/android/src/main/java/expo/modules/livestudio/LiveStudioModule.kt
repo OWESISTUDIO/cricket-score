@@ -8,7 +8,7 @@ class LiveStudioModule : Module() {
     Name("LiveStudio")
 
     View(LiveStudioView::class) {
-      Events("onStatus")
+      Events("onStatus", "onZoom")
 
       Prop("urls") { view: LiveStudioView, urls: List<String>? -> view.setUrls(urls ?: emptyList()) }
       Prop("streaming") { view: LiveStudioView, on: Boolean? -> view.setStreaming(on == true) }
@@ -18,6 +18,7 @@ class LiveStudioModule : Module() {
       Prop("orientation") { view: LiveStudioView, o: String? -> view.setScreenWay(o ?: "") }
       Prop("mic") { view: LiveStudioView, on: Boolean? -> view.setMic(on != false) }
       Prop("quality") { view: LiveStudioView, q: Int? -> view.setQuality(q ?: 1080) }
+      Prop("zoomTo") { view: LiveStudioView, z: String? -> view.setZoomTo(z ?: "") }
       Prop("celebration") { view: LiveStudioView, json: String? -> view.setCelebration(json) }
 
       OnViewDestroys { view: LiveStudioView -> view.release() }

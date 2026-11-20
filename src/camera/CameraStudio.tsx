@@ -62,6 +62,9 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   const [graphic, setGraphic] = useState<Graphic | null>(null);
   const [graphicsOpen, setGraphicsOpen] = useState(false);
   const [hideBar, setHideBar] = useState(false);
+  // Camera zoom: the native view reports it; the buttons ask for a level.
+  const [zoom, setZoom] = useState({ zoom: 1, max: 1 });
+  const [zoomTo, setZoomTo] = useState('');
   const graphicTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const showGraphic = (g: Graphic | null, seconds?: number) => {
     if (graphicTimer.current) clearTimeout(graphicTimer.current);
@@ -236,6 +239,8 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
         orientation={upright ? 'portrait' : 'landscape'}
         mic={mic}
         celebration={celebration}
+        zoomTo={zoomTo}
+        onZoom={(e) => setZoom(e.nativeEvent)}
         onStatus={(e) => {
           const s = e.nativeEvent;
           if (s.state !== 'preview') setDest((d) => ({ ...d, [s.destination]: s.state }));
@@ -262,6 +267,23 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
         <Round icon={mic ? 'mic' : 'mic-off'} label={mic ? 'Mic band karein' : 'Mic chalayein'} tone={mic ? undefined : RED} onPress={() => changePlan({ mic: !mic })} />
         <Round icon="settings-sharp" label="Settings" onPress={() => setSettings(true)} />
       </View>
+
+      {/* Zoom: pinch with two fingers, or tap a level. */}
+      {!scoring && zoom.max > 1.05 ? (
+        <View style={{ position: 'absolute', right: insets.right + 12, top: '38%', gap: 8, alignItems: 'center' }}>
+          {[1, 2, 3, 5]
+            .filter((z) => z <= zoom.max + 0.01)
+            .map((z) => {
+              const on = Math.abs(zoom.zoom - z) < 0.15;
+              return (
+                <Pressable key={z} accessibilityLabel={`Zoom ${String(z)}x`} onPress={() => setZoomTo(`${String(z)}|${String(Date.now())}`)} style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? '#FFC93C' : 'rgba(0,0,0,0.55)' }}>
+                  <Text style={{ color: on ? '#111' : '#FFF', fontWeight: '800', fontSize: 13 }}>{z}x</Text>
+                </Pressable>
+              );
+            })}
+          <Text style={{ color: '#FFF', fontSize: 11, fontWeight: '700', backgroundColor: 'rgba(0,0,0,0.45)', paddingHorizontal: 6, borderRadius: 6 }}>{zoom.zoom.toFixed(1)}x</Text>
+        </View>
+      ) : null}
 
       {message ? (
         <Pressable onPress={() => setMessage(null)} style={{ position: 'absolute', top: insets.top + 58, ...side, backgroundColor: 'rgba(194,45,45,0.94)', padding: 12, borderRadius: 14 }}>
