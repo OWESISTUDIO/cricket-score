@@ -88,10 +88,10 @@ export function Toggle({ value, onChange }: { value: boolean; onChange: (v: bool
 }
 
 /** Two or three choices in one track; the chosen one is solid red with white text. */
-export function Choices<T extends string>({ value, options, onChange, disabled }: { value: T; options: Array<[T, string]>; onChange: (v: T) => void; disabled?: boolean }) {
+export function Choices<T extends string>({ value, options, onChange, disabled, compact }: { value: T; options: Array<[T, string]>; onChange: (v: T) => void; disabled?: boolean; compact?: boolean }) {
   const c = useColors();
   return (
-    <View style={{ flexDirection: 'row', backgroundColor: c.surface2, borderRadius: 12, padding: 3, opacity: disabled ? 0.5 : 1 }}>
+    <View style={{ flexDirection: 'row', backgroundColor: c.surface2, borderRadius: 12, padding: 3, opacity: disabled ? 0.5 : 1, ...(compact ? { width: 168 } : {}) }}>
       {options.map(([v, label]) => {
         const on = v === value;
         return (
@@ -101,7 +101,7 @@ export function Choices<T extends string>({ value, options, onChange, disabled }
             accessibilityRole="tab"
             accessibilityState={{ selected: on }}
             onPress={() => onChange(v)}
-            style={{ flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: 9, backgroundColor: on ? c.primary : 'transparent' }}
+            style={{ flex: 1, alignItems: 'center', paddingVertical: compact ? 6 : 8, borderRadius: 9, backgroundColor: on ? c.primary : 'transparent' }}
           >
             <Text style={{ color: on ? '#FFFFFF' : c.text, fontWeight: on ? '700' : '500', fontSize: 13 }} numberOfLines={1}>
               {label}
