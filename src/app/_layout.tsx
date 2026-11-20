@@ -20,6 +20,7 @@ import { loadMatches } from '@/store/matches';
 import { startTeamHosts } from '@/team/host';
 import { loadTournaments } from '@/store/tournaments';
 import { useColors } from '@/ui/tokens';
+import { LaunchIntro } from '@/ui/LaunchIntro';
 
 export default function RootLayout() {
   const c = useColors();
@@ -45,7 +46,8 @@ export default function RootLayout() {
     loadTournaments().catch((e: unknown) => console.error(e));
   }, []);
 
-  if (!fontsLoaded && !fontError) return null;
+  // Red, like the splash, so there is no white flash before the intro.
+  if (!fontsLoaded && !fontError) return <View style={{ flex: 1, backgroundColor: '#C8102E' }} />;
 
   return (
     <SafeAreaProvider>
@@ -60,7 +62,7 @@ export default function RootLayout() {
         }}
       >
         <Stack.Screen name="index" options={{ title: 'Cricket with Moosa', headerShown: false }} />
-        <Stack.Screen name="new" options={{ title: 'Naya match' }} />
+        <Stack.Screen name="new" options={{ title: 'New match' }} />
         <Stack.Screen name="voice" options={{ title: 'My voice' }} />
         <Stack.Screen name="privacy" options={{ title: 'Privacy policy' }} />
         <Stack.Screen name="settings" options={{ title: 'Settings' }} />
@@ -72,6 +74,7 @@ export default function RootLayout() {
         <Stack.Screen name="live/[code]" options={{ title: 'Live' }} />
         <Stack.Screen name="overlay/[code]" options={{ headerShown: false, contentStyle: { backgroundColor: 'transparent' } }} />
       </Stack>
+      <LaunchIntro />
     </SafeAreaProvider>
   );
 }
