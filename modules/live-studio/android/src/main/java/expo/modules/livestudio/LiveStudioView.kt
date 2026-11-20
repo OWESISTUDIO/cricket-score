@@ -679,7 +679,11 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
       }
     }
     if (camera.isStreaming) stopLive()
+    // Instant replay records while the camera is open: close that recording first, or the
+    // camera could not be opened again on return (black screen). It starts again with the preview.
+    stopRecording()
     if (camera.isOnPreview) camera.stopPreview()
+    prepared = false
   }
 
   fun release() {

@@ -154,6 +154,15 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
     if (Platform.OS === 'web') return;
     void ScreenOrientation.lockAsync(way === 'portrait' ? ScreenOrientation.OrientationLock.PORTRAIT_UP : ScreenOrientation.OrientationLock.LANDSCAPE).catch(() => undefined);
   }, [way]);
+  // The camera starts only once the screen has really turned the chosen way (it used to start
+  // mid-turn and stay the wrong shape); if a phone will not turn, it starts anyway after a moment.
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    setWaited(false);
+    const t = setTimeout(() => setWaited(true), 2500);
+    return () => clearTimeout(t);
+  }, [way]);
+  const settled = !!plan && (waited || (way === 'portrait') === upright);
   useEffect(
     () => () => {
       void ScreenOrientation.unlockAsync().catch(() => undefined);
@@ -383,9 +392,9 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
         <Pressable
           accessibilityLabel={streaming ? 'Stop live' : 'Go live'}
           onPress={() => (streaming ? stop() : void goLive())}
-          style={({ pressed }) => ({ width: 70, height: 70, borderRadius: 35, borderWidth: 4, borderColor: '#FFF', alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.8 : 1 })}
+          style={({ pressed }) => ({ width: 62, height: 62, borderRadius: 31, borderWidth: 4, borderColor: '#FFF', alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.8 : 1 })}
         >
-          <View style={{ width: streaming ? 26 : 54, height: streaming ? 26 : 54, borderRadius: streaming ? 6 : 27, backgroundColor: streaming ? RED : preparing ? '#FFC93C' : RED, alignItems: 'center', justifyContent: 'center' }}>
+          <View style={{ width: streaming ? 24 : 48, height: streaming ? 24 : 48, borderRadius: streaming ? 6 : 24, backgroundColor: streaming ? RED : preparing ? '#FFC93C' : RED, alignItems: 'center', justifyContent: 'center' }}>
             {streaming ? null : <Text style={{ color: '#FFF', fontWeight: '900', fontSize: 12 }}>{preparing ? '…' : 'LIVE'}</Text>}
           </View>
         </Pressable>
@@ -396,7 +405,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   const ZoomChip = () =>
     zoom.max > 1.05 ? (
       <Tool
-        text={`${zoom.zoom.toFixed(1)}x`}
+        text={`${Math.max(1, zoom.zoom).toFixed(1)}x`}
         label="Zoom"
         active={zoom.zoom > 1.05}
         onPress={() => {
@@ -418,6 +427,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
 
   return (
     <View style={{ flex: 1, backgroundColor: '#000' }}>
+      {settled ? (
       <LiveStudioView
         style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
         urls={liveUrls}
@@ -457,6 +467,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
           if (s.state === 'live') setMessage(null);
         }}
       />
+      ) : null}
 
       <OverlayCapture state={state} designId={match.designId} teamColours={match.teamColours} upright={upright} onImage={onImage} quality={quality} size={plan?.barSize ?? 'small'} graphic={graphic} hideBar={hideBar || replayState === 'playing'} {...(replayState === 'playing' ? { badge: 'REPLAY' } : {})} />
 
@@ -503,7 +514,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
           {!scoring ? (
             <View style={{ position: 'absolute', right: insets.right + 6, top: insets.top + 8, bottom: insets.bottom + 8, width: Math.max(72, W - video.x - video.w - insets.right - 10), alignItems: 'center', justifyContent: 'space-between' }}>
               <SettingsTool />
-              <View style={{ gap: 12, alignItems: 'center' }}>
+              <View style={{ gap: 6, alignItems: 'center' }}>
                 <GraphicsTool />
                 <LiveButton />
                 <ReplayTool />
@@ -617,6 +628,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
           <Row first icon="mic-outline" colour="#1E7A4C" title="Microphone" right={<Toggle value={mic} onChange={(v) => changePlan({ mic: v })} />} />
           <Row icon="megaphone-outline" colour="#E08A1E" title="Commentary" right={<Toggle value={voice.on} onChange={(v) => setVoicePrefs({ on: v })} />} />
           {voice.on ? <Row icon="language-outline" colour="#2F6FE4" title="Language" right={<Choices compact value={voice.lang} options={[['ur', 'Urdu'], ['en', 'English']]} onChange={(v) => setVoicePrefs({ lang: v })} />} /> : null}
+          {voice.on ? <Row icon="chatbubbles-outline" colour="#E08A1E" title="Style" right={<Choices compact value={voice.style === 'short' ? 'short' : 'full'} options={[['full', 'Full'], ['short', 'Short']]} onChange={(v) => setVoicePrefs({ style: v })} />} /> : null}
         </Group>
 
         <Group title="Share" footer="Only you see these, not the live video.">
@@ -681,13 +693,13 @@ function Round({ icon, label, onPress, tone, big }: { icon: keyof typeof Ionicon
 
 const pill = { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(0,0,0,0.55)', paddingHorizontal: 10, height: 30, borderRadius: 15 } as const;
 const pillText = { color: '#FFF', fontWeight: '800', fontSize: 12 } as const;
-const label = { color: '#FFF', fontWeight: '700', fontSize: 11, textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 4 } as const;
+const label = { color: '#FFF', fontWeight: '700', fontSize: 10, textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 4 } as const;
 
 /** A round control with its name under it. */
 function Tool({ icon, text, label: name, onPress, tone, active }: { icon?: keyof typeof Ionicons.glyphMap; text?: string; label: string; onPress: () => void; tone?: string; active?: boolean }) {
   return (
-    <Pressable accessibilityLabel={name} hitSlop={4} onPress={onPress} style={({ pressed }) => ({ alignItems: 'center', gap: 4, opacity: pressed ? 0.7 : 1 })}>
-      <View style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: tone ?? (active ? '#FFC93C' : 'rgba(0,0,0,0.45)'), borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)' }}>
+    <Pressable accessibilityLabel={name} hitSlop={4} onPress={onPress} style={({ pressed }) => ({ alignItems: 'center', gap: 2, opacity: pressed ? 0.7 : 1 })}>
+      <View style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: tone ?? (active ? '#FFC93C' : 'rgba(0,0,0,0.45)'), borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)' }}>
         {icon ? <Ionicons name={icon} size={21} color={active && !tone ? '#111' : '#FFF'} /> : <Text style={{ color: active ? '#111' : '#FFF', fontWeight: '800', fontSize: 13 }}>{text}</Text>}
       </View>
       <Text style={label}>{name}</Text>

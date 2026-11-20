@@ -279,7 +279,8 @@ export function TeamDot({ name, colour, size = 40 }: { name: string; colour: str
 export function Segmented<T extends string>({ options, value, onChange }: { options: Array<{ value: T; label: string }>; value: T; onChange: (v: T) => void }) {
   const c = useColors();
   return (
-    <View style={{ flexDirection: 'row', gap: 8, marginBottom: space(4) }}>
+    // One track with the choice lit inside it; labels always stay on one line.
+    <View style={{ flexDirection: 'row', gap: 4, padding: 4, marginBottom: space(4), borderRadius: radius.pill, backgroundColor: c.surface2, borderWidth: 1, borderColor: c.line }}>
       {options.map((o) => {
         const on = o.value === value;
         return (
@@ -288,9 +289,11 @@ export function Segmented<T extends string>({ options, value, onChange }: { opti
             accessibilityRole="tab"
             accessibilityState={{ selected: on }}
             onPress={() => onChange(o.value)}
-            style={{ flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: radius.pill, backgroundColor: on ? c.primary : c.glass, borderWidth: 1, borderColor: on ? c.primary : c.glassEdge }}
+            style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 9, paddingHorizontal: 4, borderRadius: radius.pill, backgroundColor: on ? c.primary : 'transparent' }}
           >
-            <Text style={{ color: on ? c.onPrimary : c.text, fontWeight: on ? '700' : '500', fontSize: 14 }}>{o.label}</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ color: on ? c.onPrimary : c.text, fontWeight: on ? '800' : '600', fontSize: 13 }}>
+              {o.label}
+            </Text>
           </Pressable>
         );
       })}

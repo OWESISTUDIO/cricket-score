@@ -99,7 +99,6 @@ export default function Scoring() {
           headerRight: () => (
             <View style={{ flexDirection: 'row', gap: 4 }}>
               {state.result ? null : <HeaderIcon name="videocam" label="Live camera" onPress={() => router.push(`/camera/${match.setup.id}`)} />}
-              <HeaderIcon name={voice.on ? 'volume-high' : 'volume-mute'} label="Commentary" active={voice.on} onPress={() => setVoicePrefs({ on: !voice.on })} />
               <HeaderIcon name="ellipsis-horizontal" label="More" onPress={() => setMoreOpen(true)} />
             </View>
           ),
@@ -171,6 +170,7 @@ export default function Scoring() {
                 {voice.on ? (
                   <>
                     <Row icon="language-outline" colour="#2F6FE4" title="Language" right={<Choices compact value={voice.lang} options={[['ur', 'Urdu'], ['en', 'English']]} onChange={(v) => setVoicePrefs({ lang: v })} />} />
+                    <Row icon="chatbubbles-outline" colour="#E08A1E" title="Style" sub={voice.style === 'short' ? 'One word: Six! Out!' : 'Lively lines with names'} right={<Choices compact value={voice.style === 'short' ? 'short' : 'full'} options={[['full', 'Full'], ['short', 'Short']]} onChange={(v) => setVoicePrefs({ style: v })} />} />
                     <Row icon="repeat-outline" colour="#6C4BD8" title="Every ball" sub="Off: only 4s, 6s and wickets" right={<RowToggle value={voice.everyBall} onChange={(v) => setVoicePrefs({ everyBall: v })} />} />
                     <Row icon="people-outline" colour="#1E7A4C" title="Crowd cheer" right={<RowToggle value={voice.crowd} onChange={(v) => setVoicePrefs({ crowd: v })} />} />
                   </>

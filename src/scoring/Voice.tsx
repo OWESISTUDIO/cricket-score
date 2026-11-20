@@ -18,6 +18,8 @@ export interface VoicePrefs {
   everyBall: boolean;
   /** A soft crowd cheer under fours, sixes, wickets and milestones. */
   crowd: boolean;
+  /** 'full': lively lines with names; 'short': one word per moment. */
+  style?: 'full' | 'short';
 }
 
 const CROWD = require('../../assets/sounds/crowd.wav') as number;
@@ -105,7 +107,7 @@ export function useVoiceCommentary(setup: MatchSetup, events: readonly MatchEven
     }
     if ((spokenUpTo.get(setup.id) ?? -1) >= n) return;
     spokenUpTo.set(setup.id, n);
-    const said = speakLatest(setup, events, p.lang, p.everyBall);
+    const said = speakLatest(setup, events, p.lang, p.everyBall, p.style !== 'short');
     // The crowd rises once per big moment, alongside (not in the queue of) the commentary.
     if (p.crowd && said.some((u) => u.clip && CHEER_FOR.has(u.clip))) void playClip(CROWD).catch(() => undefined);
     for (const u of said) {
