@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import { usePathname } from 'expo-router';
 import Animated, {
   Easing,
   FadeInDown,
@@ -19,12 +20,21 @@ import { scheduleOnRN } from 'react-native-worklets';
 
 /** A block that rises into place when the screen opens; `i` staggers blocks one after another. */
 export function Rise({ i = 0, children, style }: { i?: number; children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  // Only the first time a screen shows in this session: coming back to it (a tab, Back) must
+  // not make the cards move again.
+  const key = `${usePathname()}#${String(i)}`;
+  const [first] = useState(() => !seenRise.has(key));
+  useEffect(() => {
+    seenRise.add(key);
+  }, [key]);
   return (
-    <Animated.View entering={FadeInDown.delay(i * 45).duration(280).withInitialValues({ opacity: 0, transform: [{ translateY: 10 }] })} style={style}>
+    <Animated.View {...(first ? { entering: FadeInDown.delay(i * 45).duration(280).withInitialValues({ opacity: 0, transform: [{ translateY: 10 }] }) } : {})} style={style}>
       {children}
     </Animated.View>
   );
 }
+const seenRise = new Set<string>();
+const counted = new Map<number, number>();
 
 /** A pressable that gives a little under the finger and springs back. */
 export function Squish({ children, style, box, scaleTo = 0.95, ...rest }: PressableProps & { style?: StyleProp<ViewStyle>; box?: StyleProp<ViewStyle>; scaleTo?: number; children: ReactNode }) {
@@ -79,11 +89,14 @@ export function Pulse({ size = 8, colour = '#FFF' }: { size?: number; colour?: s
 
 /** A number that counts up from zero when it first shows. */
 export function useCountUp(target: number, delay = 300): number {
-  const v = useSharedValue(0);
-  const [shown, setShown] = useState(0);
+  // Counts from where it last stood, so coming back to a screen does not count again from zero.
+  const from = counted.get(delay) ?? 0;
+  const v = useSharedValue(from);
+  const [shown, setShown] = useState(from);
   useEffect(() => {
-    v.value = withDelay(delay, withTiming(target, { duration: 1100, easing: Easing.out(Easing.cubic) }));
-  }, [v, target, delay]);
+    counted.set(delay, target);
+    v.value = withDelay(from === target ? 0 : delay, withTiming(target, { duration: from === target ? 0 : 1100, easing: Easing.out(Easing.cubic) }));
+  }, [v, target, delay, from]);
   useAnimatedReaction(
     () => Math.round(v.value),
     (now, before) => {
