@@ -33,11 +33,11 @@ export function BottomNav({ active }: { active: Tab }) {
   const item = (t: (typeof TABS)[number]) => {
     const on = t.id === active;
     return (
-      <Squish key={t.id} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => !on && (t.id === 'settings' ? router.push(t.href as never) : go(t.href))} box={{ flex: 1 }} style={{ alignItems: 'center', paddingVertical: 7 }}>
-        <View style={{ width: 42, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.primarySoft : 'transparent' }}>
-          <Ionicons name={on ? t.on : t.icon} size={21} color={on ? c.primary : c.muted} />
+      <Squish key={t.id} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => !on && (t.id === 'settings' ? router.push(t.href as never) : go(t.href))} box={{ flex: 1 }} style={{ alignItems: 'center', paddingVertical: 8 }}>
+        <View style={{ width: 40, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.primarySoft : 'transparent' }}>
+          <Ionicons name={on ? t.on : t.icon} size={20} color={on ? c.primary : c.muted} />
         </View>
-        <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ fontSize: 11, marginTop: 2, color: on ? c.primary : c.muted, fontWeight: on ? '800' : '600' }}>
+        <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ fontSize: 10, marginTop: 3, color: on ? c.primary : c.muted, fontWeight: on ? '800' : '600' }}>
           {t.label}
         </Text>
       </Squish>
@@ -53,8 +53,8 @@ export function BottomNav({ active }: { active: Tab }) {
           maxWidth: 520,
           backgroundColor: c.surface,
           borderRadius: 26,
-          paddingHorizontal: 6,
-          paddingVertical: 4,
+          paddingHorizontal: 4,
+          paddingVertical: 2,
           borderWidth: 1,
           borderColor: c.line,
           shadowColor: '#1B1B1F',
@@ -65,9 +65,9 @@ export function BottomNav({ active }: { active: Tab }) {
         }}
       >
         {left.map(item)}
-        <Squish accessibilityRole="button" accessibilityLabel="New match" onPress={() => router.push('/new')} scaleTo={0.9} box={{ marginHorizontal: 4 }} style={{ marginTop: -24, padding: 4, borderRadius: 34, backgroundColor: c.surface, shadowColor: '#C8102E', shadowOpacity: 0.35, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 10 }}>
-          <LinearGradient colors={['#EC2A45', '#B00D23']} style={{ width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' }}>
-            <Ionicons name="add" size={30} color="#FFF" />
+        <Squish accessibilityRole="button" accessibilityLabel="New match" onPress={() => router.push('/new')} scaleTo={0.9} box={{ marginHorizontal: 6 }} style={{ marginTop: -18, padding: 3, borderRadius: 34, backgroundColor: c.surface, shadowColor: '#C8102E', shadowOpacity: 0.35, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 10 }}>
+          <LinearGradient colors={['#EC2A45', '#B00D23']} style={{ width: 50, height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center' }}>
+            <Ionicons name="add" size={28} color="#FFF" />
           </LinearGradient>
         </Squish>
         {right.map(item)}
