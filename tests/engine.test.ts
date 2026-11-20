@@ -125,10 +125,10 @@ describe('wickets', () => {
   it('refuses impossible dismissals', () => {
     const base = replay(setup(), [open]);
     expect(problemWith(base, ball(0, { extra: 'wide', wicket: { kind: 'caught', out: 'A1' } }))).toMatch(/wide/);
-    expect(problemWith(base, ball(0, { extra: 'noball', wicket: { kind: 'bowled', out: 'A1' } }))).toMatch(/No-ball/);
-    expect(problemWith(base, ball(0, { wicket: { kind: 'caught', out: 'A2' } }))).toMatch(/strike/);
+    expect(problemWith(base, ball(0, { extra: 'noball', wicket: { kind: 'bowled', out: 'A1' } }))).toMatch(/no-ball/);
+    expect(problemWith(base, ball(0, { wicket: { kind: 'caught', out: 'A2' } }))).toMatch(/striker/);
     const free = replay(setup(), [open, ball(0, { extra: 'noball' })]);
-    expect(problemWith(free, ball(0, { wicket: { kind: 'caught', out: 'A1' } }))).toMatch(/Free hit/);
+    expect(problemWith(free, ball(0, { wicket: { kind: 'caught', out: 'A1' } }))).toMatch(/free hit/);
     expect(problemWith(free, ball(0, { wicket: { kind: 'runout', out: 'A2' } }))).toBeNull();
   });
 
