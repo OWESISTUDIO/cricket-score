@@ -1,11 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Platform, View } from 'react-native';
 import { CameraStudio } from '@/camera/CameraStudio';
 import { ScoreHeader } from '@/scoring/ScoreHeader';
 import { ScoringPanel } from '@/scoring/ScoringPanel';
 import { stateOf } from '@/store/matches';
+import { rememberJoin } from '@/team/recent';
 import { useHelper } from '@/team/useHelper';
 import { Badge, Button, Card, Empty, Loading, Screen } from '@/ui/kit';
 import { Text } from '@/ui/Text';
@@ -22,6 +23,10 @@ export default function RemoteMatch() {
   const state = useMemo(() => (h.match ? stateOf(h.match) : null), [h.match]);
   const [camera, setCamera] = useState(false);
   const [scoreToo, setScoreToo] = useState(false);
+  const title = h.match?.setup.title;
+  useEffect(() => {
+    if (title && code) void rememberJoin(code, title);
+  }, [title, code]);
 
   if (!h.valid) {
     return (

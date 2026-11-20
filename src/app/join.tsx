@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, router } from 'expo-router';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { parseJoinCode } from '@/team/protocol';
+import { useRecentJoins } from '@/team/recent';
 import { QrScanner } from '@/team/QrScanner';
 import { Button, Card, Screen, Title } from '@/ui/kit';
 import { Text, TextInput } from '@/ui/Text';
@@ -26,6 +27,7 @@ export default function Join() {
   const [code, setCode] = useState('');
   const [scan, setScan] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const recent = useRecentJoins();
 
   const go = (text: string) => {
     const to = target(text);
@@ -40,6 +42,21 @@ export default function Join() {
     <Screen>
       <Stack.Screen options={{ title: 'Code se judein' }} />
       <Title sub="Match banane wale se code lein">Doosra phone jorein</Title>
+      {recent.length ? (
+        <Card style={{ gap: space(2), marginBottom: space(3) }}>
+          <Text style={{ fontWeight: '800' }}>Wapas judein</Text>
+          {recent.map((r) => (
+            <Pressable key={r.code} onPress={() => router.replace(`/remote/${r.code}` as never)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 }}>
+              <Ionicons name="refresh-circle" size={24} color={c.primary} />
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontWeight: '700' }}>{r.title}</Text>
+                <Text style={{ color: c.muted, fontSize: 12 }}>{new Date(r.at).toLocaleString()}</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={c.muted} />
+            </Pressable>
+          ))}
+        </Card>
+      ) : null}
       <Card style={{ gap: space(3) }}>
         <Text style={{ fontWeight: '800' }}>1. Code likhein</Text>
         <TextInput
