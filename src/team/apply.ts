@@ -9,7 +9,7 @@ export interface ApplyDeps {
   camera: (ask: 'request' | 'stop') => void;
 }
 
-export const STALE = 'Score pehle hi badal gaya tha. Naya score dekh kar dobara dabayein.';
+export const STALE = 'The score changed just now. Check it and tap again.';
 
 /**
  * What the owner's phone does with a helper's signed command. A ball or undo is taken only if the
@@ -18,7 +18,7 @@ export const STALE = 'Score pehle hi badal gaya tha. Naya score dekh kar dobara 
  */
 export async function applyCommand(c: Command, d: ApplyDeps): Promise<{ ok: boolean; why?: string }> {
   const count = d.count();
-  if (count === null) return { ok: false, why: 'Yeh match ab owner ke phone par nahi.' };
+  if (count === null) return { ok: false, why: 'This match is no longer on the owner’s phone.' };
   switch (c.op) {
     case 'hello':
       return { ok: true };
@@ -32,7 +32,7 @@ export async function applyCommand(c: Command, d: ApplyDeps): Promise<{ ok: bool
     }
     case 'undo': {
       if (c.base !== count) return { ok: false, why: STALE };
-      if (count === 0) return { ok: false, why: 'Undo ke liye koi ball nahi.' };
+      if (count === 0) return { ok: false, why: 'There is no ball to undo.' };
       await d.undo();
       return { ok: true };
     }

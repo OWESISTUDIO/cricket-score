@@ -36,7 +36,7 @@ export function rosterChangeProblem(
   const teams = [...setup.teams] as MatchSetup['teams'];
   teams[team] = { ...teams[team], players };
   if (shape(setup, events) !== shape({ ...setup, teams }, events)) {
-    return 'Is waqt naya player nahi jor sakte — is se khatam hui innings ka hisaab badal jayega. Naam badalna theek hai.';
+    return 'You cannot add a player now: it would change a finished innings. Renaming is fine.';
   }
   return null;
 }

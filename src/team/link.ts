@@ -54,7 +54,7 @@ export class TeamHost {
             if (!c) return;
             handled.add(c.n);
             void onCommand(c)
-              .catch(() => ({ ok: false, why: 'Owner ke phone par masla aaya. Dobara dabayein.' }))
+              .catch(() => ({ ok: false, why: 'Something went wrong on the owner’s phone. Tap again.' }))
               .then((r) => {
                 const ack: Ack = { n: c.n, ok: r.ok, ...(r.why ? { why: r.why } : {}) };
                 for (const cl of this.clients) cl.publish(this.t.ack, JSON.stringify(ack));
@@ -134,7 +134,7 @@ export class TeamHelper {
         this.waiting.delete(n);
         resolve(a);
       };
-      const timer = setTimeout(() => done({ n, ok: false, why: 'Match banane wale ka phone jawab nahi de raha. Us ka app khula aur net on hona chahiye.' }), timeoutMs);
+      const timer = setTimeout(() => done({ n, ok: false, why: 'The owner’s phone is not answering. Its app must be open and online.' }), timeoutMs);
       this.waiting.set(n, done);
       for (const c of this.clients) c.publish(this.t.cmd, wire);
     });

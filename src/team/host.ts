@@ -49,7 +49,7 @@ export async function startCameraLive(id: string): Promise<void> {
     const p = await prepareLive(plan, keys, title);
     sessions.set(id, p.sessions);
     const any = !!(p.urls[0] || p.urls[1]);
-    const note = p.problems.join('\n') || (any ? undefined : 'Live ki jagah set nahi. Pehle "Live ki jagah" mein YouTube/Facebook chunein.');
+    const note = p.problems.join('\n') || (any ? undefined : 'Choose where to go live (YouTube / Facebook) in Settings first.');
     order(id, { urls: p.urls, live: any, watch: p.watch, ...(note ? { note } : {}) });
   } finally {
     setCam(id, { preparing: false, asked: undefined });

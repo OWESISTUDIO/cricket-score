@@ -50,8 +50,8 @@ class LiveService : Service() {
     }
     val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, CHANNEL) else @Suppress("DEPRECATION") Notification.Builder(this)
     val notification = builder
-      .setContentTitle("Live chal raha hai")
-      .setContentText("YouTube / Facebook par stream jaari hai — wapas jaane ke liye dabayein")
+      .setContentTitle("You are live")
+      .setContentText("Streaming to YouTube / Facebook. Tap to go back.")
       .setSmallIcon(android.R.drawable.presence_video_online)
       .setOngoing(true)
       .apply { if (open != null) setContentIntent(open) }

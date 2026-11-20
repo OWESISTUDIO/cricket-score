@@ -26,20 +26,20 @@ export function accountText(platform: 'YouTube' | 'Facebook', e: unknown): strin
   const reason: AccountReason = e instanceof AccountError ? e.reason : e instanceof TypeError ? 'network' : 'other';
   switch (reason) {
     case 'signin':
-      return `${platform} se connect nahi hua. "Live ki jagah" mein dobara connect karein.`;
+      return `Could not connect ${platform}. Connect it again in Settings.`;
     case 'expired':
-      return `${platform} ka login purana ho gaya. "Live ki jagah" mein dobara connect karein.`;
+      return `${platform} sign-in has expired. Connect it again in Settings.`;
     case 'not-enabled':
       return platform === 'YouTube'
-        ? 'Is YouTube channel par live abhi on nahi. YouTube Studio mein live on karein (pehli dafa 24 ghante lagte hain), ya stream key se jayein.'
-        : 'Facebook is jagah par live ki ijazat nahi de raha. Profile ke liye 60 din purani profile aur 100 followers chahiye; Page chun kar dekhein.';
+        ? 'Live is not on for this YouTube channel yet. Turn it on in YouTube Studio (takes up to 24 hours the first time), or use a stream key.'
+        : 'Facebook does not allow live here. A profile needs to be 60 days old with 100 followers; try a Page.';
     case 'denied':
-      return `${platform} ne ijazat nahi di. Connect karte waqt saari ijazatein "Allow" karein.`;
+      return `${platform} did not give permission. Allow everything when you connect.`;
     case 'no-target':
-      return 'Facebook par kahan live karna hai (profile ya Page), "Live ki jagah" mein chunein.';
+      return 'Choose where to go live on Facebook (profile or Page) in Settings.';
     case 'network':
-      return `${platform} tak internet nahi pohncha. Net check karke dobara "Live" dabayein.`;
+      return `Could not reach ${platform}. Check your internet and go live again.`;
     default:
-      return `${platform} par live shuru nahi ho saka. Dobara koshish karein, ya stream key se jayein.`;
+      return `Could not start the ${platform} live. Try again, or use a stream key.`;
   }
 }

@@ -154,7 +154,7 @@ export async function createMatch(
 /** Adds an event if the rules allow it; returns the reason if not. */
 export async function record(id: string, event: MatchEvent): Promise<string | null> {
   const m = matches.get(id);
-  if (!m) return 'Match nahi mila.';
+  if (!m) return 'Match not found.';
   const problem = problemWith(stateOf(m), event);
   if (problem) return problem;
   // Updated time must always move forward, so viewers never take an older score for newer.
@@ -196,8 +196,8 @@ export function sequenceProblem(setup: MatchSetup, events: readonly MatchEvent[]
  */
 export async function editEvent(id: string, index: number, next: MatchEvent | null): Promise<string | null> {
   const m = matches.get(id);
-  if (!m) return 'Match nahi mila.';
-  if (index < 0 || index >= m.events.length) return 'Yeh ball nahi mili.';
+  if (!m) return 'Match not found.';
+  if (index < 0 || index >= m.events.length) return 'Ball not found.';
   const events = [...m.events];
   const times = timesOf(m);
   if (next) events[index] = next;
@@ -206,7 +206,7 @@ export async function editEvent(id: string, index: number, next: MatchEvent | nu
     times.splice(index, 1);
   }
   const problem = sequenceProblem(m.setup, events);
-  if (problem) return `Yeh badlaav nahi ho sakta: ${problem}`;
+  if (problem) return `This change is not possible: ${problem}`;
   await save({ ...m, events, times, updatedAt: Math.max(Date.now(), m.updatedAt + 1) });
   return null;
 }
@@ -214,14 +214,14 @@ export async function editEvent(id: string, index: number, next: MatchEvent | nu
 /** Changes the overs of a match already started; never fewer than are already bowled. */
 export async function setOvers(id: string, overs: number): Promise<string | null> {
   const m = matches.get(id);
-  if (!m) return 'Match nahi mila.';
-  if (!Number.isInteger(overs) || overs < 1 || overs > 100) return 'Overs 1 se 100 tak.';
+  if (!m) return 'Match not found.';
+  if (!Number.isInteger(overs) || overs < 1 || overs > 100) return 'Overs must be 1 to 100.';
   const setup = { ...m.setup, overs };
   const bpo = setup.rules.ballsPerOver;
   const most = Math.max(0, ...stateOf(m).innings.map((inn) => inn.legalBalls));
-  if (most > overs * bpo) return `Itne over pehle hi ho chuke hain (${String(Math.ceil(most / bpo))}). Is se kam nahi ho sakte.`;
+  if (most > overs * bpo) return `${String(Math.ceil(most / bpo))} overs are already bowled. It cannot be less.`;
   const problem = sequenceProblem(setup, m.events);
-  if (problem) return `Overs nahi badle: ${problem}`;
+  if (problem) return `Overs not changed: ${problem}`;
   await save({ ...m, setup, updatedAt: Math.max(Date.now(), m.updatedAt + 1) });
   return null;
 }
@@ -270,13 +270,13 @@ export async function deleteMatch(id: string): Promise<void> {
  */
 export async function updatePlayers(id: string, team: 0 | 1, players: Array<{ id: string | null; name: string }>): Promise<string | null> {
   const m = matches.get(id);
-  if (!m) return 'Match nahi mila.';
+  if (!m) return 'Match not found.';
   const cleaned = players.map((p) => ({ ...p, name: p.name.trim() })).filter((p) => p.name || p.id);
-  if (cleaned.some((p) => !p.name)) return 'Har player ka naam likhein.';
+  if (cleaned.some((p) => !p.name)) return 'Every player needs a name.';
   const lower = cleaned.map((p) => p.name.toLowerCase());
-  if (new Set(lower).size !== lower.length) return 'Do players ka ek hi naam hai.';
+  if (new Set(lower).size !== lower.length) return 'Two players have the same name.';
   const existing = m.setup.teams[team].players;
-  if (existing.some((e) => !cleaned.find((p) => p.id === e.id))) return 'Player hataya nahi ja sakta.';
+  if (existing.some((e) => !cleaned.find((p) => p.id === e.id))) return 'A player cannot be removed.';
   const next = cleaned.map((p) => ({ id: p.id ?? `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`, name: p.name }));
   const problem = rosterChangeProblem(m.setup, m.events, team, next);
   if (problem) return problem;

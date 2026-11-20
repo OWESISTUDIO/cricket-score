@@ -132,57 +132,57 @@ function markFor(e: BallEvent, legal: boolean): BallMark {
 export function problemWith(state: MatchState, e: MatchEvent): string | null {
   const { setup } = state;
   const inn = state.current;
-  if (state.result) return 'Match khatam ho chuka hai.';
-  if (inn.closed) return 'Yeh innings khatam ho chuki hai.';
+  if (state.result) return 'The match is over.';
+  if (inn.closed) return 'This innings is over.';
   const battingIds = new Set(setup.teams[inn.batting].players.map((p) => p.id));
   const bowlingIds = new Set(setup.teams[other(inn.batting)].players.map((p) => p.id));
   const dismissed = new Set(inn.batters.filter((b) => b.out).map((b) => b.player));
 
   switch (e.type) {
     case 'openers':
-      if (inn.needs !== 'openers') return 'Openers pehle hi aa chuke hain.';
-      if (e.striker === e.nonStriker) return 'Do alag batter chunein.';
-      if (!battingIds.has(e.striker) || !battingIds.has(e.nonStriker)) return 'Batter batting team ke hon.';
-      if (!bowlingIds.has(e.bowler)) return 'Bowler doosri team ka ho.';
+      if (inn.needs !== 'openers') return 'Openers are already in.';
+      if (e.striker === e.nonStriker) return 'Choose two different batters.';
+      if (!battingIds.has(e.striker) || !battingIds.has(e.nonStriker)) return 'Batters must be from the batting team.';
+      if (!bowlingIds.has(e.bowler)) return 'The bowler must be from the other team.';
       return null;
     case 'batter':
-      if (inn.needs !== 'batter') return 'Abhi naye batter ki zaroorat nahi.';
-      if (!battingIds.has(e.player)) return 'Batter batting team ka ho.';
-      if (inn.order.includes(e.player)) return 'Yeh batter pehle aa chuka hai.';
+      if (inn.needs !== 'batter') return 'No new batter is needed now.';
+      if (!battingIds.has(e.player)) return 'The batter must be from the batting team.';
+      if (inn.order.includes(e.player)) return 'This batter has already batted.';
       return null;
     case 'bowler':
-      if (inn.needs === 'openers') return 'Pehle openers chunein.';
-      if (!bowlingIds.has(e.player)) return 'Bowler doosri team ka ho.';
-      if (e.player === inn.lastOverBowler) return 'Ek bowler lagatar do over nahi kar sakta.';
+      if (inn.needs === 'openers') return 'Choose the openers first.';
+      if (!bowlingIds.has(e.player)) return 'The bowler must be from the other team.';
+      if (e.player === inn.lastOverBowler) return 'A bowler cannot bowl two overs in a row.';
       return null;
     case 'swap':
-      if (!inn.striker || !inn.nonStriker) return 'Dono batter crease par nahi.';
+      if (!inn.striker || !inn.nonStriker) return 'Both batters are not in.';
       return null;
     case 'end-innings':
       return null;
     case 'ball': {
-      if (inn.needs === 'openers') return 'Pehle openers aur bowler chunein.';
-      if (inn.needs === 'batter') return 'Pehle naya batter chunein.';
-      if (inn.needs === 'bowler') return 'Pehle naye over ka bowler chunein.';
-      if (!Number.isInteger(e.runs) || e.runs < 0 || e.runs > 7) return 'Runs 0 se 7 ke beech hon.';
-      if (e.boundary && e.runs !== 4 && e.runs !== 6) return 'Boundary 4 ya 6 ki hoti hai.';
+      if (inn.needs === 'openers') return 'Choose the openers and bowler first.';
+      if (inn.needs === 'batter') return 'Choose the new batter first.';
+      if (inn.needs === 'bowler') return 'Choose the bowler for the new over first.';
+      if (!Number.isInteger(e.runs) || e.runs < 0 || e.runs > 7) return 'Runs must be 0 to 7.';
+      if (e.boundary && e.runs !== 4 && e.runs !== 6) return 'A boundary is 4 or 6.';
       if (e.boundary && e.runs === 6 && e.extra && !(e.extra === 'noball' && (e.noBallRunsFrom ?? 'bat') === 'bat')) {
-        return 'Chhakka sirf bat se lagta hai.';
+        return 'A six comes only off the bat.';
       }
-      if (e.noBallRunsFrom && e.extra !== 'noball') return 'Yeh sirf no-ball par hota hai.';
-      if ((e.extra === 'bye' || e.extra === 'legbye') && e.runs === 0) return 'Bye mein kam az kam 1 run ho.';
+      if (e.noBallRunsFrom && e.extra !== 'noball') return 'This is only for a no-ball.';
+      if ((e.extra === 'bye' || e.extra === 'legbye') && e.runs === 0) return 'A bye needs at least 1 run.';
       if (e.wicket) {
         const w = e.wicket;
-        if (dismissed.has(w.out)) return 'Yeh batter pehle hi out hai.';
-        if (w.out !== inn.striker && w.out !== inn.nonStriker) return 'Out hone wala crease par ho.';
-        if (w.out !== inn.striker && !EITHER_END.has(w.kind)) return 'Is tarah sirf strike wala batter out hota hai.';
-        if (e.extra === 'wide' && !WIDE_SAFE.has(w.kind)) return 'Wide par bowled, catch ya LBW nahi hota.';
-        if (e.extra === 'noball' && !NO_BALL_SAFE.has(w.kind)) return 'No-ball par sirf run out hota hai.';
+        if (dismissed.has(w.out)) return 'This batter is already out.';
+        if (w.out !== inn.striker && w.out !== inn.nonStriker) return 'The batter out must be in.';
+        if (w.out !== inn.striker && !EITHER_END.has(w.kind)) return 'Only the striker can be out this way.';
+        if (e.extra === 'wide' && !WIDE_SAFE.has(w.kind)) return 'No bowled, caught or LBW off a wide.';
+        if (e.extra === 'noball' && !NO_BALL_SAFE.has(w.kind)) return 'Only a run out off a no-ball.';
         if (w.kind === 'retired' && (e.runs !== 0 || e.extra || e.boundary)) {
-          return 'Retire hona do balls ke beech hota hai — is ke saath run ya extra nahi likhte.';
+          return 'Retiring happens between balls, with no runs or extras.';
         }
-        if (inn.freeHit && w.kind !== 'retired' && !NO_BALL_SAFE.has(w.kind)) return 'Free hit par sirf run out hota hai.';
-        if (w.fielder && !bowlingIds.has(w.fielder)) return 'Fielder doosri team ka ho.';
+        if (inn.freeHit && w.kind !== 'retired' && !NO_BALL_SAFE.has(w.kind)) return 'Only a run out on a free hit.';
+        if (w.fielder && !bowlingIds.has(w.fielder)) return 'The fielder must be from the other team.';
       }
       return null;
     }

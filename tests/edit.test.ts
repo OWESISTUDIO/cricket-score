@@ -62,7 +62,7 @@ describe('fixing a ball after the fact', () => {
     // A wicket, then the new batter comes in: removing the wicket leaves a batter with no place.
     const s = await made([open, ball(0, { wicket: { kind: 'bowled', out: 'A1' } }), { type: 'batter', player: 'A3', onStrike: true }, ball(1)]);
     const why = await s.editEvent('e1', 1, ball(0));
-    expect(why).toMatch(/nahi ho sakta/);
+    expect(why).toMatch(/not possible/);
     expect(s.getMatch('e1')!.events).toHaveLength(4);
   });
 });
@@ -76,7 +76,7 @@ describe('changing the overs of a started match', () => {
 
   it('will not go below what is already bowled', async () => {
     const s = await made([open, ball(1), ball(1), ball(1), ball(1), ball(1), ball(1), { type: 'bowler', player: 'B2' }, ball(1)]);
-    expect(await s.setOvers('e1', 1)).toMatch(/pehle hi ho chuke/);
+    expect(await s.setOvers('e1', 1)).toMatch(/already bowled/);
     expect(s.getMatch('e1')!.setup.overs).toBe(2);
   });
 });

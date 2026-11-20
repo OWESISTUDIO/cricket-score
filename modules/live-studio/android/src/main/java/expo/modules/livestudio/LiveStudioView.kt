@@ -129,7 +129,7 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     replaySlow = parts.getOrNull(1) == "slow"
     if (replayPlayer != null) return
     if (!camera.isRecording) {
-      onReplay(mapOf("state" to "failed", "message" to "Replay ke liye recording chalni chahiye (Live ya Record)."))
+      onReplay(mapOf("state" to "failed", "message" to "Start recording (Live or Record) to show a replay."))
       return
     }
     onReplay(mapOf("state" to "preparing"))
@@ -380,7 +380,7 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
         camera.switchCamera()
         reportZoom()
       } catch (e: Exception) {
-        emit("failed", 0, "Camera nahi badla: ${e.message}")
+        emit("failed", 0, "Camera did not switch: ${e.message}")
       }
     }
   }
@@ -464,7 +464,7 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     painters = if (upright) arrayOf(ScorePainter(720, 1280, k), ScorePainter(720, 1280, k)) else arrayOf(ScorePainter(1280, 720, k), ScorePainter(1280, 720, k))
     prepared = video && camera.prepareAudio(128 * 1024, 44100, true)
     if (prepared) applyMic()
-    if (!prepared) emit("failed", 0, "Is phone par video encoder tayyar nahi hua")
+    if (!prepared) emit("failed", 0, "This phone could not start the video encoder")
     return prepared
   }
 
@@ -478,7 +478,7 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
       emit("preview", 0, null)
       if (recordOnly || wantLive) startRecording()
     } catch (e: Exception) {
-      emit("failed", 0, "Camera nahi khula: ${e.message}")
+      emit("failed", 0, "Camera did not open: ${e.message}")
     }
   }
 
@@ -500,7 +500,7 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     val targets = urls.withIndex().filter { it.value.isNotBlank() }
     if (targets.isEmpty()) {
       wantLive = false
-      emit("failed", 0, "Pehle Settings mein YouTube ya Facebook ki stream key daalein")
+      emit("failed", 0, "Add a stream key for YouTube or Facebook in Settings first")
       return
     }
     LiveService.start(context)
@@ -533,7 +533,7 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
         camera.replaceView(glView)
         attachOverlay()
       } catch (e: Exception) {
-        emit("failed", 0, "Preview wapas nahi aaya: ${e.message}")
+        emit("failed", 0, "Preview did not come back: ${e.message}")
       }
       return
     }

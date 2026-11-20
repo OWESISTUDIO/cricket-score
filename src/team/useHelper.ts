@@ -79,10 +79,10 @@ export function useHelper(code: string | undefined): HelperView {
   const actions = useMemo<ScoreActions>(() => {
     const send = async (body: Parameters<TeamHelper['send']>[0]) => {
       const h = helper.current;
-      if (!h) return 'Abhi juda nahi. Thori der baad dobara dabayein.';
+      if (!h) return 'Not connected yet. Tap again in a moment.';
       const a = await h.send(body);
       if (a.ok) setOwnerHeard(true);
-      return a.ok ? null : (a.why ?? 'Nahi hua. Dobara dabayein.');
+      return a.ok ? null : (a.why ?? 'That did not work. Tap again.');
     };
     return {
       record: (ev) => send({ op: 'ball', base: count.current, ev }),
@@ -92,9 +92,9 @@ export function useHelper(code: string | undefined): HelperView {
 
   const askCam = async (ask: 'request' | 'stop') => {
     const h = helper.current;
-    if (!h) return 'Abhi juda nahi.';
+    if (!h) return 'Not connected yet.';
     const a = await h.send({ op: 'cam', cam: ask });
-    return a.ok ? null : (a.why ?? 'Jawab nahi aaya.');
+    return a.ok ? null : (a.why ?? 'No answer.');
   };
 
   return {

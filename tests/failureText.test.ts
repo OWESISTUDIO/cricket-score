@@ -3,14 +3,12 @@ import { failureText } from '../src/camera/failureText';
 
 describe('go-live failure text', () => {
   it('never shows the raw reason, and says what to do', () => {
-    expect(failureText('Camera nahi khula: java.lang.RuntimeException: Fail to connect to camera service')).toBe(
-      'Camera nahi khula. App band karke dobara kholein.',
-    );
-    expect(failureText('Stream key ghalat hai')).toBe('Stream key ghalat hai');
-    expect(failureText('Connection refused')).toMatch(/^Server tak pohanch nahi/);
-    expect(failureText('java.net.SocketTimeoutException: timeout')).toMatch(/Internet check/);
-    expect(failureText('Endpoint malformed, should be: rtmp://ip:port/appname/streamname')).toMatch(/URL/);
-    expect(failureText('Something odd 0x2f')).toBe('Live ruk gaya. Internet aur stream key check karke dobara koshish karein.');
+    expect(failureText('Camera did not open: java.lang.RuntimeException: Fail to connect to camera service')).toBe('Camera did not open. Close the app and open it again.');
+    expect(failureText('Add a stream key for YouTube or Facebook in Settings first')).toBe('Add a stream key for YouTube or Facebook in Settings first');
+    expect(failureText('Connection refused')).toMatch(/^Could not reach the server/);
+    expect(failureText('java.net.SocketTimeoutException: timeout')).toMatch(/Check your internet/);
+    expect(failureText('Endpoint malformed, should be: rtmp://ip:port/appname/streamname')).toMatch(/address/);
+    expect(failureText('Something odd 0x2f')).toBe('The live stopped. Check your internet and stream key, then try again.');
     for (const raw of ['Connection refused', 'Endpoint malformed', 'weird']) expect(failureText(raw)).not.toContain(raw);
   });
 });

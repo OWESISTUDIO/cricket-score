@@ -124,7 +124,7 @@ describe('wickets', () => {
 
   it('refuses impossible dismissals', () => {
     const base = replay(setup(), [open]);
-    expect(problemWith(base, ball(0, { extra: 'wide', wicket: { kind: 'caught', out: 'A1' } }))).toMatch(/Wide/);
+    expect(problemWith(base, ball(0, { extra: 'wide', wicket: { kind: 'caught', out: 'A1' } }))).toMatch(/wide/);
     expect(problemWith(base, ball(0, { extra: 'noball', wicket: { kind: 'bowled', out: 'A1' } }))).toMatch(/No-ball/);
     expect(problemWith(base, ball(0, { wicket: { kind: 'caught', out: 'A2' } }))).toMatch(/strike/);
     const free = replay(setup(), [open, ball(0, { extra: 'noball' })]);
@@ -151,7 +151,7 @@ describe('overs and bowlers', () => {
     const s = setup();
     const st = play(s, [open, ...Array.from({ length: 6 }, () => ball(0))]);
     expect(st.current.bowlers[0]?.maidens).toBe(1);
-    expect(problemWith(st, { type: 'bowler', player: 'B1' })).toMatch(/lagatar/);
+    expect(problemWith(st, { type: 'bowler', player: 'B1' })).toMatch(/two overs in a row/);
     expect(problemWith(st, { type: 'bowler', player: 'B2' })).toBeNull();
   });
 
@@ -180,7 +180,7 @@ describe('innings and result', () => {
       ball(1),
     ]);
     expect(st.result).toEqual({ kind: 'won', winner: 1, by: 'wickets', margin: 10 });
-    expect(problemWith(st, ball(0))).toMatch(/khatam/);
+    expect(problemWith(st, ball(0))).toMatch(/over/);
   });
 
   it('all out ends the innings; defending side wins by runs; a level score is a tie', () => {
