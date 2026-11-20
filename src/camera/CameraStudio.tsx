@@ -456,7 +456,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
         }}
       />
 
-      <OverlayCapture state={state} designId={match.designId} teamColours={match.teamColours} upright={upright} onImage={onImage} quality={quality} size={plan?.barSize ?? 'small'} graphic={graphic} hideBar={hideBar} {...(replayState === 'playing' ? { badge: 'REPLAY' } : {})} />
+      <OverlayCapture state={state} designId={match.designId} teamColours={match.teamColours} upright={upright} onImage={onImage} quality={quality} size={plan?.barSize ?? 'small'} graphic={graphic} hideBar={hideBar || replayState === 'playing'} {...(replayState === 'playing' ? { badge: 'REPLAY' } : {})} />
 
       {/* The picture's own area (the stream keeps its shape); controls live in the bands around it. */}
       <View {...pinchResponder.panHandlers} style={{ position: 'absolute', left: video.x, top: video.y, width: video.w, height: video.h }} />
@@ -512,9 +512,10 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
         </>
       )}
 
-      {replayState ? (
+      {/* The replay carries its own scoreboard and the REPLAY tag (on the video); here only while it is being made. */}
+      {replayState === 'preparing' ? (
         <View style={{ position: 'absolute', top: (upright ? insets.top + 100 : video.y + 50), left: video.x + video.w / 2 - 90, width: 180, alignItems: 'center', backgroundColor: RED, paddingVertical: 8, borderRadius: 999 }}>
-          <Text style={{ color: '#FFF', fontWeight: '900', letterSpacing: 2 }}>{replayState === 'playing' ? '▶ REPLAY' : 'Preparing replay…'}</Text>
+          <Text style={{ color: '#FFF', fontWeight: '900', letterSpacing: 2 }}>Preparing replay…</Text>
         </View>
       ) : suggest && recording ? (
         <Pressable onPress={askReplay} style={({ pressed }) => ({ position: 'absolute', top: (upright ? insets.top + 100 : video.y + 50), left: video.x + video.w / 2 - 110, width: 220, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: 'rgba(0,0,0,0.75)', borderWidth: 1.5, borderColor: '#FFC93C', paddingVertical: 10, borderRadius: 999, opacity: pressed ? 0.8 : 1 })}>

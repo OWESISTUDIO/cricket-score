@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, View, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
+import { Platform, Pressable, StyleSheet, View, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { usePathname } from 'expo-router';
 import Animated, {
@@ -23,7 +23,9 @@ export function Rise({ i = 0, children, style }: { i?: number; children: ReactNo
   // Only the first time a screen shows in this session: coming back to it (a tab, Back) must
   // not make the cards move again.
   const key = `${usePathname()}#${String(i)}`;
-  const [first] = useState(() => !seenRise.has(key));
+  // On the web Reanimated's entering leaves blocks absolutely placed (siblings without it then
+  // overlap), so the web shows blocks in place.
+  const [first] = useState(() => Platform.OS !== 'web' && !seenRise.has(key));
   useEffect(() => {
     seenRise.add(key);
   }, [key]);

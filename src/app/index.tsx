@@ -2,14 +2,13 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useMemo, useState, type ReactNode } from 'react';
-import { Image, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Image, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { playerStats } from '@/engine/stats';
 import { stateOf, useMatches } from '@/store/matches';
 import { parseJoinCode } from '@/team/protocol';
 import { Button, Screen } from '@/ui/kit';
 import { LiveCard, ResultCard } from '@/ui/MatchCards';
-import { Pulse, Rise, Shine, Squish, useCountUp } from '@/ui/Motion';
-import { useWide } from '@/ui/Nav';
+import { Rise, Shine, Squish, useCountUp } from '@/ui/Motion';
 import { Text, TextInput } from '@/ui/Text';
 import { radius, space, useColors } from '@/ui/tokens';
 
@@ -47,25 +46,25 @@ function Hero({ totals, liveId }: { totals: { matches: number; sixes: number; wi
         <Text style={{ flex: 1, color: '#FFF', fontWeight: '800', fontSize: 16 }} numberOfLines={1}>
           Cricket <Text style={{ color: GOLD, fontWeight: '800' }}>with Moosa</Text>
         </Text>
-        <Squish accessibilityLabel="Settings" onPress={() => router.push('/settings' as never)} style={styles.glassBtn}>
-          <Ionicons name="settings-outline" size={20} color="#FFF" />
-        </Squish>
       </View>
 
-      <Text style={{ color: 'rgba(255,255,255,0.8)', fontSize: 14, marginTop: space(5) }}>{greeting()}</Text>
-      <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 27, lineHeight: 34, marginTop: 2 }}>{liveId ? 'Your match is live' : 'Ready for today’s match?'}</Text>
+      <Text style={{ color: 'rgba(255,255,255,0.8)', fontSize: 13, marginTop: space(3) }}>{greeting()}</Text>
+      <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 22, lineHeight: 28, marginTop: 1 }}>{liveId ? 'Your match is live' : 'Ready for today’s match?'}</Text>
 
-      <View style={{ flexDirection: 'row', gap: 8, marginTop: space(4) }}>
+      <View style={{ flexDirection: 'row', gap: 8, marginTop: space(3) }}>
         <Stat value={totals.matches} label="Matches" delay={350} />
         <Stat value={totals.sixes} label="Sixes" delay={450} />
         <Stat value={totals.wickets} label="Wickets" delay={550} />
       </View>
 
-      <Squish onPress={() => router.push(liveId ? `/match/${liveId}` : '/new')} style={styles.cta}>
-        <Ionicons name={liveId ? 'play-circle' : 'add-circle'} size={22} color={NAVY} />
-        <Text style={{ color: NAVY, fontWeight: '800', fontSize: 16 }}>{liveId ? 'Continue scoring' : 'Start a match'}</Text>
-        <Shine width={70} />
-      </Squish>
+      {/* With a live match, its card below carries the actions; here only a new one. */}
+      {liveId ? null : (
+        <Squish onPress={() => router.push('/new')} style={styles.cta}>
+          <Ionicons name="add-circle" size={22} color={NAVY} />
+          <Text style={{ color: NAVY, fontWeight: '800', fontSize: 16 }}>Start a match</Text>
+          <Shine width={70} />
+        </Squish>
+      )}
     </LinearGradient>
   );
 }
@@ -73,7 +72,7 @@ function Hero({ totals, liveId }: { totals: { matches: number; sixes: number; wi
 function Section({ title, right, live }: { title: string; right?: ReactNode; live?: boolean }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: space(3) }}>
-      {live ? <Pulse size={8} colour="#E5383B" /> : null}
+      {live ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#E5383B' }} /> : null}
       <Text style={{ flex: 1, fontWeight: '800', fontSize: 18 }}>{title}</Text>
       {right}
     </View>
@@ -82,18 +81,14 @@ function Section({ title, right, live }: { title: string; right?: ReactNode; liv
 
 export default function Home() {
   const c = useColors();
-  const wide = useWide();
-  const { width } = useWindowDimensions();
   const matches = useMatches();
   const [code, setCode] = useState('');
   const [watchOpen, setWatchOpen] = useState(false);
-  const [page, setPage] = useState(0);
   const cleanCode = code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
   const join = parseJoinCode(code);
   const canGo = cleanCode.length === 6 || !!join;
   const live = matches.filter((m) => !stateOf(m).result).sort((a, b) => b.updatedAt - a.updatedAt);
   const done = matches.filter((m) => !!stateOf(m).result).sort((a, b) => b.updatedAt - a.updatedAt);
-  const cardW = wide ? 380 : Math.min(width - space(10), 460);
   const totals = useMemo(() => {
     const all = playerStats(matches.map(stateOf));
     return { matches: matches.length, sixes: all.reduce((n, p) => n + p.sixes, 0), wickets: all.reduce((n, p) => n + p.wickets, 0) };
@@ -113,7 +108,7 @@ export default function Home() {
         <Hero totals={totals} liveId={live[0]?.setup.id ?? null} />
       </Rise>
 
-      <Rise i={1} style={{ flexDirection: 'row', marginTop: space(5), marginBottom: space(6) }}>
+      <Rise i={1} style={{ flexDirection: 'row', marginTop: space(4), marginBottom: space(4) }}>
         {tools.map((s) => (
           <Squish key={s.label} accessibilityLabel={s.label} onPress={s.go} box={{ flex: 1 }} style={{ alignItems: 'center', gap: 8 }}>
             <LinearGradient colors={s.colours} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.tile}>
@@ -126,33 +121,22 @@ export default function Home() {
         ))}
       </Rise>
 
-      {live.length ? (
-        <Rise i={2} style={{ marginBottom: space(6) }}>
-          <Section title="Live now" live />
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            snapToInterval={cardW + space(3)}
-            decelerationRate="fast"
-            contentContainerStyle={{ gap: space(3) }}
-            onScroll={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / (cardW + space(3))))}
-            scrollEventThrottle={32}
-          >
-            {live.map((m) => (
-              <LiveCard key={m.setup.id} m={m} width={cardW} />
-            ))}
-          </ScrollView>
-          {live.length > 1 ? (
-            <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 6, marginTop: space(3) }}>
-              {live.map((m, i) => (
-                <View key={m.setup.id} style={{ width: i === page ? 18 : 7, height: 7, borderRadius: 4, backgroundColor: i === page ? c.primary : c.line }} />
-              ))}
-            </View>
-          ) : null}
-        </Rise>
+      {live[0] ? (
+        <View style={{ marginBottom: space(5) }}>
+          <Section
+            title="Live now"
+            live
+            right={
+              <Pressable hitSlop={8} onPress={() => router.replace('/matches?show=live' as never)}>
+                <Text style={{ color: c.primary, fontWeight: '700' }}>{live.length > 1 ? `See all live (${String(live.length)})` : 'See all live'}</Text>
+              </Pressable>
+            }
+          />
+          <LiveCard m={live[0]} width="100%" compact />
+        </View>
       ) : null}
 
-      {done.length ? (
+      {live.length ? null : done.length ? (
         <Rise i={3}>
           <Section
             title="Recent results"
@@ -221,15 +205,14 @@ export default function Home() {
 }
 
 const styles = StyleSheet.create({
-  hero: { borderRadius: 28, padding: space(5), overflow: 'hidden', shadowColor: '#C8102E', shadowOpacity: 0.35, shadowRadius: 24, shadowOffset: { width: 0, height: 12 }, elevation: 10 },
+  hero: { borderRadius: 26, padding: space(4), overflow: 'hidden', shadowColor: '#C8102E', shadowOpacity: 0.35, shadowRadius: 24, shadowOffset: { width: 0, height: 12 }, elevation: 10 },
   beam: { position: 'absolute', top: -60, width: 46, height: 520, backgroundColor: 'rgba(255,255,255,0.05)', transform: [{ rotate: '24deg' }] },
   medal: { width: 46, height: 46, borderRadius: 23, borderWidth: 2.5, borderColor: GOLD, backgroundColor: '#7A0A1C', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  glassBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.18)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)' },
-  stat: { flex: 1, paddingVertical: 10, borderRadius: 16, alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.16)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)' },
-  statValue: { color: '#FFF', fontWeight: '900', fontSize: 22 },
+  stat: { flex: 1, paddingVertical: 7, borderRadius: 16, alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.16)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)' },
+  statValue: { color: '#FFF', fontWeight: '900', fontSize: 19 },
   statLabel: { color: 'rgba(255,255,255,0.75)', fontWeight: '600', fontSize: 11, letterSpacing: 0.5 },
   cta: { marginTop: space(4), flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: GOLD, borderRadius: 999, paddingVertical: 15, overflow: 'hidden' },
-  tile: { width: 62, height: 62, borderRadius: 20, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 10, shadowOffset: { width: 0, height: 6 }, elevation: 5 },
+  tile: { width: 54, height: 54, borderRadius: 18, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 10, shadowOffset: { width: 0, height: 6 }, elevation: 5 },
   howTo: { flexDirection: 'row', borderRadius: 20, borderWidth: 1, paddingVertical: space(4) },
   step: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
 });

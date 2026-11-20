@@ -79,9 +79,11 @@ export function OverlayCapture({
     <View pointerEvents="none" style={{ position: 'absolute', left: -10000, top: 0, width: w, height: h }}>
       <View ref={frame} collapsable={false} style={{ width: w, height: h, backgroundColor: 'transparent', justifyContent: graphic ? 'center' : 'flex-end', alignItems: graphic ? 'center' : 'stretch', padding: 18 }}>
         {badge ? (
-          <View style={{ position: 'absolute', top: 22, left: 22, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#D10F25', paddingHorizontal: 16, paddingVertical: 8, borderRadius: 8 }}>
-            <View style={{ width: 0, height: 0, borderTopWidth: 9, borderBottomWidth: 9, borderLeftWidth: 14, borderTopColor: 'transparent', borderBottomColor: 'transparent', borderLeftColor: '#FFFFFF' }} />
-            <Text style={{ color: '#FFFFFF', fontWeight: '900', fontSize: 22, letterSpacing: 3 }}>{badge}</Text>
+          <View style={{ position: 'absolute', top: 24, left: 24, flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(11,18,38,0.88)', borderRadius: 12, overflow: 'hidden', borderBottomWidth: 4, borderBottomColor: '#FFC93C' }}>
+            <View style={{ backgroundColor: '#D10F25', paddingHorizontal: 14, alignSelf: 'stretch', justifyContent: 'center' }}>
+              <View style={{ width: 0, height: 0, borderTopWidth: 9, borderBottomWidth: 9, borderLeftWidth: 14, borderTopColor: 'transparent', borderBottomColor: 'transparent', borderLeftColor: '#FFFFFF' }} />
+            </View>
+            <Text style={{ color: '#FFFFFF', fontWeight: '900', fontSize: 22, letterSpacing: 4, paddingHorizontal: 16, paddingVertical: 9 }}>{badge}</Text>
           </View>
         ) : null}
         {graphic ? (

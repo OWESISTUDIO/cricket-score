@@ -7,7 +7,7 @@ import { Squish } from './Motion';
 import { Text } from './Text';
 import { radius, space, useColors } from './tokens';
 
-export type Tab = 'home' | 'matches' | 'tournaments' | 'players';
+export type Tab = 'home' | 'matches' | 'tournaments' | 'players' | 'settings';
 
 const TABS: Array<{ id: Tab; label: string; icon: keyof typeof Ionicons.glyphMap; on: keyof typeof Ionicons.glyphMap; href: string }> = [
   { id: 'home', label: 'Home', icon: 'home-outline', on: 'home', href: '/' },
@@ -22,48 +22,54 @@ export function useWide(): boolean {
 }
 
 const go = (href: string) => router.replace(href as never);
+const SETTINGS = { id: 'settings' as Tab, label: 'Settings', icon: 'settings-outline' as const, on: 'settings' as const, href: '/settings' };
 
-/** Floating navy bar at the bottom with a raised red-and-gold "new match" button in the middle. */
+/** Floating white bar: two places either side of a raised red "new match" button. */
 export function BottomNav({ active }: { active: Tab }) {
+  const c = useColors();
   const insets = useSafeAreaInsets();
-  const items = [TABS[0], TABS[1], null, TABS[2]];
+  const left = TABS.slice(0, 2);
+  const right = [TABS[2], SETTINGS];
+  const item = (t: (typeof TABS)[number]) => {
+    const on = t.id === active;
+    return (
+      <Squish key={t.id} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => !on && (t.id === 'settings' ? router.push(t.href as never) : go(t.href))} box={{ flex: 1 }} style={{ alignItems: 'center', paddingVertical: 7 }}>
+        <View style={{ width: 42, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.primarySoft : 'transparent' }}>
+          <Ionicons name={on ? t.on : t.icon} size={21} color={on ? c.primary : c.muted} />
+        </View>
+        <Text style={{ fontSize: 11, marginTop: 2, color: on ? c.primary : c.muted, fontWeight: on ? '800' : '600' }}>{t.label}</Text>
+      </Squish>
+    );
+  };
   return (
     <View pointerEvents="box-none" style={{ position: 'absolute', left: space(4), right: space(4), bottom: Math.max(insets.bottom, space(3)) + 4, alignItems: 'center' }}>
-      <LinearGradient
-        colors={['#1A2A55', '#0B1226']}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
+      <View
         style={{
           flexDirection: 'row',
           alignItems: 'center',
           width: '100%',
           maxWidth: 520,
-          borderRadius: radius.pill,
-          padding: 6,
+          backgroundColor: c.surface,
+          borderRadius: 26,
+          paddingHorizontal: 6,
+          paddingVertical: 4,
           borderWidth: 1,
-          borderColor: 'rgba(255,255,255,0.1)',
-          shadowColor: '#0B1226',
-          shadowOpacity: 0.35,
+          borderColor: c.line,
+          shadowColor: '#1B1B1F',
+          shadowOpacity: 0.14,
           shadowRadius: 22,
           shadowOffset: { width: 0, height: 10 },
           elevation: 12,
         }}
       >
-        {items.map((t) =>
-          t ? (
-            <Squish key={t.id} accessibilityRole="tab" accessibilityState={{ selected: t.id === active }} onPress={() => t.id !== active && go(t.href)} box={{ flex: 1 }} style={{ alignItems: 'center', paddingVertical: 8, borderRadius: radius.pill, backgroundColor: t.id === active ? 'rgba(229,56,59,0.95)' : 'transparent' }}>
-              <Ionicons name={t.id === active ? t.on : t.icon} size={21} color={t.id === active ? '#FFF' : 'rgba(255,255,255,0.65)'} />
-              <Text style={{ fontSize: 11, marginTop: 2, color: t.id === active ? '#FFF' : 'rgba(255,255,255,0.65)', fontWeight: t.id === active ? '800' : '600' }}>{t.label}</Text>
-            </Squish>
-          ) : (
-            <Squish key="new" accessibilityRole="button" accessibilityLabel="New match" onPress={() => router.push('/new')} scaleTo={0.9} style={{ marginHorizontal: 6, marginTop: -26, padding: 3, borderRadius: 34, backgroundColor: '#FFC93C', shadowColor: '#FFC93C', shadowOpacity: 0.5, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 10 }}>
-              <LinearGradient colors={['#EC2A45', '#B00D23']} style={{ width: 58, height: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center' }}>
-                <Ionicons name="add" size={32} color="#FFF" />
-              </LinearGradient>
-            </Squish>
-          ),
-        )}
-      </LinearGradient>
+        {left.map(item)}
+        <Squish accessibilityRole="button" accessibilityLabel="New match" onPress={() => router.push('/new')} scaleTo={0.9} box={{ marginHorizontal: 4 }} style={{ marginTop: -24, padding: 4, borderRadius: 34, backgroundColor: c.surface, shadowColor: '#C8102E', shadowOpacity: 0.35, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 10 }}>
+          <LinearGradient colors={['#EC2A45', '#B00D23']} style={{ width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' }}>
+            <Ionicons name="add" size={30} color="#FFF" />
+          </LinearGradient>
+        </Squish>
+        {right.map(item)}
+      </View>
     </View>
   );
 }

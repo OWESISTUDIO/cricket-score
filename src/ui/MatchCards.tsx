@@ -7,7 +7,7 @@ import { oversText } from '@/engine/replay';
 import type { MatchState } from '@/engine/types';
 import { deleteMatch, stateOf, type StoredMatch } from '@/store/matches';
 import { TeamDot } from '@/ui/kit';
-import { Pulse, Squish } from '@/ui/Motion';
+import { Squish } from '@/ui/Motion';
 import { Text } from '@/ui/Text';
 import { space, useColors } from '@/ui/tokens';
 
@@ -40,7 +40,7 @@ export function resultLine(m: StoredMatch, st: MatchState): string {
 }
 
 /** A live match, broadcast style: the batting side's colour, the score big, this over, actions. */
-export function LiveCard({ m, width }: { m: StoredMatch; width: number }) {
+export function LiveCard({ m, width, compact }: { m: StoredMatch; width: number | '100%'; compact?: boolean }) {
   const st = stateOf(m);
   const inn = st.current;
   const started = inn.order.length > 0;
@@ -61,10 +61,10 @@ export function LiveCard({ m, width }: { m: StoredMatch; width: number }) {
   return (
     <LinearGradient colors={['#14224A', '#0B1226']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ width, borderRadius: 24, overflow: 'hidden' }}>
       <LinearGradient colors={[m.teamColours[sides[0]], m.teamColours[sides[1]]]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ height: 5 }} />
-      <Pressable onPress={() => router.push(`/match/${m.setup.id}`)} style={{ padding: space(5), gap: space(3) }}>
+      <Pressable onPress={() => router.push(`/match/${m.setup.id}`)} style={{ padding: compact ? space(4) : space(5), gap: compact ? space(2) : space(3) }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <View style={styles.livePill}>
-            <Pulse size={7} />
+            <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: '#FFF' }} />
             <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 11, letterSpacing: 1.5 }}>LIVE</Text>
           </View>
           <Text style={{ color: 'rgba(255,255,255,0.6)', fontSize: 12, fontWeight: '600' }}>{m.setup.overs} overs</Text>
@@ -75,12 +75,12 @@ export function LiveCard({ m, width }: { m: StoredMatch; width: number }) {
           const batting = started && inn.batting === side;
           return (
             <View key={side} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-              <TeamDot name={m.setup.teams[side].name} colour={m.teamColours[side]} size={36} />
+              <TeamDot name={m.setup.teams[side].name} colour={m.teamColours[side]} size={compact ? 28 : 36} />
               <Text style={{ flex: 1, color: batting ? '#FFF' : 'rgba(255,255,255,0.7)', fontWeight: batting ? '800' : '600', fontSize: 15, letterSpacing: 0.5 }} numberOfLines={1}>
                 {m.setup.teams[side].name.toUpperCase()}
               </Text>
               {s ? (
-                <Text style={{ color: '#FFF', fontWeight: '900', fontSize: batting ? 28 : 18 }}>
+                <Text style={{ color: '#FFF', fontWeight: '900', fontSize: batting ? (compact ? 22 : 28) : compact ? 15 : 18 }}>
                   {s.runs}
                   <Text style={{ color: 'rgba(255,255,255,0.55)', fontWeight: '600', fontSize: 13 }}> ({s.overs})</Text>
                 </Text>
@@ -93,33 +93,40 @@ export function LiveCard({ m, width }: { m: StoredMatch; width: number }) {
 
         {chips.length ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Text style={{ color: 'rgba(255,255,255,0.55)', fontSize: 11, fontWeight: '700', letterSpacing: 1, marginRight: 2 }}>THIS OVER</Text>
+            {compact ? null : <Text style={{ color: 'rgba(255,255,255,0.55)', fontSize: 11, fontWeight: '700', letterSpacing: 1, marginRight: 2 }}>THIS OVER</Text>}
             {chips.slice(-6).map((ch, i) => (
               <View key={i} style={{ minWidth: 26, height: 26, paddingHorizontal: 5, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: ch.bg, borderWidth: ch.border ? 1 : 0, borderColor: ch.border ?? 'transparent' }}>
                 <Text style={{ color: ch.fg, fontWeight: '800', fontSize: 12 }}>{ch.label}</Text>
               </View>
             ))}
+            {compact ? (
+              <Text style={{ flex: 1, textAlign: 'right', color: GOLD, fontWeight: '700', fontSize: 12 }} numberOfLines={1}>
+                {need !== null && need > 0 ? `Need ${String(need)} off ${String(left)}` : `CRR ${crr}`}
+              </Text>
+            ) : null}
           </View>
         ) : null}
 
-        <View style={{ height: 1, backgroundColor: 'rgba(255,255,255,0.1)' }} />
+        {compact ? null : <View style={{ height: 1, backgroundColor: 'rgba(255,255,255,0.1)' }} />}
         {started ? (
           <>
-            {batters ? <Text style={{ color: 'rgba(255,255,255,0.85)', fontSize: 13 }} numberOfLines={1}>{batters}</Text> : null}
-            <Text style={{ color: GOLD, fontWeight: '700', fontSize: 13 }} numberOfLines={1}>
-              {need !== null && need > 0 ? `Need ${String(need)} off ${String(left)} balls` : `CRR ${crr}`}
-            </Text>
+            {batters && !compact ? <Text style={{ color: 'rgba(255,255,255,0.85)', fontSize: 13 }} numberOfLines={1}>{batters}</Text> : null}
+            {compact && chips.length ? null : (
+              <Text style={{ color: GOLD, fontWeight: '700', fontSize: 13 }} numberOfLines={1}>
+                {need !== null && need > 0 ? `Need ${String(need)} off ${String(left)} balls` : `CRR ${crr}`}
+              </Text>
+            )}
           </>
         ) : (
           <Text style={{ color: 'rgba(255,255,255,0.75)', fontSize: 13 }}>Not started yet: choose the openers</Text>
         )}
 
         <View style={{ flexDirection: 'row', gap: space(3), marginTop: space(1) }}>
-          <Squish onPress={() => router.push(`/match/${m.setup.id}`)} box={{ flex: 1 }} style={[styles.cardBtn, { backgroundColor: '#FFF' }]}>
+          <Squish onPress={() => router.push(`/match/${m.setup.id}`)} box={{ flex: 1 }} style={[styles.cardBtn, compact ? { paddingVertical: 9 } : null, { backgroundColor: '#FFF' }]}>
             <Ionicons name="create" size={18} color={NAVY} />
             <Text style={{ color: NAVY, fontWeight: '800' }}>Score</Text>
           </Squish>
-          <Squish onPress={() => router.push(`/camera/${m.setup.id}`)} box={{ flex: 1 }} style={[styles.cardBtn, { backgroundColor: '#E5383B' }]}>
+          <Squish onPress={() => router.push(`/camera/${m.setup.id}`)} box={{ flex: 1 }} style={[styles.cardBtn, compact ? { paddingVertical: 9 } : null, { backgroundColor: '#E5383B' }]}>
             <Ionicons name="videocam" size={18} color="#FFF" />
             <Text style={{ color: '#FFF', fontWeight: '800' }}>Live camera</Text>
           </Squish>

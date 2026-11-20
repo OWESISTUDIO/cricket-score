@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View, useWindowDimensions } from 'react-native';
 import { stateOf, useMatches } from '@/store/matches';
@@ -18,7 +18,8 @@ export default function Matches() {
   const wide = useWide();
   const { width } = useWindowDimensions();
   const matches = useMatches();
-  const [show, setShow] = useState<Show>('all');
+  const { show: asked } = useLocalSearchParams<{ show?: Show }>();
+  const [show, setShow] = useState<Show>(asked === 'live' || asked === 'done' ? asked : 'all');
   const [q, setQ] = useState('');
   const needle = q.trim().toLowerCase();
   const hit = (title: string, a: string, b: string) => !needle || [title, a, b].some((s) => s.toLowerCase().includes(needle));
@@ -45,11 +46,7 @@ export default function Matches() {
       />
       <View style={{ gap: space(3), marginTop: space(4) }}>
         {show !== 'done' &&
-          live.map((m, i) => (
-            <Rise key={m.setup.id} i={i}>
-              <LiveCard m={m} width={cardW} />
-            </Rise>
-          ))}
+          live.map((m) => <LiveCard key={m.setup.id} m={m} width={cardW} />)}
         {show !== 'live' &&
           done.map((m, i) => (
             <Rise key={m.setup.id} i={i + live.length}>
