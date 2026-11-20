@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Linking, Modal, PermissionsAndroid, Platform, Pressable, ScrollView, Share, useWindowDimensions, View } from 'react-native';
+import { Linking, Modal, PanResponder, PermissionsAndroid, Platform, Pressable, ScrollView, Share, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { noteProblem } from '@/accounts/errors';
 import { loadPlan, savePlan, type FbPrivacy, type LivePlan } from '@/accounts/plan';
@@ -65,6 +65,40 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   // Camera zoom: the native view reports it; the buttons ask for a level.
   const [zoom, setZoom] = useState({ zoom: 1, max: 1 });
   const [zoomTo, setZoomTo] = useState('');
+  const [recording, setRecording] = useState(false);
+  // Two-finger pinch on the picture: any level between 1x and the camera's most (1.3x, 2.7x…).
+  const zoomNow = useRef(zoom);
+  zoomNow.current = zoom;
+  const pinch = useRef<{ d0: number; z0: number } | null>(null);
+  const lastSent = useRef(0);
+  const pinchResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: (e) => e.nativeEvent.touches.length >= 2,
+        onMoveShouldSetPanResponder: (e) => e.nativeEvent.touches.length >= 2,
+        onPanResponderMove: (e) => {
+          const [a, b] = e.nativeEvent.touches;
+          if (!a || !b) return;
+          const d = Math.hypot(a.pageX - b.pageX, a.pageY - b.pageY);
+          if (!pinch.current) {
+            pinch.current = { d0: d, z0: zoomNow.current.zoom };
+            return;
+          }
+          const z = Math.min(Math.max(1, (pinch.current.z0 * d) / Math.max(1, pinch.current.d0)), Math.max(1, zoomNow.current.max));
+          const now = Date.now();
+          if (now - lastSent.current < 40) return;
+          lastSent.current = now;
+          setZoomTo(`${z.toFixed(2)}|${String(now)}`);
+        },
+        onPanResponderRelease: () => {
+          pinch.current = null;
+        },
+        onPanResponderTerminate: () => {
+          pinch.current = null;
+        },
+      }),
+    [],
+  );
   const graphicTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const showGraphic = (g: Graphic | null, seconds?: number) => {
     if (graphicTimer.current) clearTimeout(graphicTimer.current);
@@ -222,8 +256,52 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
     const s = dest[d];
     return s === 'live' ? '#2EE07A' : s === 'connecting' || s === 'retrying' ? '#FFC93C' : s === 'failed' ? '#FF5A5A' : 'rgba(255,255,255,0.45)';
   };
-  const side = { left: insets.left + 12, right: insets.right + 12 };
   const panelSide = !upright;
+  const W = winW;
+  const H = winH;
+  const aspect = upright ? 9 / 16 : 16 / 9;
+  const video = W / H > aspect ? { w: H * aspect, h: H, x: (W - H * aspect) / 2, y: 0 } : { w: W, h: W / aspect, x: 0, y: (H - W / aspect) / 2 };
+
+  const Status = ({ vertical }: { vertical?: boolean }) => (
+    <View style={{ alignItems: 'center', gap: 6, flexDirection: vertical ? 'column' : 'row', backgroundColor: streaming && anyLive ? RED : 'rgba(255,255,255,0.12)', paddingHorizontal: vertical ? 8 : 12, paddingVertical: vertical ? 8 : 0, height: vertical ? undefined : 36, borderRadius: 18 }}>
+      <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 12 }}>{streaming ? (anyLive ? '● LIVE' : '…') : finished ? 'Khatam' : 'Tayyar'}</Text>
+      {recording ? <Text style={{ color: '#FF5A5A', fontWeight: '900', fontSize: 11 }}>● REC</Text> : null}
+      {on('youtube') ? <Ionicons name="logo-youtube" size={15} color={dot('youtube')} /> : null}
+      {on('facebook') ? <Ionicons name="logo-facebook" size={15} color={dot('facebook')} /> : null}
+    </View>
+  );
+
+  const LiveButton = () =>
+    finished ? (
+      <View style={{ width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.12)' }}>
+        <Text style={{ color: 'rgba(255,255,255,0.7)', fontSize: 10, fontWeight: '800', textAlign: 'center' }}>MATCH{'\n'}KHATAM</Text>
+      </View>
+    ) : (
+      <Pressable
+        accessibilityLabel={streaming ? 'Live band karein' : 'Live shuru karein'}
+        onPress={() => (streaming ? stop() : void goLive())}
+        style={({ pressed }) => ({ width: 68, height: 68, borderRadius: 34, borderWidth: 4, borderColor: '#FFF', alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.8 : 1 })}
+      >
+        <View style={{ width: streaming ? 26 : 52, height: streaming ? 26 : 52, borderRadius: streaming ? 6 : 26, backgroundColor: streaming ? RED : preparing ? '#FFC93C' : GREEN, alignItems: 'center', justifyContent: 'center' }}>
+          {streaming ? null : <Text style={{ color: '#FFF', fontWeight: '900', fontSize: 11 }}>{preparing ? '…' : 'LIVE'}</Text>}
+        </View>
+      </Pressable>
+    );
+
+  const ZoomChip = () =>
+    zoom.max > 1.05 ? (
+      <Pressable
+        accessibilityLabel="Zoom badlein"
+        onPress={() => {
+          const steps = [1, 2, 3, 5].filter((z) => z <= zoom.max + 0.01);
+          const next = steps.find((z) => z > zoom.zoom + 0.05) ?? 1;
+          setZoomTo(`${String(next)}|${String(Date.now())}`);
+        }}
+        style={{ minWidth: 48, height: 36, paddingHorizontal: 8, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: zoom.zoom > 1.05 ? '#FFC93C' : 'rgba(255,255,255,0.12)' }}
+      >
+        <Text style={{ color: zoom.zoom > 1.05 ? '#111' : '#FFF', fontWeight: '800', fontSize: 13 }}>{zoom.zoom.toFixed(1)}x</Text>
+      </Pressable>
+    ) : null;
   const teamCode = match.team ? joinCode(match.liveCode, match.team.secret) : '';
 
   return (
@@ -243,6 +321,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
         record={!remote && (plan?.record ?? true)}
         onRecord={(e) => {
           const r = e.nativeEvent;
+          setRecording(r.state === 'started');
           if (r.state === 'failed') noteProblem(`recording: ${r.message ?? ''}`);
           else void noteRecording(match.setup.id, r.path, r.at, r.state);
         }}
@@ -260,60 +339,53 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
 
       <OverlayCapture state={state} designId={match.designId} teamColours={match.teamColours} upright={upright} onImage={onImage} quality={quality} size={plan?.barSize ?? 'small'} graphic={graphic} hideBar={hideBar} />
 
-      {/* Top bar: back, where it is live, camera flip, mic, settings. */}
-      <View style={{ position: 'absolute', top: insets.top + 8, ...side, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <Round icon="chevron-back" label="Wapas" onPress={() => router.back()} />
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: streaming && anyLive ? RED : 'rgba(0,0,0,0.55)', paddingHorizontal: 12, height: 40, borderRadius: 20 }}>
-          <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 13 }}>{streaming ? (anyLive ? '● LIVE' : 'Jor raha hai…') : finished ? 'Match khatam' : 'Tayyar'}</Text>
-          {on('youtube') ? <Ionicons name="logo-youtube" size={16} color={dot('youtube')} /> : null}
-          {on('facebook') ? <Ionicons name="logo-facebook" size={16} color={dot('facebook')} /> : null}
-        </View>
-        <View style={{ flex: 1 }} />
-        <Round icon="camera-reverse" label="Camera badlein" onPress={() => setFacing((f) => (f === 'back' ? 'front' : 'back'))} />
-        <Round icon={mic ? 'mic' : 'mic-off'} label={mic ? 'Mic band karein' : 'Mic chalayein'} tone={mic ? undefined : RED} onPress={() => changePlan({ mic: !mic })} />
-        <Round icon="settings-sharp" label="Settings" onPress={() => setSettings(true)} />
-      </View>
+      {/* The picture's own area (the stream keeps its shape); controls live in the bands around it. */}
+      <View {...pinchResponder.panHandlers} style={{ position: 'absolute', left: video.x, top: video.y, width: video.w, height: video.h }} />
 
-      {/* Zoom: pinch with two fingers, or tap a level. */}
-      {!scoring && zoom.max > 1.05 ? (
-        <View style={{ position: 'absolute', right: insets.right + 12, top: '38%', gap: 8, alignItems: 'center' }}>
-          {[1, 2, 3, 5]
-            .filter((z) => z <= zoom.max + 0.01)
-            .map((z) => {
-              const on = Math.abs(zoom.zoom - z) < 0.15;
-              return (
-                <Pressable key={z} accessibilityLabel={`Zoom ${String(z)}x`} onPress={() => setZoomTo(`${String(z)}|${String(Date.now())}`)} style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? '#FFC93C' : 'rgba(0,0,0,0.55)' }}>
-                  <Text style={{ color: on ? '#111' : '#FFF', fontWeight: '800', fontSize: 13 }}>{z}x</Text>
-                </Pressable>
-              );
-            })}
-          <Text style={{ color: '#FFF', fontSize: 11, fontWeight: '700', backgroundColor: 'rgba(0,0,0,0.45)', paddingHorizontal: 6, borderRadius: 6 }}>{zoom.zoom.toFixed(1)}x</Text>
-        </View>
-      ) : null}
+      {upright ? (
+        <>
+          <View style={{ position: 'absolute', top: insets.top + 6, left: insets.left + 10, right: insets.right + 10, height: 48, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Round icon="chevron-back" label="Wapas" onPress={() => router.back()} />
+            <Status />
+            <View style={{ flex: 1 }} />
+            <Round icon="camera-reverse" label="Camera badlein" onPress={() => setFacing((f) => (f === 'back' ? 'front' : 'back'))} />
+            <Round icon={mic ? 'mic' : 'mic-off'} label={mic ? 'Mic band karein' : 'Mic chalayein'} tone={mic ? undefined : RED} onPress={() => changePlan({ mic: !mic })} />
+            <Round icon="settings-sharp" label="Settings" onPress={() => setSettings(true)} />
+          </View>
+          {!scoring ? (
+            <View style={{ position: 'absolute', bottom: insets.bottom + 12, left: insets.left + 16, right: insets.right + 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+              <Round icon="easel" label="Graphics" tone={graphic ? RED : undefined} onPress={() => setGraphicsOpen(true)} big />
+              <Round icon="create" label="Scoring" onPress={() => setScoring(true)} big />
+              <LiveButton />
+              <ZoomChip />
+            </View>
+          ) : null}
+        </>
+      ) : (
+        <>
+          <View style={{ position: 'absolute', left: insets.left + 8, top: insets.top + 10, bottom: insets.bottom + 10, width: Math.max(58, video.x - insets.left - 12), alignItems: 'center', justifyContent: 'space-between' }}>
+            <Round icon="chevron-back" label="Wapas" onPress={() => router.back()} />
+            <Status vertical />
+            <Round icon={mic ? 'mic' : 'mic-off'} label={mic ? 'Mic band karein' : 'Mic chalayein'} tone={mic ? undefined : RED} onPress={() => changePlan({ mic: !mic })} />
+            <Round icon="camera-reverse" label="Camera badlein" onPress={() => setFacing((f) => (f === 'back' ? 'front' : 'back'))} />
+            <ZoomChip />
+          </View>
+          {!scoring ? (
+            <View style={{ position: 'absolute', right: insets.right + 8, top: insets.top + 10, bottom: insets.bottom + 10, width: Math.max(64, W - video.x - video.w - insets.right - 12), alignItems: 'center', justifyContent: 'space-between' }}>
+              <Round icon="settings-sharp" label="Settings" onPress={() => setSettings(true)} />
+              <Round icon="easel" label="Graphics" tone={graphic ? RED : undefined} onPress={() => setGraphicsOpen(true)} />
+              <LiveButton />
+              <Round icon="create" label="Scoring" onPress={() => setScoring(true)} />
+            </View>
+          ) : null}
+        </>
+      )}
 
       {message ? (
-        <Pressable onPress={() => setMessage(null)} style={{ position: 'absolute', top: insets.top + 58, ...side, backgroundColor: 'rgba(194,45,45,0.94)', padding: 12, borderRadius: 14 }}>
+        <Pressable onPress={() => setMessage(null)} style={{ position: 'absolute', top: video.y + 10, left: video.x + 10, width: Math.min(video.w - 20, 520), backgroundColor: 'rgba(194,45,45,0.94)', padding: 12, borderRadius: 14 }}>
           <Text style={{ color: '#FFF', fontWeight: '700' }}>{message}</Text>
           <Text style={{ color: 'rgba(255,255,255,0.8)', fontSize: 12, marginTop: 4 }}>Band karne ke liye dabayein</Text>
         </Pressable>
-      ) : null}
-
-      {/* Bottom: Live / Band and Scoring. */}
-      {!scoring ? (
-        <View style={{ position: 'absolute', bottom: insets.bottom + 14, ...side, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          {streaming ? (
-            <Big label="■ Live band" bg={RED} onPress={stop} />
-          ) : finished ? (
-            <Big label="Match khatam — live nahi" bg="rgba(0,0,0,0.6)" onPress={() => undefined} />
-          ) : (
-            <Big label={preparing ? 'Tayyari…' : '● Live shuru'} bg={GREEN} onPress={() => void goLive()} />
-          )}
-          <View style={{ flex: 1 }} />
-          <Pressable accessibilityLabel="Graphics" onPress={() => setGraphicsOpen(true)} style={({ pressed }) => ({ width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: graphic ? RED : 'rgba(0,0,0,0.65)', opacity: pressed ? 0.8 : 1 })}>
-            <Ionicons name="easel" size={22} color="#FFF" />
-          </Pressable>
-          <Big label="Scoring" icon="create" bg="rgba(0,0,0,0.65)" onPress={() => setScoring(true)} />
-        </View>
       ) : null}
 
       {scoring ? (
@@ -548,10 +620,11 @@ function Center({ children }: { children: ReactNode }) {
   return <View style={{ flex: 1, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center', padding: 24 }}>{children}</View>;
 }
 
-function Round({ icon, label, onPress, tone }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void; tone?: string }) {
+function Round({ icon, label, onPress, tone, big }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void; tone?: string; big?: boolean }) {
+  const s = big ? 50 : 42;
   return (
-    <Pressable accessibilityLabel={label} hitSlop={6} onPress={onPress} style={({ pressed }) => ({ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: tone ?? 'rgba(0,0,0,0.55)', opacity: pressed ? 0.7 : 1 })}>
-      <Ionicons name={icon} size={21} color="#FFF" />
+    <Pressable accessibilityLabel={label} hitSlop={6} onPress={onPress} style={({ pressed }) => ({ width: s, height: s, borderRadius: s / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: tone ?? 'rgba(255,255,255,0.14)', opacity: pressed ? 0.7 : 1 })}>
+      <Ionicons name={icon} size={big ? 24 : 21} color="#FFF" />
     </Pressable>
   );
 }
