@@ -23,6 +23,8 @@ export interface LivePlan {
   barSize?: 'small' | 'medium';
   /** Record the match on the phone while live (for highlights, reels and replays). */
   record?: boolean;
+  /** When the camera closes, save the whole recorded match to the gallery. */
+  saveFull?: boolean;
 }
 
 export type FbPrivacy = 'EVERYONE' | 'ALL_FRIENDS' | 'SELF';

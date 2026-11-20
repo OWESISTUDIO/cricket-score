@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
+import * as MediaLibrary from 'expo-media-library';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Linking, Modal, PanResponder, PermissionsAndroid, Platform, Pressable, ScrollView, Share, useWindowDimensions, View } from 'react-native';
@@ -12,11 +13,13 @@ import { deliveries, momentFor, scoreModel } from '@/design/scoreModel';
 import { liveUrl } from '@/live/links';
 import { ScoringPanel, type ScoreActions } from '@/scoring/ScoringPanel';
 import { setVoicePrefs, useVoiceCommentary, useVoicePrefs } from '@/scoring/Voice';
-import { noteRecording, stateOf, type StoredMatch } from '@/store/matches';
+import { getMatch, noteRecording, stateOf, type StoredMatch } from '@/store/matches';
 import { loadStreamKeys, saveStreamKeys, type StreamKeys } from '@/store/streamKeys';
 import { joinCode, type CamOrder } from '@/team/protocol';
+import { Choices, Group, Row, RowButton, Toggle } from '@/ui/SettingsKit';
 import { Text } from '@/ui/Text';
-import { LiveStudioView, type LiveStatusEvent } from '../../modules/live-studio';
+import { useColors } from '@/ui/tokens';
+import { LiveStudioView, makeHighlightsMany, type LiveStatusEvent } from '../../modules/live-studio';
 import { failureText } from './failureText';
 import { LiveSetup } from './LiveSetup';
 import { OverlayCapture, type Graphic } from './OverlayCapture';
@@ -66,7 +69,6 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   const [zoom, setZoom] = useState({ zoom: 1, max: 1 });
   const [zoomTo, setZoomTo] = useState('');
   const [recording, setRecording] = useState(false);
-  const [recordOnly, setRecordOnly] = useState(false);
   // Instant replay: the last seconds again, slow, over the picture (screen, live and recording).
   const [replayAsk, setReplayAsk] = useState('');
   const [replayState, setReplayState] = useState<'preparing' | 'playing' | null>(null);
@@ -262,6 +264,33 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
     for (const s of ending) void s.end();
   }
 
+  // When the live really started, for the clock on screen.
+  const [liveSince, setLiveSince] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const isLive = streaming && (dest.youtube === 'live' || dest.facebook === 'live');
+  useEffect(() => {
+    if (!isLive) {
+      setLiveSince(null);
+      return undefined;
+    }
+    setLiveSince((s) => s ?? Date.now());
+    const tick = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(tick);
+  }, [isLive]);
+
+  // Leaving the camera: the whole match into the gallery, when that is switched on.
+  const saveFullRef = useRef(false);
+  useEffect(() => {
+    saveFullRef.current = !!plan?.saveFull && !remote;
+  }, [plan?.saveFull, remote]);
+  useEffect(() => {
+    const id = match.setup.id;
+    return () => {
+      // A moment for the recorder to close its last piece first.
+      if (saveFullRef.current) setTimeout(() => void saveFullVideo(id).catch(() => undefined), 2500);
+    };
+  }, [match.setup.id]);
+
   if (!granted) {
     return (
       <Center>
@@ -272,6 +301,8 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   }
 
   const anyLive = dest.youtube === 'live' || dest.facebook === 'live';
+  // Instant replay on: the camera records by itself while it is open.
+  const recordOnly = !remote && (plan?.record ?? true);
   const on = (d: Dest) => (remote ? !!(camOrder?.urls[d === 'youtube' ? 0 : 1]) : !!plan && plan[d] !== 'off');
   const dot = (d: Dest) => {
     const s = dest[d];
@@ -283,69 +314,104 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   const aspect = upright ? 9 / 16 : 16 / 9;
   const video = W / H > aspect ? { w: H * aspect, h: H, x: (W - H * aspect) / 2, y: 0 } : { w: W, h: W / aspect, x: 0, y: (H - W / aspect) / 2 };
 
-  const Status = ({ vertical }: { vertical?: boolean }) => (
-    <View style={{ alignItems: 'center', gap: 6, flexDirection: vertical ? 'column' : 'row', backgroundColor: streaming && anyLive ? RED : 'rgba(255,255,255,0.12)', paddingHorizontal: vertical ? 8 : 12, paddingVertical: vertical ? 8 : 0, height: vertical ? undefined : 36, borderRadius: 18 }}>
-      <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 12 }}>{streaming ? (anyLive ? '● LIVE' : '…') : finished ? 'Over' : 'Ready'}</Text>
-      {recording ? <Text style={{ color: '#FF5A5A', fontWeight: '900', fontSize: 11 }}>● REC</Text> : null}
-      {on('youtube') ? <Ionicons name="logo-youtube" size={15} color={dot('youtube')} /> : null}
-      {on('facebook') ? <Ionicons name="logo-facebook" size={15} color={dot('facebook')} /> : null}
+  // ---- status of each platform: one clear chip each, tap for the reason or to set it up ----
+  type ChipState = { text: string; colour: string };
+  const chipState = (d: Dest): ChipState => {
+    const s = dest[d];
+    if (s === 'live') return { text: 'LIVE', colour: '#2EE07A' };
+    if (s === 'connecting' || s === 'retrying') return { text: s === 'retrying' ? 'Reconnecting' : 'Connecting', colour: '#FFC93C' };
+    if (s === 'failed') return { text: 'Problem', colour: '#FF5A5A' };
+    return { text: 'Ready', colour: 'rgba(255,255,255,0.85)' };
+  };
+  const platforms = (['youtube', 'facebook'] as const).filter((d) => on(d));
+  const elapsed = liveSince ? Math.max(0, Math.floor((now - liveSince) / 1000)) : 0;
+  const clock = `${String(Math.floor(elapsed / 60))}:${String(elapsed % 60).padStart(2, '0')}`;
+
+  const StatusBar = () => (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap', justifyContent: 'center' }}>
+      {streaming && anyLive ? (
+        <View style={[pill, { backgroundColor: RED }]}>
+          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#FFF' }} />
+          <Text style={pillText}>LIVE {clock}</Text>
+        </View>
+      ) : null}
+      {recording ? (
+        <View style={pill}>
+          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#FF5A5A' }} />
+          <Text style={pillText}>REC</Text>
+        </View>
+      ) : null}
+      {platforms.map((d) => {
+        const st = chipState(d);
+        return (
+          <Pressable
+            key={d}
+            accessibilityLabel={`${d === 'youtube' ? 'YouTube' : 'Facebook'}: ${st.text}`}
+            onPress={() => {
+              if (dest[d] === 'failed') setMessage(`${d === 'youtube' ? 'YouTube' : 'Facebook'}: the live stopped or could not start. Check the internet, then tap LIVE again.`);
+              else if (!streaming && !remote) setWhereOpen(true);
+            }}
+            style={({ pressed }) => [pill, { opacity: pressed ? 0.7 : 1 }]}
+          >
+            <Ionicons name={d === 'youtube' ? 'logo-youtube' : 'logo-facebook'} size={15} color="#FFF" />
+            <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: st.colour }} />
+            <Text style={pillText}>{st.text}</Text>
+          </Pressable>
+        );
+      })}
+      {!platforms.length && !remote ? (
+        <Pressable onPress={() => setWhereOpen(true)} style={({ pressed }) => [pill, { opacity: pressed ? 0.7 : 1 }]}>
+          <Ionicons name="add-circle-outline" size={15} color="#FFF" />
+          <Text style={pillText}>Choose YouTube / Facebook</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 
   const LiveButton = () =>
     finished ? (
-      <View style={{ width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.12)' }}>
-        <Text style={{ color: 'rgba(255,255,255,0.7)', fontSize: 10, fontWeight: '800', textAlign: 'center' }}>MATCH{'\n'}KHATAM</Text>
+      <View style={{ alignItems: 'center', gap: 4 }}>
+        <View style={{ width: 66, height: 66, borderRadius: 33, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.12)' }}>
+          <Ionicons name="flag" size={24} color="rgba(255,255,255,0.75)" />
+        </View>
+        <Text style={label}>Match over</Text>
       </View>
     ) : (
-      <Pressable
-        accessibilityLabel={streaming ? 'Stop live' : 'Go live'}
-        onPress={() => (streaming ? stop() : void goLive())}
-        style={({ pressed }) => ({ width: 68, height: 68, borderRadius: 34, borderWidth: 4, borderColor: '#FFF', alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.8 : 1 })}
-      >
-        <View style={{ width: streaming ? 26 : 52, height: streaming ? 26 : 52, borderRadius: streaming ? 6 : 26, backgroundColor: streaming ? RED : preparing ? '#FFC93C' : GREEN, alignItems: 'center', justifyContent: 'center' }}>
-          {streaming ? null : <Text style={{ color: '#FFF', fontWeight: '900', fontSize: 11 }}>{preparing ? '…' : 'LIVE'}</Text>}
-        </View>
-      </Pressable>
+      <View style={{ alignItems: 'center', gap: 4 }}>
+        <Pressable
+          accessibilityLabel={streaming ? 'Stop live' : 'Go live'}
+          onPress={() => (streaming ? stop() : void goLive())}
+          style={({ pressed }) => ({ width: 70, height: 70, borderRadius: 35, borderWidth: 4, borderColor: '#FFF', alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.8 : 1 })}
+        >
+          <View style={{ width: streaming ? 26 : 54, height: streaming ? 26 : 54, borderRadius: streaming ? 6 : 27, backgroundColor: streaming ? RED : preparing ? '#FFC93C' : RED, alignItems: 'center', justifyContent: 'center' }}>
+            {streaming ? null : <Text style={{ color: '#FFF', fontWeight: '900', fontSize: 12 }}>{preparing ? '…' : 'LIVE'}</Text>}
+          </View>
+        </Pressable>
+        <Text style={label}>{streaming ? 'Stop' : preparing ? 'Starting' : 'Go live'}</Text>
+      </View>
     );
-
-  const RecordButton = () =>
-    remote ? null : (
-      <Pressable
-        accessibilityLabel={recordOnly ? 'Stop recording' : 'Record'}
-        onPress={() => setRecordOnly((v) => !v)}
-        style={({ pressed }) => ({ width: 46, height: 46, borderRadius: 23, borderWidth: 2.5, borderColor: recording ? '#FF5A5A' : 'rgba(255,255,255,0.8)', alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}
-      >
-        <View style={{ width: recordOnly ? 16 : 22, height: recordOnly ? 16 : 22, borderRadius: recordOnly ? 4 : 11, backgroundColor: '#FF5A5A' }} />
-      </Pressable>
-    );
-
-  const ReplayButton = () =>
-    recording ? (
-      <Pressable
-        accessibilityLabel="Show replay"
-        disabled={!!replayState}
-        onPress={askReplay}
-        style={({ pressed }) => ({ width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: replayState ? RED : 'rgba(255,255,255,0.14)', opacity: pressed ? 0.7 : 1 })}
-      >
-        <Ionicons name="play-back" size={20} color="#FFF" />
-      </Pressable>
-    ) : null;
 
   const ZoomChip = () =>
     zoom.max > 1.05 ? (
-      <Pressable
-        accessibilityLabel="Zoom badlein"
+      <Tool
+        text={`${zoom.zoom.toFixed(1)}x`}
+        label="Zoom"
+        active={zoom.zoom > 1.05}
         onPress={() => {
           const steps = [1, 2, 3, 5].filter((z) => z <= zoom.max + 0.01);
           const next = steps.find((z) => z > zoom.zoom + 0.05) ?? 1;
           setZoomTo(`${String(next)}|${String(Date.now())}`);
         }}
-        style={{ minWidth: 48, height: 36, paddingHorizontal: 8, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: zoom.zoom > 1.05 ? '#FFC93C' : 'rgba(255,255,255,0.12)' }}
-      >
-        <Text style={{ color: zoom.zoom > 1.05 ? '#111' : '#FFF', fontWeight: '800', fontSize: 13 }}>{zoom.zoom.toFixed(1)}x</Text>
-      </Pressable>
+      />
     ) : null;
+
+  const ReplayTool = () => (recording ? <Tool icon="play-back" label="Replay" active={!!replayState} onPress={askReplay} /> : null);
+  const MicTool = () => <Tool icon={mic ? 'mic' : 'mic-off'} label={mic ? 'Mic on' : 'Mic off'} tone={mic ? undefined : RED} onPress={() => changePlan({ mic: !mic })} />;
+  const FlipTool = () => <Tool icon="camera-reverse" label="Flip" onPress={() => setFacing((f) => (f === 'back' ? 'front' : 'back'))} />;
+  const BackTool = () => <Tool icon="chevron-back" label="Back" onPress={() => router.back()} />;
+  const SettingsTool = () => <Tool icon="settings-sharp" label="Settings" onPress={() => setSettings(true)} />;
+  const GraphicsTool = () => <Tool icon="easel" label="Graphics" tone={graphic ? RED : undefined} onPress={() => setGraphicsOpen(true)} />;
+  const ScoreTool = () => <Tool icon="create" label="Score" onPress={() => setScoring(true)} />;
   const teamCode = match.team ? joinCode(match.liveCode, match.team.secret) : '';
 
   return (
@@ -395,55 +461,63 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
       {/* The picture's own area (the stream keeps its shape); controls live in the bands around it. */}
       <View {...pinchResponder.panHandlers} style={{ position: 'absolute', left: video.x, top: video.y, width: video.w, height: video.h }} />
 
+      {/* Status: what is live, recording and set up, over the top of the picture. */}
+      <View pointerEvents="box-none" style={{ position: 'absolute', top: upright ? insets.top + 62 : video.y + 10, left: video.x + 10, width: video.w - 20, alignItems: 'center' }}>
+        <StatusBar />
+      </View>
+
       {upright ? (
         <>
-          <View style={{ position: 'absolute', top: insets.top + 6, left: insets.left + 10, right: insets.right + 10, height: 48, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Round icon="chevron-back" label="Back" onPress={() => router.back()} />
-            <Status />
-            <View style={{ flex: 1 }} />
-            <ZoomChip />
-            <Round icon="camera-reverse" label="Camera badlein" onPress={() => setFacing((f) => (f === 'back' ? 'front' : 'back'))} />
-            <Round icon={mic ? 'mic' : 'mic-off'} label={mic ? 'Mute microphone' : 'Unmute microphone'} tone={mic ? undefined : RED} onPress={() => changePlan({ mic: !mic })} />
-            <Round icon="settings-sharp" label="Settings" onPress={() => setSettings(true)} />
+          <View style={{ position: 'absolute', top: insets.top + 6, left: insets.left + 10, right: insets.right + 10, flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' }}>
+            <BackTool />
+            <View style={{ flexDirection: 'row', gap: 6 }}>
+              <ZoomChip />
+              <FlipTool />
+              <MicTool />
+              <SettingsTool />
+            </View>
           </View>
           {!scoring ? (
-            <View style={{ position: 'absolute', bottom: insets.bottom + 12, left: insets.left + 16, right: insets.right + 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-              <Round icon="easel" label="Graphics" tone={graphic ? RED : undefined} onPress={() => setGraphicsOpen(true)} />
-              <RecordButton />
+            <View style={{ position: 'absolute', bottom: insets.bottom + 12, left: insets.left + 12, right: insets.right + 12, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-around' }}>
+              <GraphicsTool />
+              <ReplayTool />
               <LiveButton />
-              <ReplayButton />
-              <Round icon="create" label="Scoring" onPress={() => setScoring(true)} />
+              <ScoreTool />
             </View>
           ) : null}
         </>
       ) : (
         <>
-          <View style={{ position: 'absolute', left: insets.left + 8, top: insets.top + 10, bottom: insets.bottom + 10, width: Math.max(58, video.x - insets.left - 12), alignItems: 'center', justifyContent: 'space-between' }}>
-            <Round icon="chevron-back" label="Back" onPress={() => router.back()} />
-            <Status vertical />
-            <Round icon={mic ? 'mic' : 'mic-off'} label={mic ? 'Mute microphone' : 'Unmute microphone'} tone={mic ? undefined : RED} onPress={() => changePlan({ mic: !mic })} />
-            <Round icon="camera-reverse" label="Camera badlein" onPress={() => setFacing((f) => (f === 'back' ? 'front' : 'back'))} />
-            <ZoomChip />
+          {/* Left: leaving and the camera itself. */}
+          <View style={{ position: 'absolute', left: insets.left + 6, top: insets.top + 8, bottom: insets.bottom + 8, width: Math.max(64, video.x - insets.left - 10), alignItems: 'center', justifyContent: 'space-between' }}>
+            <BackTool />
+            <View style={{ gap: 14, alignItems: 'center' }}>
+              <MicTool />
+              <FlipTool />
+              <ZoomChip />
+            </View>
           </View>
+          {/* Right: the live and what goes on it. */}
           {!scoring ? (
-            <View style={{ position: 'absolute', right: insets.right + 8, top: insets.top + 10, bottom: insets.bottom + 10, width: Math.max(64, W - video.x - video.w - insets.right - 12), alignItems: 'center', justifyContent: 'space-between' }}>
-              <Round icon="settings-sharp" label="Settings" onPress={() => setSettings(true)} />
-              <Round icon="easel" label="Graphics" tone={graphic ? RED : undefined} onPress={() => setGraphicsOpen(true)} />
-              <RecordButton />
-              <LiveButton />
-              <ReplayButton />
-              <Round icon="create" label="Scoring" onPress={() => setScoring(true)} />
+            <View style={{ position: 'absolute', right: insets.right + 6, top: insets.top + 8, bottom: insets.bottom + 8, width: Math.max(72, W - video.x - video.w - insets.right - 10), alignItems: 'center', justifyContent: 'space-between' }}>
+              <SettingsTool />
+              <View style={{ gap: 12, alignItems: 'center' }}>
+                <GraphicsTool />
+                <LiveButton />
+                <ReplayTool />
+              </View>
+              <ScoreTool />
             </View>
           ) : null}
         </>
       )}
 
       {replayState ? (
-        <View style={{ position: 'absolute', top: video.y + 12, left: video.x + video.w / 2 - 90, width: 180, alignItems: 'center', backgroundColor: RED, paddingVertical: 8, borderRadius: 999 }}>
+        <View style={{ position: 'absolute', top: (upright ? insets.top + 100 : video.y + 50), left: video.x + video.w / 2 - 90, width: 180, alignItems: 'center', backgroundColor: RED, paddingVertical: 8, borderRadius: 999 }}>
           <Text style={{ color: '#FFF', fontWeight: '900', letterSpacing: 2 }}>{replayState === 'playing' ? '▶ REPLAY' : 'Preparing replay…'}</Text>
         </View>
       ) : suggest && recording ? (
-        <Pressable onPress={askReplay} style={({ pressed }) => ({ position: 'absolute', top: video.y + 12, left: video.x + video.w / 2 - 110, width: 220, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: 'rgba(0,0,0,0.75)', borderWidth: 1.5, borderColor: '#FFC93C', paddingVertical: 10, borderRadius: 999, opacity: pressed ? 0.8 : 1 })}>
+        <Pressable onPress={askReplay} style={({ pressed }) => ({ position: 'absolute', top: (upright ? insets.top + 100 : video.y + 50), left: video.x + video.w / 2 - 110, width: 220, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: 'rgba(0,0,0,0.75)', borderWidth: 1.5, borderColor: '#FFC93C', paddingVertical: 10, borderRadius: 999, opacity: pressed ? 0.8 : 1 })}>
           <Ionicons name="play-circle" size={20} color="#FFC93C" />
           <Text style={{ color: '#FFF', fontWeight: '800' }}>Show replay?</Text>
           <Pressable hitSlop={10} onPress={() => setSuggest(false)}>
@@ -453,9 +527,12 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
       ) : null}
 
       {message ? (
-        <Pressable onPress={() => setMessage(null)} style={{ position: 'absolute', top: video.y + 10, left: video.x + 10, width: Math.min(video.w - 20, 520), backgroundColor: 'rgba(194,45,45,0.94)', padding: 12, borderRadius: 14 }}>
-          <Text style={{ color: '#FFF', fontWeight: '700' }}>{message}</Text>
-          <Text style={{ color: 'rgba(255,255,255,0.8)', fontSize: 12, marginTop: 4 }}>Tap to close</Text>
+        <Pressable onPress={() => setMessage(null)} style={{ position: 'absolute', top: (upright ? insets.top + 150 : video.y + 100), left: video.x + video.w / 2 - Math.min(video.w - 20, 460) / 2, width: Math.min(video.w - 20, 460), flexDirection: 'row', gap: 10, alignItems: 'flex-start', backgroundColor: '#FFF', padding: 14, borderRadius: 16, shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 12, elevation: 8 }}>
+          <Ionicons name="alert-circle" size={22} color={RED} />
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: '#1B1B1F', fontWeight: '700' }}>{message}</Text>
+            <Text style={{ color: '#6B6B73', fontSize: 12, marginTop: 4 }}>Tap to close</Text>
+          </View>
         </Pressable>
       ) : null}
 
@@ -482,180 +559,78 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
       {graphic ? (
         <Pressable onPress={() => showGraphic(null)} style={{ position: 'absolute', top: insets.top + 58, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: RED, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999 }}>
           <Ionicons name="easel" size={16} color="#FFF" />
-          <Text style={{ color: '#FFF', fontWeight: '800' }}>Live par: {GRAPHICS.find((g) => g.id === graphic)?.label}  ✕ Hatayein</Text>
+          <Text style={{ color: '#FFF', fontWeight: '800' }}>On the live: {GRAPHICS.find((g) => g.id === graphic)?.label}  ✕</Text>
         </Pressable>
       ) : null}
 
-      <Modal visible={graphicsOpen} transparent animationType="slide" supportedOrientations={['portrait', 'landscape']} onRequestClose={() => setGraphicsOpen(false)}>
-        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' }}>
-          <Pressable accessibilityLabel="Close" onPress={() => setGraphicsOpen(false)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
-          <View style={{ backgroundColor: '#FFF', borderTopLeftRadius: 22, borderTopRightRadius: 22, maxHeight: '90%', width: '100%', maxWidth: 640, alignSelf: 'center' }}>
-            <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: insets.bottom + 24, gap: 14 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <Text style={{ fontWeight: '800', fontSize: 20, flex: 1 }}>Graphics</Text>
-                <Pressable onPress={() => setGraphicsOpen(false)} hitSlop={10} accessibilityLabel="Close">
-                  <Ionicons name="close" size={26} color="#6B6B73" />
-                </Pressable>
-              </View>
-              <Text style={{ color: '#6B6B73', fontSize: 13 }}>Shows on the live video in place of the score bar.</Text>
-              {GRAPHICS.map((g) => (
-                <View key={g.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 14, backgroundColor: graphic === g.id ? '#FDECEE' : '#F4F2EC' }}>
-                  <Ionicons name={g.icon} size={22} color={RED} />
-                  <Text style={{ flex: 1, fontWeight: '700' }}>{g.label}</Text>
-                  <Pressable onPress={() => { showGraphic(g.id, 10); setGraphicsOpen(false); }} style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, borderWidth: 1.5, borderColor: '#E6E4DF', backgroundColor: '#FFF' }}>
-                    <Text style={{ fontWeight: '700' }}>10 sec</Text>
-                  </Pressable>
-                  <Pressable onPress={() => { showGraphic(g.id); setGraphicsOpen(false); }} style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, backgroundColor: RED }}>
-                    <Text style={{ color: '#FFF', fontWeight: '800' }}>Show</Text>
-                  </Pressable>
+      <Sheet visible={graphicsOpen} title="Graphics" onClose={() => setGraphicsOpen(false)}>
+        <Group title="Show on the live" footer="Takes the place of the score bar on the video.">
+          {GRAPHICS.map((g, i) => (
+            <Row
+              key={g.id}
+              first={i === 0}
+              icon={g.icon}
+              colour={graphic === g.id ? RED : '#6C4BD8'}
+              title={g.label}
+              {...(graphic === g.id ? { sub: 'On the live now' } : {})}
+              right={
+                <View style={{ flexDirection: 'row', gap: 6 }}>
+                  <RowButton tone="plain" label="10 s" onPress={() => { showGraphic(g.id, 10); setGraphicsOpen(false); }} />
+                  <RowButton label="Show" onPress={() => { showGraphic(g.id); setGraphicsOpen(false); }} />
                 </View>
-              ))}
-              {graphic ? <Action icon="close-circle" label="Hide graphic" onPress={() => { showGraphic(null); setGraphicsOpen(false); }} /> : null}
-              {remote ? null : (
-                <Group title="Record match" note="For replays and highlights. About 2 GB an hour at 1080p.">
-                  <Chips
-                    value={(plan?.record ?? true) ? 'on' : 'off'}
-                    disabled={streaming}
-                    options={[
-                      ['on', 'On', 'recording'],
-                      ['off', 'Off', 'close-circle-outline'],
-                    ]}
-                    onChange={(v) => changePlan({ record: v === 'on' })}
-                  />
-                </Group>
-              )}
+              }
+            />
+          ))}
+          {graphic ? <Row icon="close-circle" colour="#8A8A93" title="Hide graphic" onPress={() => { showGraphic(null); setGraphicsOpen(false); }} /> : null}
+        </Group>
+        <Group title="Score bar">
+          <Row first icon="eye-outline" colour="#2F6FE4" title="Show score bar" right={<Toggle value={!hideBar} onChange={(v) => setHideBar(!v)} />} />
+          <Row icon="albums-outline" colour="#E08A1E" title="Size" right={<Choices compact value={plan?.barSize ?? 'small'} options={[['small', 'Small'], ['medium', 'Medium']]} onChange={(v) => changePlan({ barSize: v })} />} />
+        </Group>
+      </Sheet>
 
-              <Group title="Score bar">
-                <Chips
-                  value={hideBar ? 'off' : 'on'}
-                  options={[
-                    ['on', 'Show', 'eye'],
-                    ['off', 'Hide', 'eye-off'],
-                  ]}
-                  onChange={(v) => setHideBar(v === 'off')}
-                />
-              </Group>
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
+      <Sheet visible={settings} title="Live settings" onClose={() => setSettings(false)}>
+        {remote ? (
+          <Group title="Live" footer="The owner's account. They can change it on their phone.">
+            <Row first icon="radio-outline" colour={RED} title="Going live to" value="Owner's account" />
+          </Group>
+        ) : (
+          <Group title="Live" footer={streaming ? 'Some choices cannot change while live.' : undefined}>
+            <Row first icon="options-outline" colour="#6C4BD8" title="Go live to" sub={plan ? `YouTube: ${routeText(plan.youtube)} · Facebook: ${routeText(plan.facebook)}` : undefined} {...(streaming ? {} : { onPress: () => setWhereOpen(true) })} />
+            {plan?.facebook === 'account' ? <Row icon="logo-facebook" colour="#1877F2" title="Facebook audience" below={<Choices<FbPrivacy> value={plan.fbPrivacy ?? 'EVERYONE'} disabled={streaming} options={[['EVERYONE', 'Public'], ['ALL_FRIENDS', 'Friends'], ['SELF', 'Only me']]} onChange={(v) => changePlan({ fbPrivacy: v })} />} /> : null}
+            <Row icon="phone-landscape-outline" colour="#2F6FE4" title="Orientation" below={<Choices value={way} disabled={streaming} options={[['landscape', 'Landscape'], ['portrait', 'Portrait']]} onChange={(v) => changePlan({ way: v })} />} />
+            <Row icon="sparkles-outline" colour="#6C4BD8" title="Quality" right={<Choices compact value={String(quality)} disabled={streaming} options={[['1080', '1080p'], ['720', '720p']]} onChange={(v) => changePlan({ quality: v === '720' ? 720 : 1080 })} />} />
+          </Group>
+        )}
 
-      <Modal visible={settings} transparent animationType="slide" supportedOrientations={['portrait', 'landscape']} onRequestClose={() => setSettings(false)}>
-        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' }}>
-          <Pressable accessibilityLabel="Close" onPress={() => setSettings(false)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
-          <View style={{ backgroundColor: '#FFF', borderTopLeftRadius: 22, borderTopRightRadius: 22, maxHeight: '90%', width: '100%', maxWidth: 640, alignSelf: 'center' }}>
-            <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: insets.bottom + 24, gap: 18 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <Text style={{ fontWeight: '800', fontSize: 20, flex: 1 }}>Live settings</Text>
-                <Pressable onPress={() => setSettings(false)} hitSlop={10} accessibilityLabel="Close">
-                  <Ionicons name="close" size={26} color="#6B6B73" />
-                </Pressable>
-              </View>
+        {remote ? null : (
+          <Group title="Recording" footer="Instant replay records while the camera is open. A full match video takes about 2 GB an hour at 1080p.">
+            <Row first icon="play-back" colour={RED} title="Instant replay" sub="Records by itself" right={<Toggle value={plan?.record ?? true} onChange={(v) => changePlan({ record: v })} />} />
+            <Row icon="download-outline" colour="#1E7A4C" title="Save full match video" sub="To the gallery when you leave" right={<Toggle value={!!plan?.saveFull} onChange={(v) => changePlan({ saveFull: v, ...(v ? { record: true } : {}) })} />} />
+          </Group>
+        )}
 
-              <Group title="Orientation" note={streaming ? 'Cannot change while live.' : 'The screen locks this way. Hold the phone the same way.'}>
-                <Chips
-                  value={way}
-                  disabled={streaming}
-                  options={[
-                    ['landscape', 'Landscape', 'phone-landscape-outline'],
-                    ['portrait', 'Portrait', 'phone-portrait-outline'],
-                  ]}
-                  onChange={(v) => changePlan({ way: v })}
-                />
-              </Group>
+        <Group title="Sound" footer="Commentary plays on the phone speaker; with the mic on, the live hears it too.">
+          <Row first icon="mic-outline" colour="#1E7A4C" title="Microphone" right={<Toggle value={mic} onChange={(v) => changePlan({ mic: v })} />} />
+          <Row icon="megaphone-outline" colour="#E08A1E" title="Commentary" right={<Toggle value={voice.on} onChange={(v) => setVoicePrefs({ on: v })} />} />
+          {voice.on ? <Row icon="language-outline" colour="#2F6FE4" title="Language" right={<Choices compact value={voice.lang} options={[['ur', 'Urdu'], ['en', 'English']]} onChange={(v) => setVoicePrefs({ lang: v })} />} /> : null}
+        </Group>
 
-              <Group title="Sound">
-                <Chips
-                  value={mic ? 'on' : 'off'}
-                  options={[
-                    ['on', 'Mic on', 'mic'],
-                    ['off', 'Mic off', 'mic-off'],
-                  ]}
-                  onChange={(v) => changePlan({ mic: v === 'on' })}
-                />
-                <Chips
-                  value={voice.on ? 'on' : 'off'}
-                  options={[
-                    ['on', 'Commentary on', 'megaphone'],
-                    ['off', 'Commentary off', 'volume-mute'],
-                  ]}
-                  onChange={(v) => setVoicePrefs({ on: v === 'on' })}
-                />
-                {voice.on ? (
-                  <Chips
-                    value={voice.lang}
-                    options={[
-                      ['ur', 'Urdu', 'chatbubble'],
-                      ['en', 'English', 'chatbubble-outline'],
-                    ]}
-                    onChange={(v) => setVoicePrefs({ lang: v })}
-                  />
-                ) : null}
-                <Text style={{ color: '#6B6B73', fontSize: 12 }}>Commentary plays on the phone speaker; with the mic on, the live hears it too.</Text>
-              </Group>
+        <Group title="Share" footer="Only you see these, not the live video.">
+          {watch[0] ? <Row first icon="logo-youtube" colour="#FF0000" title="YouTube live link" onPress={() => void Share.share({ message: watch[0] })} /> : null}
+          {watch[1] ? <Row first={!watch[0]} icon="logo-facebook" colour="#1877F2" title="Facebook live link" onPress={() => void Share.share({ message: watch[1] })} /> : null}
+          <Row first={!watch[0] && !watch[1]} icon="stats-chart" colour="#6C4BD8" title="Live score link" sub="Score only, no video" onPress={() => void Share.share({ message: `${match.setup.title}: live score ${liveUrl(match.liveCode)}` })} />
+          {teamCode && !remote ? <Row icon="key-outline" colour="#B98A1E" title="Team code" sub={teamCode} onPress={() => void Share.share({ message: `${match.setup.title}: join with this code (your team only)\n${teamCode}` })} /> : null}
+          {remote ? <Row icon="key-outline" colour="#B98A1E" title="Joined code" sub={remote.code} onPress={() => void Share.share({ message: remote.code })} /> : null}
+        </Group>
 
-              <Group title="Score bar">
-                <Chips
-                  value={plan?.barSize ?? 'small'}
-                  options={[
-                    ['small', 'Small', 'remove'],
-                    ['medium', 'Medium', 'add'],
-                  ]}
-                  onChange={(v) => changePlan({ barSize: v })}
-                />
-                <Chips
-                  value={String(quality)}
-                  disabled={streaming}
-                  options={[
-                    ['1080', '1080p', 'sparkles'],
-                    ['720', '720p (slow net)', 'cellular'],
-                  ]}
-                  onChange={(v) => changePlan({ quality: v === '720' ? 720 : 1080 })}
-                />
-              </Group>
-
-              {remote ? (
-                <Group title="Going live to" note="The owner’s account. They can change it on their phone." />
-              ) : (
-                <Group title="Go live to">
-                  <Text>{plan ? `YouTube: ${routeText(plan.youtube)} · Facebook: ${routeText(plan.facebook)}` : '…'}</Text>
-                  {plan?.facebook === 'account' ? (
-                    <Chips<FbPrivacy>
-                      value={plan.fbPrivacy ?? 'EVERYONE'}
-                      disabled={streaming}
-                      options={[
-                        ['EVERYONE', 'Public', 'globe-outline'],
-                        ['ALL_FRIENDS', 'Friends', 'people-outline'],
-                        ['SELF', 'Only me', 'lock-closed-outline'],
-                      ]}
-                      onChange={(v) => changePlan({ fbPrivacy: v })}
-                    />
-                  ) : null}
-                  <Action icon="options" label={streaming ? 'Cannot change while live' : 'Change: account, stream key, YouTube privacy'} disabled={streaming} onPress={() => setWhereOpen(true)} />
-                  <Action icon="help-circle-outline" label="Facebook live is private? Set app visibility to Public" onPress={() => void Linking.openURL('https://www.facebook.com/settings/?tab=business_tools')} />
-                </Group>
-              )}
-
-              {remote ? null : (
-                <Group title="Match">
-                  <Action icon="create" label="Edit match: overs, players, any ball" onPress={() => { setSettings(false); router.push(`/edit/${match.setup.id}` as never); }} />
-                </Group>
-              )}
-
-              <Group title="Share" note="Only you see these, not the live video.">
-                {watch[0] ? <Action icon="logo-youtube" label="YouTube live link" onPress={() => void Share.share({ message: watch[0] })} /> : null}
-                {watch[1] ? <Action icon="logo-facebook" label="Facebook live link" onPress={() => void Share.share({ message: watch[1] })} /> : null}
-                {!watch[0] && !watch[1] ? <Text style={{ color: '#6B6B73', fontSize: 13 }}>YouTube and Facebook links appear here once you are live (account live).</Text> : null}
-                <Action icon="stats-chart" label="Live score link (no video)" onPress={() => void Share.share({ message: `${match.setup.title} — live score: ${liveUrl(match.liveCode)}` })} />
-                {teamCode && !remote ? (
-                  <Action icon="key" label={`Team code: ${teamCode}`} onPress={() => void Share.share({ message: `${match.setup.title}: join with this code (your team only)\n${teamCode}` })} />
-                ) : null}
-                {remote ? <Action icon="key" label={`Joined code: ${remote.code}`} onPress={() => void Share.share({ message: remote.code })} /> : null}
-              </Group>
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
+        {remote ? null : (
+          <Group title="Match">
+            <Row first icon="create-outline" colour={RED} title="Edit match" sub="Overs, players, any ball" onPress={() => { setSettings(false); router.push(`/edit/${match.setup.id}` as never); }} />
+            <Row icon="help-circle-outline" colour="#8A8A93" title="Facebook live is private?" sub="Set the app's visibility to Public" onPress={() => void Linking.openURL('https://www.facebook.com/settings/?tab=business_tools')} />
+          </Group>
+        )}
+      </Sheet>
 
       <Modal visible={whereOpen} transparent animationType="fade" supportedOrientations={['portrait', 'landscape']} onRequestClose={() => setWhereOpen(false)}>
         {keys && plan ? (
@@ -700,47 +675,54 @@ function Round({ icon, label, onPress, tone, big }: { icon: keyof typeof Ionicon
   );
 }
 
-function Big({ label, bg, onPress, icon }: { label: string; bg: string; onPress: () => void; icon?: keyof typeof Ionicons.glyphMap }) {
+
+const pill = { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(0,0,0,0.55)', paddingHorizontal: 10, height: 30, borderRadius: 15 } as const;
+const pillText = { color: '#FFF', fontWeight: '800', fontSize: 12 } as const;
+const label = { color: '#FFF', fontWeight: '700', fontSize: 11, textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 4 } as const;
+
+/** A round control with its name under it. */
+function Tool({ icon, text, label: name, onPress, tone, active }: { icon?: keyof typeof Ionicons.glyphMap; text?: string; label: string; onPress: () => void; tone?: string; active?: boolean }) {
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: bg, paddingHorizontal: 20, height: 52, borderRadius: 26, opacity: pressed ? 0.8 : 1 })}>
-      {icon ? <Ionicons name={icon} size={20} color="#FFF" /> : null}
-      <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 16 }}>{label}</Text>
+    <Pressable accessibilityLabel={name} hitSlop={4} onPress={onPress} style={({ pressed }) => ({ alignItems: 'center', gap: 4, opacity: pressed ? 0.7 : 1 })}>
+      <View style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: tone ?? (active ? '#FFC93C' : 'rgba(0,0,0,0.45)'), borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)' }}>
+        {icon ? <Ionicons name={icon} size={21} color={active && !tone ? '#111' : '#FFF'} /> : <Text style={{ color: active ? '#111' : '#FFF', fontWeight: '800', fontSize: 13 }}>{text}</Text>}
+      </View>
+      <Text style={label}>{name}</Text>
     </Pressable>
   );
 }
 
-function Group({ title, note, children }: { title: string; note?: string; children?: ReactNode }) {
+/** A bottom sheet in the app's settings style, for the camera screen (works turned sideways). */
+function Sheet({ visible, title, onClose, children }: { visible: boolean; title: string; onClose: () => void; children: ReactNode }) {
+  const c = useColors();
+  const insets = useSafeAreaInsets();
   return (
-    <View style={{ gap: 10 }}>
-      <Text style={{ fontWeight: '800', fontSize: 15 }}>{title}</Text>
-      {note ? <Text style={{ color: '#6B6B73', fontSize: 13 }}>{note}</Text> : null}
-      {children}
-    </View>
+    <Modal visible={visible} transparent animationType="slide" supportedOrientations={['portrait', 'landscape']} onRequestClose={onClose}>
+      <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' }}>
+        <Pressable accessibilityLabel="Close" onPress={onClose} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+        <View style={{ backgroundColor: c.bg, borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: '92%', width: '100%', maxWidth: 620, alignSelf: 'center', overflow: 'hidden' }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 18, paddingVertical: 14, backgroundColor: c.surface, borderBottomWidth: 1, borderBottomColor: c.line }}>
+            <Text style={{ flex: 1, fontWeight: '800', fontSize: 19, color: c.text }}>{title}</Text>
+            <Pressable accessibilityLabel="Close" onPress={onClose} hitSlop={10} style={{ width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: c.surface2 }}>
+              <Ionicons name="close" size={20} color={c.text} />
+            </Pressable>
+          </View>
+          <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 16 }}>{children}</ScrollView>
+        </View>
+      </View>
+    </Modal>
   );
 }
 
-function Chips<T extends string>({ value, options, onChange, disabled }: { value: T; options: Array<[T, string, keyof typeof Ionicons.glyphMap]>; onChange: (v: T) => void; disabled?: boolean }) {
-  return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, opacity: disabled ? 0.5 : 1 }}>
-      {options.map(([v, label, icon]) => {
-        const sel = v === value;
-        return (
-          <Pressable key={v} disabled={disabled} onPress={() => onChange(v)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 999, borderWidth: 1.5, borderColor: sel ? RED : '#E6E4DF', backgroundColor: sel ? '#FDECEE' : '#FFF' }}>
-            <Ionicons name={icon} size={16} color={sel ? RED : '#1B1B1F'} />
-            <Text style={{ fontWeight: '700', color: sel ? RED : '#1B1B1F' }}>{label}</Text>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-}
-
-function Action({ icon, label, onPress, disabled }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void; disabled?: boolean }) {
-  return (
-    <Pressable disabled={disabled} onPress={onPress} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 14, backgroundColor: '#F4F2EC', opacity: disabled ? 0.5 : pressed ? 0.7 : 1 })}>
-      <Ionicons name={icon} size={20} color={RED} />
-      <Text style={{ flex: 1, fontWeight: '600' }}>{label}</Text>
-      <Ionicons name="chevron-forward" size={18} color="#6B6B73" />
-    </Pressable>
-  );
+/** After the camera closes: the whole match (every recorded piece) as one video in the gallery. */
+async function saveFullVideo(matchId: string): Promise<void> {
+  const m = getMatch(matchId);
+  const pieces = (m?.recordings ?? []).filter((r) => r.end && r.end > r.start);
+  if (!m || !pieces.length) return;
+  const plan = pieces.map((r) => ({ path: r.path, segments: [[0, (r.end ?? r.start) - r.start]] as Array<[number, number]> }));
+  const first = pieces[0]?.path ?? '';
+  const dir = first.slice(0, first.lastIndexOf('/'));
+  const out = await makeHighlightsMany(plan, `${dir}/full-match-${String(Date.now())}.mp4`);
+  const perm = await MediaLibrary.requestPermissionsAsync(true).catch(() => null);
+  if (perm?.granted) await MediaLibrary.saveToLibraryAsync(`file://${out}`);
 }
