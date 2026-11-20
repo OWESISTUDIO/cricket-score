@@ -135,6 +135,7 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   private var replayAsk = ""
 
   private var replayLabel = "REPLAY"
+  private var replaySub = ""
   private var replayColour = ""
   private var replayAccent = ""
   /** When the moment happened (ms); the replay ends just before it, so its graphic is not in it. */
@@ -156,6 +157,7 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     replayLabel = j.optString("label", "REPLAY").ifBlank { "REPLAY" }
     replayColour = j.optString("colour", "")
     replayAccent = j.optString("accent", "")
+    replaySub = j.optString("sub", "")
     if (replayPlayer != null || replayBusy) return
     if (!camera.isRecording) {
       onReplay(mapOf("state" to "failed", "message" to "Start recording (Live or Record) to show a replay."))
@@ -199,7 +201,9 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
 
   /** Plays the replay over the camera picture (on screen, in the live and in the recording). */
   private fun play(path: String) {
-    runStinger(replayLabel, "REPLAY", replayColour, replayAccent, atCover = { startReplayVideo(path) })
+    val kind = MomentTiming.kindOf(replayLabel)
+    if (kind != null) runMoment(kind, false) { startReplayVideo(path) }
+    else runStinger(replayLabel, "REPLAY", replayColour, replayAccent, atCover = { startReplayVideo(path) })
   }
 
   private fun startReplayVideo(path: String) {
@@ -214,7 +218,11 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
             player.setDataSource(path)
             player.setVolume(0f, 0f)
             // At the end the wipe comes back, and the camera returns under it.
-            player.setOnCompletionListener { runStinger(replayLabel, "", replayColour, replayAccent, atCover = { endReplay() }) }
+            player.setOnCompletionListener {
+              val kind = MomentTiming.kindOf(replayLabel)
+              if (kind != null) runMoment(kind, true) { endReplay() }
+              else runStinger(replayLabel, "", replayColour, replayAccent, atCover = { endReplay() })
+            }
             player.setOnErrorListener { _, _, _ ->
               endReplay()
               true
@@ -279,6 +287,8 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   private var lastCelebrationId: String? = null
   private var animator: ValueAnimator? = null
   private var stinger: Stinger? = null
+  private var moment: MomentFrame? = null
+  private var momentAnim: ValueAnimator? = null
   private var stingerAnim: ValueAnimator? = null
   private var surfaceReady = false
   private var prepared = false
@@ -472,6 +482,48 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     }
   }
 
+  /** A SIX / FOUR / WICKET animation, in or out; calls back once when the screen is covered. */
+  private fun runMoment(kind: String, out: Boolean, atCover: () -> Unit) {
+    momentAnim?.cancel()
+    val timing = MomentTiming.of(kind)
+    val dur = timing[if (out) 2 else 0]
+    val cover = timing[if (out) 3 else 1]
+    val colour = try {
+      android.graphics.Color.parseColor(replayColour)
+    } catch (_: Exception) {
+      when (kind) {
+        "six" -> android.graphics.Color.rgb(106, 31, 176)
+        "four" -> android.graphics.Color.rgb(13, 91, 181)
+        else -> android.graphics.Color.rgb(176, 13, 35)
+      }
+    }
+    var covered = false
+    momentAnim = ValueAnimator.ofFloat(0f, dur).apply {
+      duration = (dur * 1000).toLong()
+      interpolator = LinearInterpolator()
+      addUpdateListener {
+        val v = it.animatedValue as Float
+        moment = MomentFrame(kind, out, v, colour, if (out) "" else replaySub)
+        if (!covered && v >= cover) {
+          covered = true
+          atCover()
+        }
+        repaint()
+      }
+      addListener(object : android.animation.AnimatorListenerAdapter() {
+        override fun onAnimationEnd(animation: android.animation.Animator) {
+          moment = null
+          repaint()
+          if (!covered) {
+            covered = true
+            atCover()
+          }
+        }
+      })
+      start()
+    }
+  }
+
   fun setCelebration(json: String?) {
     val c = try {
       if (json.isNullOrBlank()) null else JSONObject(json)
@@ -510,7 +562,7 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   /** Double-buffered: paint the hidden bitmap, hand it to the GL thread, swap. */
   private fun repaint() {
     val back = painters[1 - front]
-    back.paint(model, celebration, overlayBitmap, stinger)
+    back.paint(model, celebration, overlayBitmap, stinger, moment)
     overlayFilter.setImage(back.bitmap)
     front = 1 - front
   }
@@ -632,6 +684,8 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
 
   fun release() {
     animator?.cancel()
+    momentAnim?.cancel()
+    stingerAnim?.cancel()
     wantLive = false
     stopLive()
     if (camera.isOnPreview) camera.stopPreview()

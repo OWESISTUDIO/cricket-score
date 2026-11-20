@@ -89,7 +89,9 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
   }
 
   /** Clears and redraws: the app's own picture of the scoreboard if given, else the native bar. */
-  fun paint(model: JSONObject?, celebration: Celebration?, image: Bitmap? = null, stinger: Stinger? = null) {
+  private val moments by lazy { MomentPainter(W.toFloat(), H.toFloat()) }
+
+  fun paint(model: JSONObject?, celebration: Celebration?, image: Bitmap? = null, stinger: Stinger? = null, moment: MomentFrame? = null) {
     canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
     canvas.save()
     canvas.scale(k, k)
@@ -103,6 +105,7 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
     }
     if (celebration != null) drawCelebration(celebration)
     if (stinger != null) drawStinger(stinger)
+    if (moment != null) moments.draw(canvas, moment)
     canvas.restore()
   }
 
