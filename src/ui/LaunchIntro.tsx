@@ -104,7 +104,7 @@ export function LaunchIntro() {
     <Animated.View style={[StyleSheet.absoluteFill, styles.root, stage]}>
       <Pressable style={StyleSheet.absoluteFill} onPress={() => setShow(false)}>
         {/* Night stadium, then the brand red. */}
-        <LinearGradient colors={['#05070F', '#101833', '#1B0A14']} style={StyleSheet.absoluteFill} />
+        <LinearGradient colors={['#05070F', '#0D1430', '#1B0A14']} style={StyleSheet.absoluteFill} />
         <Animated.View style={[StyleSheet.absoluteFill, redBg]}>
           <LinearGradient colors={['#E8253F', RED, '#8E0A1F']} locations={[0, 0.5, 1]} style={StyleSheet.absoluteFill} />
           <Rays p={p} cx={cx} cy={cy} />

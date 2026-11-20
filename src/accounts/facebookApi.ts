@@ -46,6 +46,22 @@ export async function facebookTargets(userToken: string, f: Fetch = fetch): Prom
   return list;
 }
 
+/**
+ * Where people watch. A live video's own id is not a page anyone can open: Facebook gives the
+ * real address as permalink_url (a path like /page/videos/123/), or failing that the video's id.
+ */
+async function facebookWatchUrl(f: Fetch, liveId: string, target: FbTarget): Promise<string> {
+  try {
+    const info = await graph<{ permalink_url?: string; video?: { id?: string } }>(f, 'GET', `/${liveId}`, { fields: 'permalink_url,video', access_token: target.token });
+    const link = info.permalink_url ?? '';
+    if (link) return link.startsWith('http') ? link : `https://www.facebook.com${link.startsWith('/') ? '' : '/'}${link}`;
+    if (info.video?.id) return `https://www.facebook.com/watch/?v=${info.video.id}`;
+  } catch {
+    // Fall through to the page or profile itself, where the live shows at the top.
+  }
+  return `https://www.facebook.com/${target.id}`;
+}
+
 /** Starts a live video on the chosen profile or Page and returns its RTMPS address. */
 export async function startFacebook(target: FbTarget, title: string, f: Fetch = fetch, privacy: 'EVERYONE' | 'ALL_FRIENDS' | 'SELF' = 'EVERYONE'): Promise<LiveSession> {
   const params: Record<string, string> = {
@@ -60,7 +76,7 @@ export async function startFacebook(target: FbTarget, title: string, f: Fetch = 
   if (!url) throw new AccountError('other', 'no stream url');
   return {
     url,
-    watchUrl: `https://www.facebook.com/${live.id}`,
+    watchUrl: await facebookWatchUrl(f, live.id, target),
     end: async () => {
       await graph(f, 'POST', `/${live.id}`, { end_live_video: 'true', access_token: target.token }).catch(() => undefined);
     },

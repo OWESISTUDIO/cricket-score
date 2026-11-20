@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, ScrollView, View } from 'react-native';
 import {
   connectFacebook,
@@ -16,13 +16,9 @@ import { KEY_PAGES } from '@/accounts/config';
 import { accountText } from '@/accounts/errors';
 import type { FbTarget } from '@/accounts/facebookApi';
 import type { StreamKeys } from '@/store/streamKeys';
+import { Choices, Group, Row, RowButton, Toggle } from '@/ui/SettingsKit';
 import { Text, TextInput } from '@/ui/Text';
-
-const RED = '#D10F25';
-const INK = '#1B1B1F';
-const MUTED = '#6B6B73';
-const LINE = '#E6E4DF';
-const SOFT = '#F7F5EF';
+import { useColors } from '@/ui/tokens';
 
 /**
  * Where the live goes: for YouTube and Facebook each, off / through the connected account (no
@@ -49,6 +45,7 @@ export function LiveSetup({
   const [targets, setTargets] = useState<FbTarget[]>([]);
   const [busy, setBusy] = useState<'yt' | 'fb' | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const c = useColors();
 
   useEffect(() => {
     void youTubeAccount().then(setYtEmail);
@@ -85,163 +82,104 @@ export function LiveSetup({
     }
   };
 
+  const fbOn = p.facebook !== 'off';
+  const ytOn = p.youtube !== 'off';
+
   return (
-    <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.7)', alignItems: 'center', justifyContent: 'center', padding: 12 }}>
-      <ScrollView style={{ width: '100%', maxWidth: 520 }} contentContainerStyle={{ backgroundColor: '#FFF', borderRadius: 20, padding: 18, gap: 16 }}>
-        <Text style={{ fontWeight: '800', fontSize: 19, color: INK }}>Go live to</Text>
-
-        <View style={{ gap: 6 }}>
-          <Text style={{ fontWeight: '700', color: INK }}>Video quality</Text>
-          <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-            <Chip on={(p.quality ?? 1080) === 1080} label="Full HD 1080p (tez net)" onPress={() => setP({ ...p, quality: 1080 })} />
-            <Chip on={p.quality === 720} label="HD 720p (kamzor net)" onPress={() => setP({ ...p, quality: 720 })} />
-          </View>
+    <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center', padding: 12 }}>
+      <View style={{ width: '100%', maxWidth: 520, maxHeight: '100%', backgroundColor: c.bg, borderRadius: 24, overflow: 'hidden' }}>
+        {/* Header: what this is, and a way out. */}
+        <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 18, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: c.line, backgroundColor: c.surface }}>
+          <Text style={{ flex: 1, fontWeight: '800', fontSize: 19, color: c.text }}>Go live to</Text>
+          <Pressable accessibilityLabel="Close" onPress={onClose} hitSlop={10} style={{ width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: c.surface2 }}>
+            <Ionicons name="close" size={20} color={c.text} />
+          </Pressable>
         </View>
 
-        <View style={{ gap: 6 }}>
-          <Text style={{ fontWeight: '700', color: INK }}>Live title</Text>
-          <TextInput value={name} onChangeText={setName} placeholder="Team A vs Team B" style={input} />
-        </View>
+        <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
+          <Group title="Video">
+            <Row first icon="sparkles-outline" colour="#6C4BD8" title="Quality" sub={(p.quality ?? 1080) === 1080 ? 'Needs fast internet' : 'For weak internet'} right={<Choices compact value={String(p.quality ?? 1080)} options={[['1080', '1080p'], ['720', '720p']]} onChange={(v) => setP({ ...p, quality: v === '720' ? 720 : 1080 })} />} />
+            <Row icon="text-outline" colour="#2F6FE4" title="Title" below={<TextInput value={name} onChangeText={setName} placeholder="Team A vs Team B" placeholderTextColor={c.muted} style={[input, { color: c.text, borderColor: c.line, backgroundColor: c.surface2 }]} />} />
+          </Group>
 
-        <Platform icon="logo-youtube" colour="#FF0000" name="YouTube" route={p.youtube} onRoute={(r) => setP({ ...p, youtube: r })}>
-          {p.youtube === 'account' ? (
-            <View style={{ gap: 10 }}>
-              {ytEmail ? (
-                <Connected label={ytEmail} onRemove={() => void disconnectYouTube().then(() => setYtEmail(null))} />
+          <Group title="YouTube">
+            <Row first icon="logo-youtube" colour="#FF0000" title="Live on YouTube" right={<Toggle value={ytOn} onChange={(on) => setP({ ...p, youtube: on ? (ytEmail ? 'account' : 'key') : 'off' })} />} />
+            {ytOn ? <Row icon="swap-horizontal-outline" colour="#8A8A93" title="Using" right={<Choices compact value={p.youtube === 'key' ? 'key' : 'account'} options={[['account', 'Account'], ['key', 'Key']]} onChange={(v) => setP({ ...p, youtube: v })} />} /> : null}
+            {p.youtube === 'account' ? (
+              ytEmail ? (
+                <>
+                  <Row icon="person-circle-outline" colour="#1E7A4C" title={ytEmail} sub="Connected" right={<RowButton tone="plain" label="Remove" onPress={() => void disconnectYouTube().then(() => setYtEmail(null))} />} />
+                  <Row icon="eye-outline" colour="#2F6FE4" title="Who can watch" right={<Choices compact value={p.privacy === 'unlisted' ? 'unlisted' : 'public'} options={[['public', 'Public'], ['unlisted', 'Link']]} onChange={(v) => setP({ ...p, privacy: v })} />} />
+                </>
               ) : (
-                <ConnectButton label="Connect YouTube" busy={busy === 'yt'} onPress={() => void linkYouTube()} />
-              )}
-              <View style={{ flexDirection: 'row', gap: 8 }}>
-                <Chip on={p.privacy === 'public'} label="Public" onPress={() => setP({ ...p, privacy: 'public' })} />
-                <Chip on={p.privacy === 'unlisted'} label="Unlisted (link only)" onPress={() => setP({ ...p, privacy: 'unlisted' })} />
-              </View>
+                <Row icon="link-outline" colour="#FF0000" title="Connect YouTube" sub="Sign in once, no stream key" right={busy === 'yt' ? <ActivityIndicator color={c.primary} /> : <RowButton label="Connect" onPress={() => void linkYouTube()} />} />
+              )
+            ) : null}
+            {p.youtube === 'key' ? <Row icon="key-outline" colour="#B98A1E" title="Stream key" below={<KeyField value={yt} onChange={setYt} link={KEY_PAGES.youtube} linkLabel="Get it from YouTube Studio" />} /> : null}
+          </Group>
+
+          <Group title="Facebook">
+            <Row first icon="logo-facebook" colour="#1877F2" title="Live on Facebook" right={<Toggle value={fbOn} onChange={(on) => setP({ ...p, facebook: on ? (targets.length ? 'account' : 'key') : 'off' })} />} />
+            {fbOn ? <Row icon="swap-horizontal-outline" colour="#8A8A93" title="Using" right={<Choices compact value={p.facebook === 'key' ? 'key' : 'account'} options={[['account', 'Account'], ['key', 'Key']]} onChange={(v) => setP({ ...p, facebook: v })} />} /> : null}
+            {p.facebook === 'account' ? (
+              targets.length ? (
+                <>
+                  {targets.map((t) => {
+                    const on = p.fbTargetId === t.id;
+                    return (
+                      <Row
+                        key={t.id}
+                        icon={t.kind === 'page' ? 'flag-outline' : 'person-outline'}
+                        colour={on ? '#1877F2' : '#B5B5BC'}
+                        title={t.name}
+                        sub={t.kind === 'page' ? 'Page' : 'Profile'}
+                        onPress={() => setP({ ...p, fbTargetId: t.id })}
+                        right={<Ionicons name={on ? 'radio-button-on' : 'radio-button-off'} size={22} color={on ? c.primary : c.muted} />}
+                      />
+                    );
+                  })}
+                  <Row icon="log-out-outline" colour="#8A8A93" title="Remove Facebook" onPress={() => void disconnectFacebook().then(() => setTargets([]))} right={<View />} />
+                </>
+              ) : (
+                <Row icon="link-outline" colour="#1877F2" title="Connect Facebook" sub="Profile or a Page you manage" right={busy === 'fb' ? <ActivityIndicator color={c.primary} /> : <RowButton label="Connect" onPress={() => void linkFacebook()} />} />
+              )
+            ) : null}
+            {p.facebook === 'key' ? <Row icon="key-outline" colour="#B98A1E" title="Stream key" below={<KeyField value={fb} onChange={setFb} link={KEY_PAGES.facebook} linkLabel="Get it from Live Producer" />} /> : null}
+          </Group>
+
+          {note ? (
+            <View style={{ backgroundColor: c.primarySoft, borderRadius: 12, padding: 12, marginBottom: 12 }}>
+              <Text style={{ color: c.primary, fontWeight: '600' }}>{note}</Text>
             </View>
           ) : null}
-          {p.youtube === 'key' ? <KeyField value={yt} onChange={setYt} link={KEY_PAGES.youtube} linkLabel="Get the key from YouTube Studio" /> : null}
-        </Platform>
-
-        <Platform icon="logo-facebook" colour="#1877F2" name="Facebook" route={p.facebook} onRoute={(r) => setP({ ...p, facebook: r })}>
-          {p.facebook === 'account' ? (
-            targets.length ? (
-              <View style={{ gap: 8 }}>
-                <Text style={{ color: MUTED, fontSize: 13 }}>Where?</Text>
-                {targets.map((t) => (
-                  <Pressable
-                    key={t.id}
-                    onPress={() => setP({ ...p, fbTargetId: t.id })}
-                    style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 14, borderWidth: 1.5, borderColor: p.fbTargetId === t.id ? RED : LINE, backgroundColor: p.fbTargetId === t.id ? '#FDECEE' : '#FFF' }}
-                  >
-                    <Ionicons name={p.fbTargetId === t.id ? 'radio-button-on' : 'radio-button-off'} size={20} color={p.fbTargetId === t.id ? RED : MUTED} />
-                    <Ionicons name={t.kind === 'page' ? 'flag-outline' : 'person-outline'} size={18} color={INK} />
-                    <View style={{ flex: 1 }}>
-                      <Text style={{ fontWeight: '700', color: INK }} numberOfLines={1}>
-                        {t.name}
-                      </Text>
-                      <Text style={{ color: MUTED, fontSize: 12 }}>{t.kind === 'page' ? 'Page' : 'Meri profile'}</Text>
-                    </View>
-                  </Pressable>
-                ))}
-                <Pressable onPress={() => void disconnectFacebook().then(() => setTargets([]))} hitSlop={6}>
-                  <Text style={{ color: MUTED, fontSize: 13, textDecorationLine: 'underline' }}>Remove Facebook</Text>
-                </Pressable>
-              </View>
-            ) : (
-              <ConnectButton label="Connect Facebook" busy={busy === 'fb'} onPress={() => void linkFacebook()} />
-            )
-          ) : null}
-          {p.facebook === 'key' ? <KeyField value={fb} onChange={setFb} link={KEY_PAGES.facebook} linkLabel="Get the key from Facebook Live Producer" /> : null}
-        </Platform>
-
-        {note ? (
-          <View style={{ backgroundColor: '#FDECEE', borderRadius: 12, padding: 12 }}>
-            <Text style={{ color: RED, fontWeight: '600' }}>{note}</Text>
-          </View>
-        ) : null}
-        <Text style={{ color: MUTED, fontSize: 12 }}>
-          Login aur keys sirf is phone mein rehti hain.{' '}
-          <Text style={{ color: MUTED, fontSize: 12, textDecorationLine: 'underline' }} onPress={() => router.push('/privacy')}>
-            Privacy policy
+          <Text style={{ color: c.muted, fontSize: 12, textAlign: 'center' }}>
+            Sign-ins and keys stay on this phone.{' '}
+            <Text style={{ color: c.muted, fontSize: 12, textDecorationLine: 'underline' }} onPress={() => router.push('/privacy')}>
+              Privacy policy
+            </Text>
           </Text>
-        </Text>
+        </ScrollView>
 
-        <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10 }}>
-          <Pressable onPress={onClose} style={{ paddingHorizontal: 16, paddingVertical: 12 }}>
-            <Text style={{ fontWeight: '700', color: INK }}>Cancel</Text>
-          </Pressable>
-          <Pressable onPress={() => void onSave({ youtube: yt, facebook: fb }, p, name)} style={{ backgroundColor: RED, paddingHorizontal: 20, paddingVertical: 12, borderRadius: 999 }}>
-            <Text style={{ color: '#FFF', fontWeight: '800' }}>Save</Text>
+        <View style={{ padding: 14, borderTopWidth: 1, borderTopColor: c.line, backgroundColor: c.surface }}>
+          <Pressable onPress={() => void onSave({ youtube: yt, facebook: fb }, p, name)} style={({ pressed }) => ({ backgroundColor: c.primary, paddingVertical: 14, borderRadius: 999, alignItems: 'center', opacity: pressed ? 0.85 : 1 })}>
+            <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 16 }}>Save</Text>
           </Pressable>
         </View>
-      </ScrollView>
-    </View>
-  );
-}
-
-const input = { borderWidth: 1, borderColor: LINE, borderRadius: 12, padding: 12, color: INK, backgroundColor: SOFT } as const;
-
-function Platform({ icon, colour, name, route, onRoute, children }: { icon: 'logo-youtube' | 'logo-facebook'; colour: string; name: string; route: Route; onRoute: (r: Route) => void; children: ReactNode }) {
-  return (
-    <View style={{ borderWidth: 1, borderColor: LINE, borderRadius: 16, padding: 14, gap: 12 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <Ionicons name={icon} size={22} color={colour} />
-        <Text style={{ fontWeight: '800', fontSize: 16, color: INK }}>{name}</Text>
       </View>
-      <View style={{ flexDirection: 'row', gap: 6, backgroundColor: SOFT, borderRadius: 999, padding: 4 }}>
-        {(
-          [
-            ['off', 'Off'],
-            ['account', 'Account'],
-            ['key', 'Stream key'],
-          ] as Array<[Route, string]>
-        ).map(([r, label]) => (
-          <Pressable key={r} onPress={() => onRoute(r)} style={{ flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: 999, backgroundColor: route === r ? '#FFF' : 'transparent' }}>
-            <Text style={{ fontWeight: route === r ? '800' : '600', color: route === r ? RED : MUTED, fontSize: 13 }}>{label}</Text>
-          </Pressable>
-        ))}
-      </View>
-      {children}
     </View>
   );
 }
 
-function ConnectButton({ label, busy, onPress }: { label: string; busy: boolean; onPress: () => void }) {
-  return (
-    <Pressable disabled={busy} onPress={onPress} style={({ pressed }) => ({ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, backgroundColor: RED, borderRadius: 999, paddingVertical: 12, opacity: pressed || busy ? 0.75 : 1 })}>
-      {busy ? <ActivityIndicator color="#FFF" /> : <Ionicons name="link-outline" size={18} color="#FFF" />}
-      <Text style={{ color: '#FFF', fontWeight: '800' }}>{label}</Text>
-    </Pressable>
-  );
-}
-
-function Connected({ label, onRemove }: { label: string; onRemove: () => void }) {
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#E8F6EE', borderRadius: 12, padding: 12 }}>
-      <Ionicons name="checkmark-circle" size={20} color="#1E7A4C" />
-      <Text style={{ flex: 1, fontWeight: '700', color: INK }} numberOfLines={1}>
-        {label}
-      </Text>
-      <Pressable onPress={onRemove} hitSlop={6}>
-        <Text style={{ color: MUTED, fontSize: 13, textDecorationLine: 'underline' }}>Remove</Text>
-      </Pressable>
-    </View>
-  );
-}
-
-function Chip({ on, label, onPress }: { on: boolean; label: string; onPress: () => void }) {
-  return (
-    <Pressable onPress={onPress} style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, borderWidth: 1.5, borderColor: on ? RED : LINE, backgroundColor: on ? '#FDECEE' : '#FFF' }}>
-      <Text style={{ color: on ? RED : INK, fontWeight: '700', fontSize: 13 }}>{label}</Text>
-    </Pressable>
-  );
-}
+const input = { borderWidth: 1, borderRadius: 12, padding: 12, fontSize: 15 } as const;
 
 function KeyField({ value, onChange, link, linkLabel }: { value: string; onChange: (v: string) => void; link: string; linkLabel: string }) {
+  const c = useColors();
   return (
     <View style={{ gap: 8 }}>
-      <TextInput value={value} onChangeText={onChange} autoCapitalize="none" autoCorrect={false} secureTextEntry placeholder="Paste the stream key" style={input} />
+      <TextInput value={value} onChangeText={onChange} autoCapitalize="none" autoCorrect={false} secureTextEntry placeholder="Paste the stream key" placeholderTextColor={c.muted} style={[input, { color: c.text, borderColor: c.line, backgroundColor: c.surface2 }]} />
       <Pressable onPress={() => void Linking.openURL(link)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }} hitSlop={6}>
-        <Ionicons name="open-outline" size={16} color={RED} />
-        <Text style={{ color: RED, fontWeight: '700', fontSize: 13 }}>{linkLabel}</Text>
+        <Ionicons name="open-outline" size={16} color={c.primary} />
+        <Text style={{ color: c.primary, fontWeight: '700', fontSize: 13 }}>{linkLabel}</Text>
       </Pressable>
     </View>
   );

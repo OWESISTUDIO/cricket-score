@@ -80,7 +80,7 @@ describe('Facebook live through the account', () => {
     const page: FbTarget = { id: 'P1', name: 'Club', kind: 'page', token: 'ptok' };
     const { f, calls } = fakeFetch([
       ['/P1/live_videos', 200, { id: 'L9', secure_stream_url: 'rtmps://live-api-s.facebook.com:443/rtmp/FB-xyz' }],
-      ['/L9', 200, { success: true }],
+      ['/L9', 200, { permalink_url: '/club/videos/555/', success: true }],
     ]);
     const s = await startFacebook(page, 'Lions vs Tigers', f);
     expect(s.url).toBe('rtmps://live-api-s.facebook.com:443/rtmp/FB-xyz');
@@ -88,8 +88,10 @@ describe('Facebook live through the account', () => {
     expect(sent.get('status')).toBe('LIVE_NOW');
     expect(sent.get('access_token')).toBe('ptok');
     expect(sent.get('privacy')).toBeNull();
+    // The watch link is the live's real address, not its id.
+    expect(s.watchUrl).toBe('https://www.facebook.com/club/videos/555/');
     await s.end();
-    expect(new URLSearchParams(calls[1].body).get('end_live_video')).toBe('true');
+    expect(new URLSearchParams(calls[2].body).get('end_live_video')).toBe('true');
   });
 
   it('opens a profile live to everyone', async () => {

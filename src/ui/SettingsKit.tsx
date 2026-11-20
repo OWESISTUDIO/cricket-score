@@ -58,11 +58,13 @@ export function Row({
 }) {
   const c = useColors();
   const body = (
-    <View style={{ paddingHorizontal: space(4), paddingVertical: 12, gap: below ? 10 : 0, borderTopWidth: first ? 0 : 1, borderTopColor: c.line }}>
+    <View style={{ paddingHorizontal: space(4), paddingVertical: 14, gap: below ? 12 : 0, borderTopWidth: first ? 0 : 1, borderTopColor: c.line }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <RowIcon name={icon} {...(colour ? { colour } : {})} />
         <View style={{ flex: 1 }}>
-          <Text style={{ fontWeight: '600', fontSize: 15, color: c.text }}>{title}</Text>
+          <Text style={{ fontWeight: '600', fontSize: 15, color: c.text }} numberOfLines={1}>
+            {title}
+          </Text>
           {sub ? <Text style={{ color: c.muted, fontSize: 12, marginTop: 2 }}>{sub}</Text> : null}
         </View>
         {value ? <Text style={{ color: c.muted, fontSize: 14 }}>{value}</Text> : null}
@@ -91,7 +93,7 @@ export function Toggle({ value, onChange }: { value: boolean; onChange: (v: bool
 export function Choices<T extends string>({ value, options, onChange, disabled, compact }: { value: T; options: Array<[T, string]>; onChange: (v: T) => void; disabled?: boolean; compact?: boolean }) {
   const c = useColors();
   return (
-    <View style={{ flexDirection: 'row', backgroundColor: c.surface2, borderRadius: 12, padding: 3, opacity: disabled ? 0.5 : 1, ...(compact ? { width: 168 } : {}) }}>
+    <View style={{ flexDirection: 'row', backgroundColor: c.surface2, borderRadius: 12, padding: 3, opacity: disabled ? 0.5 : 1, ...(compact ? { width: 132 } : {}) }}>
       {options.map(([v, label]) => {
         const on = v === value;
         return (
@@ -113,7 +115,7 @@ export function Choices<T extends string>({ value, options, onChange, disabled, 
   );
 }
 
-/** A small action pill on the right of a row: "Jorein" / "Hatayein". */
+/** A small action pill on the right of a row: "Connect" / "Remove". */
 export function RowButton({ label, onPress, tone = 'primary' }: { label: string; onPress: () => void; tone?: 'primary' | 'plain' }) {
   const c = useColors();
   return (

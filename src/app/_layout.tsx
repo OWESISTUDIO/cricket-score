@@ -46,12 +46,14 @@ export default function RootLayout() {
     loadTournaments().catch((e: unknown) => console.error(e));
   }, []);
 
-  // Red, like the splash, so there is no white flash before the intro.
-  if (!fontsLoaded && !fontError) return <View style={{ flex: 1, backgroundColor: '#C8102E' }} />;
+  // The intro starts at once (same dark as the splash) while the fonts load underneath; the
+  // app itself appears once they are in. The intro stays mounted in one place throughout.
+  const ready = fontsLoaded || !!fontError;
 
   return (
     <SafeAreaProvider>
       <StatusBar style="dark" />
+      {ready ? (
       <Stack
         screenOptions={{
           headerStyle: { backgroundColor: c.bg },
@@ -59,23 +61,29 @@ export default function RootLayout() {
           headerShadowVisible: false,
           headerTitleStyle: { fontFamily: fontsLoaded ? 'Poppins_700Bold' : undefined, fontWeight: fontsLoaded ? undefined : '700' },
           contentStyle: { backgroundColor: c.bg },
+          // One calm movement everywhere: pages slide in, tabs cross-fade.
+          animation: 'slide_from_right',
+          animationDuration: 240,
         }}
       >
-        <Stack.Screen name="index" options={{ title: 'Cricket with Moosa', headerShown: false }} />
+        <Stack.Screen name="index" options={{ title: 'Cricket with Moosa', headerShown: false, animation: 'fade' }} />
         <Stack.Screen name="new" options={{ title: 'New match' }} />
         <Stack.Screen name="voice" options={{ title: 'My voice' }} />
         <Stack.Screen name="privacy" options={{ title: 'Privacy policy' }} />
         <Stack.Screen name="settings" options={{ title: 'Settings' }} />
         <Stack.Screen name="join" options={{ title: 'Join' }} />
         <Stack.Screen name="authorize" options={{ headerShown: false, animation: 'none' }} />
-        <Stack.Screen name="stats" options={{ title: 'Players', headerShown: false }} />
-        <Stack.Screen name="matches" options={{ title: 'Matches', headerShown: false }} />
+        <Stack.Screen name="stats" options={{ title: 'Players', headerShown: false, animation: 'fade' }} />
+        <Stack.Screen name="matches" options={{ title: 'Matches', headerShown: false, animation: 'fade' }} />
         <Stack.Screen name="player/[name]" options={{ title: 'Player' }} />
-        <Stack.Screen name="tournaments/index" options={{ title: 'Tournaments', headerShown: false }} />
+        <Stack.Screen name="tournaments/index" options={{ title: 'Tournaments', headerShown: false, animation: 'fade' }} />
         <Stack.Screen name="match/[id]" options={{ title: 'Scoring' }} />
         <Stack.Screen name="live/[code]" options={{ title: 'Live' }} />
         <Stack.Screen name="overlay/[code]" options={{ headerShown: false, contentStyle: { backgroundColor: 'transparent' } }} />
       </Stack>
+      ) : (
+        <View style={{ flex: 1, backgroundColor: '#05070F' }} />
+      )}
       <LaunchIntro />
     </SafeAreaProvider>
   );

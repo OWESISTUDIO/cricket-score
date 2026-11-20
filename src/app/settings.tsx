@@ -38,12 +38,10 @@ export default function Settings() {
   return (
     <Screen>
       <Stack.Screen options={{ title: 'Settings' }} />
-      <Text style={{ fontWeight: '800', fontSize: 28, marginBottom: space(6) }}>Settings</Text>
-
       <AccountsGroup />
 
       <Group title="Live">
-        <Row first icon="phone-landscape-outline" colour={BLUE} title="Orientation" right={<Choices compact value={plan?.way ?? 'landscape'} options={[['landscape', 'Landscape'], ['portrait', 'Portrait']]} onChange={(v) => change({ way: v })} />} />
+        <Row first icon="phone-landscape-outline" colour={BLUE} title="Orientation" below={<Choices value={plan?.way ?? 'landscape'} options={[['landscape', 'Landscape'], ['portrait', 'Portrait']]} onChange={(v) => change({ way: v })} />} />
         <Row icon="sparkles-outline" colour={PURPLE} title="Quality" right={<Choices compact value={String(plan?.quality ?? 1080)} options={[['1080', '1080p'], ['720', '720p']]} onChange={(v) => change({ quality: v === '720' ? 720 : 1080 })} />} />
         <Row icon="albums-outline" colour={ORANGE} title="Score bar" right={<Choices compact value={plan?.barSize ?? 'small'} options={[['small', 'Small'], ['medium', 'Medium']]} onChange={(v) => change({ barSize: v })} />} />
         <Row icon="mic-outline" colour={GREEN} title="Microphone" right={<Toggle value={plan?.mic ?? true} onChange={(v) => change({ mic: v })} />} />

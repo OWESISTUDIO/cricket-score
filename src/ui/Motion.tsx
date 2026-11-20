@@ -20,7 +20,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 /** A block that rises into place when the screen opens; `i` staggers blocks one after another. */
 export function Rise({ i = 0, children, style }: { i?: number; children: ReactNode; style?: StyleProp<ViewStyle> }) {
   return (
-    <Animated.View entering={FadeInDown.delay(60 + i * 70).duration(520).springify().damping(18)} style={style}>
+    <Animated.View entering={FadeInDown.delay(i * 45).duration(280).withInitialValues({ opacity: 0, transform: [{ translateY: 10 }] })} style={style}>
       {children}
     </Animated.View>
   );
