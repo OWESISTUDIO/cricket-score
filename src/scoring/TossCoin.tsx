@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useAudioPlayer } from 'expo-audio';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef, useState } from 'react';
@@ -110,7 +111,9 @@ export function TossCoin({
     <Modal visible={open} transparent animationType="fade" onRequestClose={onClose} supportedOrientations={['portrait', 'landscape']}>
       <LinearGradient colors={['#05070F', '#101833', '#05070F']} style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 20 }}>
         {/* The spotlight. */}
-        <View style={styles.spot} />
+        {[420, 320, 220].map((d, i) => (
+          <View key={d} style={[styles.spot, { width: d, height: d, borderRadius: d / 2, marginTop: -d / 2 + 60, opacity: 0.05 + i * 0.03 }]} />
+        ))}
         <Text style={styles.title}>TOSS</Text>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 8 }}>
           <Team name={names[0]} colour={colours[0]} />
@@ -134,17 +137,20 @@ export function TossCoin({
           </Pressable>
         ) : (
           <Animated.View style={[{ width: '100%', maxWidth: 420, alignItems: 'center' }, card]}>
-            <LinearGradient colors={[colours[winner], '#101B3A']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.won}>
-              <Text style={{ color: 'rgba(255,255,255,0.8)', fontWeight: '700', fontSize: 12, letterSpacing: 2 }}>TOSS WON BY</Text>
-              <Text style={{ color: '#FFF', fontWeight: '900', fontSize: 26, textAlign: 'center' }} numberOfLines={2}>
+            <View style={[styles.won, { backgroundColor: colours[winner] }]}>
+              <Text style={{ color: readableOn(colours[winner]), opacity: 0.8, fontWeight: '800', fontSize: 12, letterSpacing: 2 }}>TOSS WON BY</Text>
+              <Text style={{ color: readableOn(colours[winner]), fontWeight: '900', fontSize: 26, textAlign: 'center' }} numberOfLines={2}>
                 {names[winner]}
               </Text>
-            </LinearGradient>
-            <Text style={{ color: 'rgba(255,255,255,0.75)', marginTop: 14, fontWeight: '600' }}>They choose to</Text>
+            </View>
+            <Text style={{ color: 'rgba(255,255,255,0.8)', marginTop: 16, fontWeight: '700' }}>What do they choose?</Text>
             <View style={{ flexDirection: 'row', gap: 12, marginTop: 10, alignSelf: 'stretch' }}>
               {(['bat', 'bowl'] as const).map((k) => (
-                <Pressable key={k} onPress={() => onDone(winner, k)} style={({ pressed }) => [styles.choice, { transform: [{ scale: pressed ? 0.96 : 1 }] }]}>
-                  <Text style={{ color: '#101B3A', fontWeight: '900', fontSize: 18 }}>{k === 'bat' ? 'BAT' : 'BOWL'}</Text>
+                <Pressable key={k} onPress={() => onDone(winner, k)} style={({ pressed }) => [styles.choice, { borderColor: colours[winner], transform: [{ scale: pressed ? 0.96 : 1 }] }]}>
+                  <View style={{ width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: colours[winner] }}>
+                    <Ionicons name={k === 'bat' ? 'baseball' : 'ellipse'} size={22} color={readableOn(colours[winner])} />
+                  </View>
+                  <Text style={{ color: '#FFF', fontWeight: '900', fontSize: 17 }}>{k === 'bat' ? 'Bat first' : 'Bowl first'}</Text>
                 </Pressable>
               ))}
             </View>
@@ -205,7 +211,7 @@ function Coin({ spin, names, colours }: { spin: SharedValue<number>; names: [str
 }
 
 const styles = StyleSheet.create({
-  spot: { position: 'absolute', top: '22%', width: 420, height: 420, borderRadius: 210, backgroundColor: 'rgba(255,240,200,0.07)' },
+  spot: { position: 'absolute', top: '45%', backgroundColor: '#FFF1C8' },
   title: { color: '#FFC93C', fontWeight: '900', fontSize: 34, letterSpacing: 8 },
   ring: { position: 'absolute', bottom: 30, width: COIN, height: COIN, borderRadius: COIN / 2, borderWidth: 4, borderColor: '#FFC93C' },
   shadow: { width: 120, height: 14, borderRadius: 7, backgroundColor: '#000', marginTop: 8 },
@@ -213,5 +219,5 @@ const styles = StyleSheet.create({
   inner: { width: 112, height: 112, borderRadius: 56, alignItems: 'center', justifyContent: 'center', borderWidth: 4, borderColor: 'rgba(255,255,255,0.85)' },
   flip: { width: '100%', maxWidth: 420, marginTop: 24 },
   won: { alignSelf: 'stretch', borderRadius: 20, padding: 18, alignItems: 'center', gap: 4 },
-  choice: { flex: 1, alignItems: 'center', paddingVertical: 16, borderRadius: 999, backgroundColor: '#FFC93C' },
+  choice: { flex: 1, alignItems: 'center', gap: 8, paddingVertical: 16, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.07)', borderWidth: 2 },
 });

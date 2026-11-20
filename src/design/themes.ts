@@ -21,7 +21,24 @@ export interface Palette {
  * How the scoreboard is built, not just coloured: one long bar, floating capsules, a two-row
  * TV ticker, a compact corner box, or slanted sport segments.
  */
-export type Layout = 'bar' | 'pills' | 'ticker' | 'corner' | 'angled';
+export type Layout =
+  | 'bar'
+  | 'pills'
+  | 'ticker'
+  | 'corner'
+  | 'angled'
+  | 'glass'
+  | 'split'
+  | 'stack'
+  | 'minimal'
+  | 'tab'
+  | 'ribbon'
+  | 'neonline'
+  | 'blocks'
+  | 'badge'
+  | 'bug'
+  | 'lowerthird'
+  | 'gradient';
 
 export interface Design {
   id: string;
@@ -83,11 +100,133 @@ export const DESIGNS: Design[] = [
     layout: 'angled',
     palette: { bg: '#3B2A1A', panel: '#56402A', text: '#FFF8EE', muted: '#D9C2A3', accent: '#F2A65A', four: '#6FC3DF', six: '#F7D35C', wicket: '#E8604C' },
   },
+  {
+    id: 'glass',
+    name: 'Glass',
+    shape: 'soft',
+    layout: 'glass',
+    palette: { bg: 'rgba(12,18,32,0.62)', panel: 'rgba(255,255,255,0.10)', text: '#FFFFFF', muted: '#C7D0E0', accent: '#5CE1E6', four: '#3D8BFD', six: '#B76BFF', wicket: '#FF5C5C' },
+  },
+  {
+    id: 'split',
+    name: 'Split',
+    shape: 'sharp',
+    layout: 'split',
+    palette: { bg: '#111318', panel: '#1E2128', text: '#FFFFFF', muted: '#A3A9B6', accent: '#FFC93C', four: '#2F80ED', six: '#9B51E0', wicket: '#EB5757' },
+  },
+  {
+    id: 'stack',
+    name: 'Stack',
+    shape: 'soft',
+    layout: 'stack',
+    palette: { bg: '#0B1F3A', panel: '#13305A', text: '#FFFFFF', muted: '#9DB4D6', accent: '#FFD166', four: '#4CC9F0', six: '#F72585', wicket: '#EF476F' },
+  },
+  {
+    id: 'minimal',
+    name: 'Minimal',
+    shape: 'pill',
+    layout: 'minimal',
+    palette: { bg: 'rgba(0,0,0,0.55)', panel: 'rgba(255,255,255,0.12)', text: '#FFFFFF', muted: '#D0D0D0', accent: '#FFFFFF', four: '#3D8BFD', six: '#B76BFF', wicket: '#FF5C5C' },
+  },
+  {
+    id: 'tab',
+    name: 'Tab',
+    shape: 'soft',
+    layout: 'tab',
+    palette: { bg: '#141414', panel: '#262626', text: '#FFFFFF', muted: '#A6A6A6', accent: '#FF4D4D', four: '#2D9CDB', six: '#BB6BD9', wicket: '#EB5757' },
+  },
+  {
+    id: 'ribbon',
+    name: 'Gold Ribbon',
+    shape: 'sharp',
+    layout: 'ribbon',
+    palette: { bg: '#1A1205', panel: '#2B1F0A', text: '#FFF7E0', muted: '#D8C38E', accent: '#E8B400', four: '#3FA9F5', six: '#C77DFF', wicket: '#FF5B5B' },
+  },
+  {
+    id: 'neonline',
+    name: 'Neon Line',
+    shape: 'soft',
+    layout: 'neonline',
+    palette: { bg: '#05060A', panel: '#0F1220', text: '#E9FBFF', muted: '#86A3B8', accent: '#00F0FF', four: '#00B8FF', six: '#FF3DCB', wicket: '#FF4D4D' },
+  },
+  {
+    id: 'blocks',
+    name: 'Blocks',
+    shape: 'sharp',
+    layout: 'blocks',
+    palette: { bg: '#1B1B1F', panel: '#2A2A31', text: '#FFFFFF', muted: '#A9A9B5', accent: '#FF7A00', four: '#2F80ED', six: '#9B51E0', wicket: '#EB5757' },
+  },
+  {
+    id: 'badge',
+    name: 'Badge',
+    shape: 'pill',
+    layout: 'badge',
+    palette: { bg: '#0E1B33', panel: '#182A4D', text: '#FFFFFF', muted: '#A4B5D6', accent: '#FFC93C', four: '#4C9AFF', six: '#B58CFF', wicket: '#FF6B6B' },
+  },
+  {
+    id: 'bug',
+    name: 'Score Bug',
+    shape: 'soft',
+    layout: 'bug',
+    palette: { bg: '#121212', panel: '#1F1F1F', text: '#FFFFFF', muted: '#A0A0A0', accent: '#2EE07A', four: '#2D9CDB', six: '#BB6BD9', wicket: '#EB5757' },
+  },
+  {
+    id: 'lowerthird',
+    name: 'Lower Third',
+    shape: 'sharp',
+    layout: 'lowerthird',
+    palette: { bg: '#FFFFFF', panel: '#101B3A', text: '#101B3A', muted: '#5D6675', accent: '#D10F25', four: '#0A66C2', six: '#7B3FE4', wicket: '#D93025' },
+  },
+  {
+    id: 'gradient',
+    name: 'Pro Gradient',
+    shape: 'soft',
+    layout: 'gradient',
+    palette: { bg: '#1D0B3A', panel: '#3A1670', text: '#FFFFFF', muted: '#C9B8EA', accent: '#FFB800', four: '#38B6FF', six: '#FF5DA2', wicket: '#FF5757' },
+  },
+  {
+    id: 'glass-light',
+    name: 'Frost',
+    shape: 'pill',
+    layout: 'glass',
+    palette: { bg: 'rgba(255,255,255,0.80)', panel: 'rgba(16,27,58,0.08)', text: '#101B3A', muted: '#4A5568', accent: '#D10F25', four: '#0A66C2', six: '#7B3FE4', wicket: '#D93025' },
+  },
 ];
 
+/** Colour themes that can go on any design (the design keeps its shape). */
+export const PALETTES: Array<{ id: string; name: string; palette: Palette }> = [
+  { id: 'navy', name: 'Navy Gold', palette: { bg: '#0A1430', panel: '#15244B', text: '#FFFFFF', muted: '#A7B4D4', accent: '#F4C430', four: '#1A6FD1', six: '#7E3FD8', wicket: '#D7263D' } },
+  { id: 'midnight', name: 'Midnight', palette: { bg: '#0B0B0F', panel: '#1A1A22', text: '#FFFFFF', muted: '#9C9CAD', accent: '#FFFFFF', four: '#3D8BFD', six: '#B76BFF', wicket: '#FF5C5C' } },
+  { id: 'forest', name: 'Forest', palette: { bg: '#0E2A1F', panel: '#174332', text: '#F1F8F4', muted: '#9CC3AE', accent: '#7ED957', four: '#3FA9F5', six: '#F2C94C', wicket: '#FF6B5B' } },
+  { id: 'royal', name: 'Royal', palette: { bg: '#1D0B3A', panel: '#3A1670', text: '#FFFFFF', muted: '#C9B8EA', accent: '#FFB800', four: '#38B6FF', six: '#FF5DA2', wicket: '#FF5757' } },
+  { id: 'crimson', name: 'Crimson', palette: { bg: '#3A0712', panel: '#5C0E1F', text: '#FFFFFF', muted: '#E3A9B5', accent: '#FFC93C', four: '#4FC3F7', six: '#FFD54F', wicket: '#FF8A80' } },
+  { id: 'ocean', name: 'Ocean', palette: { bg: '#062A3D', panel: '#0B4462', text: '#FFFFFF', muted: '#9CC9DE', accent: '#4DE8C2', four: '#4CC9F0', six: '#F72585', wicket: '#EF476F' } },
+  { id: 'sunset', name: 'Sunset', palette: { bg: '#2B1330', panel: '#43204A', text: '#FFF5F2', muted: '#D7AFC4', accent: '#FF8A4C', four: '#4FC3F7', six: '#FFD54F', wicket: '#FF5370' } },
+  { id: 'desert', name: 'Desert', palette: { bg: '#3B2A1A', panel: '#56402A', text: '#FFF8EE', muted: '#D9C2A3', accent: '#F2A65A', four: '#6FC3DF', six: '#F7D35C', wicket: '#E8604C' } },
+  { id: 'white', name: 'Clean White', palette: { bg: '#FFFFFF', panel: '#EEF1F5', text: '#14181F', muted: '#5D6675', accent: '#D10F25', four: '#0A66C2', six: '#7B3FE4', wicket: '#D93025' } },
+  { id: 'neon', name: 'Neon', palette: { bg: '#05060A', panel: '#12142A', text: '#E9FBFF', muted: '#86A3B8', accent: '#00F0FF', four: '#00B8FF', six: '#FF3DCB', wicket: '#FF4D4D' } },
+  { id: 'steel', name: 'Steel', palette: { bg: '#2B2F36', panel: '#3B414B', text: '#FFFFFF', muted: '#B5BCC8', accent: '#FF7A00', four: '#2F80ED', six: '#9B51E0', wicket: '#EB5757' } },
+  { id: 'rose', name: 'Rose', palette: { bg: '#3A0A2A', panel: '#5A1442', text: '#FFFFFF', muted: '#E3A9CC', accent: '#FF9ECD', four: '#7FB8FF', six: '#FFD166', wicket: '#FF5C5C' } },
+];
+
+/**
+ * A design id may carry a colour theme: "split|ocean" is the Split design in Ocean colours.
+ * Older ids (no theme) keep their own colours.
+ */
 export function designById(id: string | undefined): Design {
-  return DESIGNS.find((d) => d.id === id) ?? (DESIGNS[0] as Design);
+  const [base, theme] = (id ?? '').split('|');
+  const d = DESIGNS.find((x) => x.id === base) ?? (DESIGNS[0] as Design);
+  const pal = theme ? PALETTES.find((x) => x.id === theme) : undefined;
+  return pal ? { ...d, palette: pal.palette } : d;
 }
+
+/** The two halves of a design id. */
+export function designParts(id: string | undefined): { style: string; theme: string | null } {
+  const [style, theme] = (id ?? '').split('|');
+  return { style: style || (DESIGNS[0]?.id ?? 'broadcast'), theme: theme || null };
+}
+
+export const joinDesign = (style: string, theme: string | null): string => (theme ? `${style}|${theme}` : style);
 
 /** Team colours people can pick from; free hex is allowed too. */
 export const TEAM_COLOURS = [

@@ -29,7 +29,7 @@ export default function Stats() {
 
   return (
     <Screen nav="matches">
-      <Title sub="Every match on this phone">All players</Title>
+      <Title sub="Every match on this phone">Player rankings</Title>
       <Segmented
         value={tab}
         onChange={setTab}

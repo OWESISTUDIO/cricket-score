@@ -46,7 +46,7 @@ export default function Matches() {
       />
       <View style={{ gap: space(3), marginTop: space(4) }}>
         {show !== 'done' &&
-          live.map((m) => <LiveCard key={m.setup.id} m={m} width={cardW} />)}
+          live.map((m) => <LiveCard key={m.setup.id} m={m} width={cardW} compact />)}
         {show !== 'live' &&
           done.map((m, i) => (
             <Rise key={m.setup.id} i={i + live.length}>
@@ -56,8 +56,11 @@ export default function Matches() {
         {(show === 'live' ? live : show === 'done' ? done : shown).length === 0 ? <Empty emoji={needle ? '🔍' : '🏏'} title={needle ? 'No match found' : 'No matches yet'} text={needle ? 'Try another team name.' : 'Tap + to start one.'} /> : null}
       </View>
       <Pressable onPress={() => router.push('/stats' as never)} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: space(5), padding: space(4), borderRadius: radius.lg, borderWidth: 1, borderColor: c.line, backgroundColor: pressed ? c.surface2 : c.surface })}>
-        <Ionicons name="people" size={20} color={c.primary} />
-        <Text style={{ flex: 1, fontWeight: '700' }}>All players' records</Text>
+        <Ionicons name="podium" size={20} color={c.primary} />
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontWeight: '700' }}>Player rankings</Text>
+          <Text style={{ color: c.muted, fontSize: 12 }}>Top run scorers and wicket takers</Text>
+        </View>
         <Ionicons name="chevron-forward" size={18} color={c.muted} />
       </Pressable>
       <View style={{ height: 110 }} />

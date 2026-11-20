@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Animated, Easing, View } from 'react-native';
 import { Text } from '@/ui/Text';
 import type { MatchState } from '@/engine/types';
@@ -36,6 +37,30 @@ export function ScoreBar({
       <Corner m={m} />
     ) : m.layout === 'angled' ? (
       <Angled m={m} narrow={narrow} />
+    ) : m.layout === 'glass' ? (
+      <Glass m={m} narrow={narrow} />
+    ) : m.layout === 'split' ? (
+      <Split m={m} narrow={narrow} />
+    ) : m.layout === 'stack' ? (
+      <Stack m={m} />
+    ) : m.layout === 'minimal' ? (
+      <Minimal m={m} />
+    ) : m.layout === 'tab' ? (
+      <Tab m={m} narrow={narrow} />
+    ) : m.layout === 'ribbon' ? (
+      <Ribbon m={m} narrow={narrow} />
+    ) : m.layout === 'neonline' ? (
+      <NeonLine m={m} narrow={narrow} />
+    ) : m.layout === 'blocks' ? (
+      <Blocks m={m} />
+    ) : m.layout === 'badge' ? (
+      <Badge m={m} narrow={narrow} />
+    ) : m.layout === 'bug' ? (
+      <Bug m={m} />
+    ) : m.layout === 'lowerthird' ? (
+      <LowerThird m={m} narrow={narrow} />
+    ) : m.layout === 'gradient' ? (
+      <Gradient m={m} narrow={narrow} />
     ) : narrow ? (
       <Narrow m={m} />
     ) : (
@@ -45,12 +70,15 @@ export function ScoreBar({
     <View style={{ width: '100%', maxWidth: 1100, alignSelf: 'center' }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
       {still ? null : <Sweep state={state} model={m} width={width} />}
       {body}
-      {m.layout === 'ticker' || m.layout === 'corner' ? null : <Strip m={m} />}
+      {NO_STRIP.has(m.layout) ? null : <Strip m={m} />}
     </View>
   );
 }
 
 const upper = (s: string) => s.toUpperCase();
+
+/** Layouts that carry the rates themselves, or keep to one line. */
+const NO_STRIP = new Set(['ticker', 'corner', 'stack', 'minimal', 'bug', 'badge', 'blocks']);
 
 function Chips({ chips, size = 26 }: { chips: Chip[]; size?: number }) {
   return (
@@ -451,5 +479,338 @@ function Angled({ m, narrow }: { m: ScoreModel; narrow: boolean }) {
       </View>
       <View style={{ height: 4, marginHorizontal: 14, backgroundColor: m.team.colour, transform: [{ skewX: '-16deg' }] }} />
     </View>
+  );
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * More constructions: each a different build, not a recolour.
+ * ------------------------------------------------------------------------------------------- */
+
+const cond = { fontFamily: CONDENSED } as const;
+
+function BowlerLine({ m, size = 13 }: { m: ScoreModel; size?: number }) {
+  const p = m.palette;
+  return (
+    <Text style={{ ...cond, color: p.text, fontWeight: '700', fontSize: size }} numberOfLines={1}>
+      {m.bowler ? upper(m.bowler.name) : upper(m.opponent)} {m.bowler ? <Text style={{ color: p.accent, fontWeight: '900' }}>{m.bowler.figures}</Text> : null}
+    </Text>
+  );
+}
+
+/** Frosted glass: one soft translucent bar with a thin light edge. */
+function Glass({ m, narrow }: { m: ScoreModel; narrow: boolean }) {
+  const p = m.palette;
+  const div = <View style={{ width: 1, alignSelf: 'stretch', backgroundColor: p.panel, marginVertical: 8 }} />;
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: narrow ? 'wrap' : 'nowrap', alignItems: 'center', backgroundColor: p.bg, borderRadius: Math.min(m.corner, 22), borderWidth: 1, borderColor: 'rgba(255,255,255,0.28)', paddingHorizontal: 8, paddingVertical: 6, gap: 10, ...shadow }}>
+      <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: m.team.colour, alignItems: 'center', justifyContent: 'center' }}>
+        <Text style={{ ...cond, color: m.team.text, fontWeight: '900', fontSize: 14 }}>{upper(m.team.short)}</Text>
+      </View>
+      <View>
+        <Text style={[{ ...cond, color: p.text, fontWeight: '900', fontSize: 28, lineHeight: 30 }, TABULAR]}>{m.score}</Text>
+        <Text style={[{ ...cond, color: p.muted, fontWeight: '700', fontSize: 11 }, TABULAR]}>{m.overs} OV</Text>
+      </View>
+      {div}
+      <View style={{ flex: 1, minWidth: 180, gap: 2 }}>
+        <Batters m={m} size={14} />
+      </View>
+      {div}
+      <View style={{ minWidth: 170, gap: 5, alignItems: 'flex-end' }}>
+        <BowlerLine m={m} />
+        <Chips chips={m.chips} size={20} />
+      </View>
+    </View>
+  );
+}
+
+/** Split: the batting side's colour holds team and score; the dark half holds the play. */
+function Split({ m, narrow }: { m: ScoreModel; narrow: boolean }) {
+  const p = m.palette;
+  const striker = m.batters.find((b) => b.onStrike);
+  const other = m.batters.find((b) => !b.onStrike);
+  return (
+    <View style={{ flexDirection: 'row', borderRadius: Math.min(m.corner, 6), overflow: 'hidden', ...shadow }}>
+      <View style={{ backgroundColor: m.team.colour, paddingLeft: 16, paddingRight: 34, justifyContent: 'center' }}>
+        <Text style={{ ...cond, color: m.team.text, fontWeight: '800', fontSize: 13, letterSpacing: 2, opacity: 0.9 }}>{upper(m.team.short)}</Text>
+        <Text style={[{ ...cond, color: m.team.text, fontWeight: '900', fontSize: 34, lineHeight: 36 }, TABULAR]}>{m.score}</Text>
+        <View style={{ position: 'absolute', right: -22, top: -10, bottom: -10, width: 40, backgroundColor: p.bg, transform: [{ rotate: '14deg' }] }} />
+      </View>
+      <View style={{ flex: 1, backgroundColor: p.bg, paddingHorizontal: 14, paddingVertical: 8, gap: 6, justifyContent: 'center' }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14 }}>
+          {striker ? (
+            <Text style={{ ...cond, color: p.text, fontWeight: '800', fontSize: 15 }}>
+              ▸ {upper(striker.name)} <Text style={{ color: p.accent }}>{striker.runs}</Text>
+              <Text style={{ color: p.muted, fontSize: 12 }}> ({striker.balls})</Text>
+            </Text>
+          ) : null}
+          {other ? (
+            <Text style={{ ...cond, color: p.text, fontWeight: '500', fontSize: 15 }}>
+              {upper(other.name)} {other.runs}
+              <Text style={{ color: p.muted, fontSize: 12 }}> ({other.balls})</Text>
+            </Text>
+          ) : null}
+          <Text style={[{ ...cond, color: p.muted, fontWeight: '700', fontSize: 13 }, TABULAR]}>{m.overs} OV</Text>
+        </View>
+        <View style={{ flexDirection: narrow ? 'column' : 'row', alignItems: narrow ? 'flex-start' : 'center', gap: 8 }}>
+          <View style={{ flex: narrow ? undefined : 1 }}>
+            <BowlerLine m={m} />
+          </View>
+          <Chips chips={m.chips} size={20} />
+        </View>
+      </View>
+    </View>
+  );
+}
+
+/** Stack: an upright card in the corner, one fact per line, the picture left clear. */
+function Stack({ m }: { m: ScoreModel }) {
+  const p = m.palette;
+  return (
+    <View style={{ width: 320, maxWidth: '100%', backgroundColor: p.bg, borderRadius: 16, overflow: 'hidden', borderLeftWidth: 6, borderLeftColor: m.team.colour, ...shadow }}>
+      <View style={{ paddingHorizontal: 14, paddingTop: 10, flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
+        <Text style={{ ...cond, color: p.muted, fontWeight: '800', fontSize: 13, letterSpacing: 2 }}>{upper(m.team.short)}</Text>
+        <Text style={[{ ...cond, color: p.text, fontWeight: '900', fontSize: 38, lineHeight: 40 }, TABULAR]}>{m.score}</Text>
+        <Text style={[{ ...cond, color: p.accent, fontWeight: '800', fontSize: 14 }, TABULAR]}>{m.overs}</Text>
+      </View>
+      <View style={{ paddingHorizontal: 14, paddingVertical: 8, gap: 3, backgroundColor: p.panel, marginTop: 6 }}>
+        <Batters m={m} size={14} />
+      </View>
+      <View style={{ paddingHorizontal: 14, paddingVertical: 8, gap: 6 }}>
+        <BowlerLine m={m} />
+        <View style={{ alignItems: 'flex-start' }}>
+          <Chips chips={m.chips} size={20} />
+        </View>
+        {m.strip.length ? (
+          <Text style={{ ...cond, color: p.muted, fontWeight: '700', fontSize: 11, letterSpacing: 1 }} numberOfLines={1}>
+            {m.strip.map((s) => s.text).join('  ·  ')}
+          </Text>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+/** Minimal: one quiet line on a soft shade; the video stays the hero. */
+function Minimal({ m }: { m: ScoreModel }) {
+  const p = m.palette;
+  const striker = m.batters.find((b) => b.onStrike);
+  return (
+    <View style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: p.bg, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 8 }}>
+      <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: m.team.colour }} />
+      <Text style={[{ ...cond, color: p.text, fontWeight: '900', fontSize: 22 }, TABULAR]}>
+        {upper(m.team.short)} {m.score} <Text style={{ color: p.muted, fontWeight: '700', fontSize: 14 }}>({m.overs.split(' ')[0]})</Text>
+      </Text>
+      {striker ? (
+        <Text style={{ ...cond, color: p.text, fontWeight: '700', fontSize: 15 }}>
+          {upper(striker.name)} {striker.runs}*
+        </Text>
+      ) : null}
+      <Chips chips={m.chips.slice(-3)} size={18} />
+    </View>
+  );
+}
+
+/** Tab: a slim full-width strip with the score standing up from it like a folder tab. */
+function Tab({ m, narrow }: { m: ScoreModel; narrow: boolean }) {
+  const p = m.palette;
+  return (
+    <View>
+      <View style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: p.bg, borderTopLeftRadius: 12, borderTopRightRadius: 12, borderTopWidth: 4, borderTopColor: m.team.colour, paddingHorizontal: 16, paddingTop: 6, paddingBottom: 2 }}>
+        <Text style={{ ...cond, color: p.text, fontWeight: '900', fontSize: 16, letterSpacing: 1 }}>{upper(m.team.short)}</Text>
+        <Text style={[{ ...cond, color: p.text, fontWeight: '900', fontSize: 30 }, TABULAR]}>{m.score}</Text>
+        <Text style={[{ ...cond, color: p.accent, fontWeight: '800', fontSize: 13 }, TABULAR]}>{m.overs} OV</Text>
+      </View>
+      <View style={{ flexDirection: narrow ? 'column' : 'row', alignItems: narrow ? 'stretch' : 'center', gap: narrow ? 6 : 16, backgroundColor: p.bg, borderTopRightRadius: 12, borderBottomLeftRadius: 12, borderBottomRightRadius: 12, paddingHorizontal: 16, paddingVertical: 8, ...shadow }}>
+        <View style={{ flex: narrow ? undefined : 1, gap: 2 }}>
+          <Batters m={m} size={14} />
+        </View>
+        <View style={{ gap: 5, alignItems: narrow ? 'flex-start' : 'flex-end' }}>
+          <BowlerLine m={m} />
+          <Chips chips={m.chips} size={20} />
+        </View>
+      </View>
+    </View>
+  );
+}
+
+/** Gold ribbon: a notched gold banner with team and score over a dark plate. */
+function Ribbon({ m, narrow }: { m: ScoreModel; narrow: boolean }) {
+  const p = m.palette;
+  const notch = (side: 'left' | 'right') => (
+    <View style={{ width: 0, height: 0, borderTopWidth: 22, borderBottomWidth: 22, [side === 'left' ? 'borderRightWidth' : 'borderLeftWidth']: 14, borderTopColor: 'transparent', borderBottomColor: 'transparent', [side === 'left' ? 'borderRightColor' : 'borderLeftColor']: p.accent }} />
+  );
+  return (
+    <View style={{ gap: 0 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', marginLeft: 10, zIndex: 2 }}>
+        {notch('left')}
+        <LinearGradient colors={[p.accent, '#B8860B']} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={{ height: 44, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 18 }}>
+          <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: m.team.colour, borderWidth: 2, borderColor: '#FFF' }} />
+          <Text style={{ ...cond, color: '#1A1205', fontWeight: '900', fontSize: 18, letterSpacing: 1 }}>{upper(m.team.short)}</Text>
+          <Text style={[{ ...cond, color: '#1A1205', fontWeight: '900', fontSize: 28 }, TABULAR]}>{m.score}</Text>
+          <Text style={[{ ...cond, color: '#3A2A00', fontWeight: '800', fontSize: 13 }, TABULAR]}>{m.overs}</Text>
+        </LinearGradient>
+        {notch('right')}
+      </View>
+      <View style={{ flexDirection: narrow ? 'column' : 'row', alignItems: narrow ? 'stretch' : 'center', gap: narrow ? 6 : 16, marginTop: -6, paddingTop: 12, backgroundColor: p.bg, borderRadius: 6, paddingHorizontal: 16, paddingBottom: 8, borderBottomWidth: 3, borderBottomColor: p.accent, ...shadow }}>
+        <View style={{ flex: narrow ? undefined : 1, gap: 2 }}>
+          <Batters m={m} size={14} />
+        </View>
+        <View style={{ gap: 5, alignItems: narrow ? 'flex-start' : 'flex-end' }}>
+          <BowlerLine m={m} />
+          <Chips chips={m.chips} size={20} />
+        </View>
+      </View>
+    </View>
+  );
+}
+
+/** Neon line: black glass edged with a glowing line and the team colour under the score. */
+function NeonLine({ m, narrow }: { m: ScoreModel; narrow: boolean }) {
+  const p = m.palette;
+  return (
+    <View style={{ flexDirection: narrow ? 'column' : 'row', alignItems: narrow ? 'stretch' : 'center', gap: 14, backgroundColor: p.bg, borderRadius: Math.min(m.corner, 16), borderWidth: 2, borderColor: p.accent, paddingHorizontal: 14, paddingVertical: 8, shadowColor: p.accent, shadowOpacity: 0.7, shadowRadius: 14, shadowOffset: { width: 0, height: 0 }, elevation: 8 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 10 }}>
+        <Text style={{ ...cond, color: p.accent, fontWeight: '900', fontSize: 18, letterSpacing: 2 }}>{upper(m.team.short)}</Text>
+        <View>
+          <Text style={[{ ...cond, color: p.text, fontWeight: '900', fontSize: 30, lineHeight: 32 }, TABULAR]}>{m.score}</Text>
+          <View style={{ height: 3, borderRadius: 2, backgroundColor: m.team.colour }} />
+        </View>
+        <Text style={[{ ...cond, color: p.muted, fontWeight: '700', fontSize: 13 }, TABULAR]}>{m.overs}</Text>
+      </View>
+      <View style={{ flex: narrow ? undefined : 1, gap: 2 }}>
+        <Batters m={m} size={14} />
+      </View>
+      <View style={{ gap: 5, alignItems: narrow ? 'flex-start' : 'flex-end' }}>
+        <BowlerLine m={m} />
+        <Chips chips={m.chips} size={20} />
+      </View>
+    </View>
+  );
+}
+
+/** Blocks: square tiles side by side, each with a small label over its figure. */
+function Blocks({ m }: { m: ScoreModel }) {
+  const p = m.palette;
+  const tile = (label: string, value: React.ReactNode, bg: string, fg: string, wide?: boolean) => (
+    <View style={{ minWidth: wide ? 150 : 86, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: bg, justifyContent: 'center', ...shadow }}>
+      <Text style={{ ...cond, color: fg, opacity: 0.7, fontWeight: '800', fontSize: 10, letterSpacing: 1.5 }}>{label}</Text>
+      {value}
+    </View>
+  );
+  const striker = m.batters.find((b) => b.onStrike);
+  const other = m.batters.find((b) => !b.onStrike);
+  const big = (s: string, col: string) => <Text style={[{ ...cond, color: col, fontWeight: '900', fontSize: 22 }, TABULAR]}>{s}</Text>;
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
+      {tile('TEAM', big(upper(m.team.short), m.team.text), m.team.colour, m.team.text)}
+      {tile('SCORE', big(m.score, p.text), p.bg, p.text)}
+      {tile('OVERS', big(m.overs.split(' ')[0] ?? '', p.accent), p.bg, p.text)}
+      {striker ? tile('ON STRIKE', <Text style={{ ...cond, color: p.text, fontWeight: '800', fontSize: 16 }} numberOfLines={1}>{upper(striker.name)} {striker.runs} ({striker.balls})</Text>, p.panel, p.text, true) : null}
+      {other ? tile('BATTER', <Text style={{ ...cond, color: p.text, fontWeight: '600', fontSize: 16 }} numberOfLines={1}>{upper(other.name)} {other.runs} ({other.balls})</Text>, p.panel, p.text, true) : null}
+      {tile('THIS OVER', <Chips chips={m.chips} size={18} />, p.bg, p.text, true)}
+    </View>
+  );
+}
+
+/** Badge: a big round team badge with the score, overlapping a rounded info bar. */
+function Badge({ m, narrow }: { m: ScoreModel; narrow: boolean }) {
+  const p = m.palette;
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+      <View style={{ width: 96, height: 96, borderRadius: 48, backgroundColor: m.team.colour, borderWidth: 4, borderColor: p.accent, alignItems: 'center', justifyContent: 'center', zIndex: 2, ...shadow }}>
+        <Text style={{ ...cond, color: m.team.text, fontWeight: '800', fontSize: 13, letterSpacing: 1 }}>{upper(m.team.short)}</Text>
+        <Text style={[{ ...cond, color: m.team.text, fontWeight: '900', fontSize: 26, lineHeight: 28 }, TABULAR]}>{m.score}</Text>
+        <Text style={[{ ...cond, color: m.team.text, fontWeight: '700', fontSize: 11, opacity: 0.85 }, TABULAR]}>{m.overs.split(' ')[0]}</Text>
+      </View>
+      <View style={{ flex: 1, flexDirection: narrow ? 'column' : 'row', alignItems: narrow ? 'stretch' : 'center', gap: narrow ? 4 : 14, marginLeft: -30, paddingLeft: 42, paddingRight: 16, paddingVertical: 8, backgroundColor: p.bg, borderRadius: 999, ...shadow }}>
+        <View style={{ flex: narrow ? undefined : 1, gap: 2 }}>
+          <Batters m={m} size={14} />
+        </View>
+        <View style={{ gap: 4, alignItems: narrow ? 'flex-start' : 'flex-end' }}>
+          <BowlerLine m={m} />
+          <Chips chips={m.chips} size={18} />
+        </View>
+      </View>
+    </View>
+  );
+}
+
+/** Score bug: a small centred bug, team v team with the score between, rates underneath. */
+function Bug({ m }: { m: ScoreModel }) {
+  const p = m.palette;
+  return (
+    <View style={{ alignSelf: 'center', alignItems: 'center', ...shadow }}>
+      <View style={{ flexDirection: 'row', alignItems: 'stretch', borderRadius: 10, overflow: 'hidden' }}>
+        <View style={{ backgroundColor: m.team.colour, paddingHorizontal: 14, justifyContent: 'center' }}>
+          <Text style={{ ...cond, color: m.team.text, fontWeight: '900', fontSize: 18, letterSpacing: 1 }}>{upper(m.team.short)}</Text>
+        </View>
+        <View style={{ backgroundColor: p.bg, paddingHorizontal: 16, paddingVertical: 4, alignItems: 'center' }}>
+          <Text style={[{ ...cond, color: p.text, fontWeight: '900', fontSize: 30, lineHeight: 32 }, TABULAR]}>{m.score}</Text>
+          <Text style={[{ ...cond, color: p.accent, fontWeight: '800', fontSize: 11 }, TABULAR]}>{m.overs} OV</Text>
+        </View>
+        <View style={{ backgroundColor: p.panel, paddingHorizontal: 14, justifyContent: 'center' }}>
+          <Text style={{ ...cond, color: p.muted, fontWeight: '800', fontSize: 16, letterSpacing: 1 }}>v {upper(m.opponent)}</Text>
+        </View>
+      </View>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: p.bg, borderBottomLeftRadius: 8, borderBottomRightRadius: 8, paddingHorizontal: 12, paddingVertical: 4, opacity: 0.95 }}>
+        {m.batters.map((b) => (
+          <Text key={b.name} style={{ ...cond, color: p.text, fontWeight: b.onStrike ? '800' : '500', fontSize: 12 }}>
+            {upper(b.name)} {b.runs}
+            {b.onStrike ? '*' : ''}
+          </Text>
+        ))}
+        <Chips chips={m.chips.slice(-4)} size={16} />
+      </View>
+    </View>
+  );
+}
+
+/** Lower third: a light plate with a dark tag on top and a red edge, like a news strap. */
+function LowerThird({ m, narrow }: { m: ScoreModel; narrow: boolean }) {
+  const p = m.palette;
+  return (
+    <View>
+      <View style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: p.panel, paddingHorizontal: 12, paddingVertical: 4 }}>
+        <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: p.accent }} />
+        <Text style={{ ...cond, color: '#FFFFFF', fontWeight: '800', fontSize: 12, letterSpacing: 2 }}>
+          LIVE · {upper(m.team.short)} v {upper(m.opponent)}
+        </Text>
+      </View>
+      <View style={{ flexDirection: narrow ? 'column' : 'row', alignItems: narrow ? 'stretch' : 'center', gap: narrow ? 6 : 16, backgroundColor: p.bg, borderLeftWidth: 8, borderLeftColor: p.accent, paddingHorizontal: 14, paddingVertical: 8, ...shadow }}>
+        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
+          <Text style={[{ ...cond, color: p.text, fontWeight: '900', fontSize: 32 }, TABULAR]}>{m.score}</Text>
+          <Text style={[{ ...cond, color: p.muted, fontWeight: '700', fontSize: 14 }, TABULAR]}>{m.overs} OV</Text>
+        </View>
+        <View style={{ flex: narrow ? undefined : 1, gap: 2 }}>
+          <Batters m={m} size={14} />
+        </View>
+        <View style={{ gap: 5, alignItems: narrow ? 'flex-start' : 'flex-end' }}>
+          <BowlerLine m={m} />
+          <Chips chips={m.chips} size={20} />
+        </View>
+      </View>
+    </View>
+  );
+}
+
+/** Pro gradient: a rich gradient bar with a gold edge and a slanted team block. */
+function Gradient({ m, narrow }: { m: ScoreModel; narrow: boolean }) {
+  const p = m.palette;
+  return (
+    <LinearGradient colors={[p.bg, p.panel]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ borderRadius: Math.min(m.corner, 12), overflow: 'hidden', borderBottomWidth: 3, borderBottomColor: p.accent, ...shadow }}>
+      <View style={{ flexDirection: narrow ? 'column' : 'row', alignItems: narrow ? 'stretch' : 'stretch', minHeight: 62 }}>
+        <View style={{ flexDirection: 'row' }}>
+          <TeamBlock m={m} size={22} />
+          <Score m={m} size={30} />
+        </View>
+        <View style={{ flex: 1, paddingHorizontal: 14, paddingVertical: 8, justifyContent: 'center', gap: 3 }}>
+          <Batters m={m} size={14} />
+        </View>
+        <View style={{ paddingHorizontal: 14, paddingVertical: 8, justifyContent: 'center', alignItems: narrow ? 'flex-start' : 'flex-end', gap: 5 }}>
+          <BowlerLine m={m} />
+          <Chips chips={m.chips} size={20} />
+        </View>
+      </View>
+    </LinearGradient>
   );
 }
