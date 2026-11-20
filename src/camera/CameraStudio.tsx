@@ -13,7 +13,7 @@ import { deliveries, momentFor, scoreModel } from '@/design/scoreModel';
 import { liveUrl } from '@/live/links';
 import { ScoringPanel, type ScoreActions } from '@/scoring/ScoringPanel';
 import { setVoicePrefs, useVoiceCommentary, useVoicePrefs } from '@/scoring/Voice';
-import { getMatch, noteRecording, stateOf, type StoredMatch } from '@/store/matches';
+import { getMatch, noteRecording, setWatch as saveWatch, stateOf, type StoredMatch } from '@/store/matches';
 import { loadStreamKeys, saveStreamKeys, type StreamKeys } from '@/store/streamKeys';
 import { joinCode, type CamOrder } from '@/team/protocol';
 import { Choices, Group, Row, RowButton, Toggle } from '@/ui/SettingsKit';
@@ -252,12 +252,14 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
       return;
     }
     setWatch(p.watch);
+    if (!remote) void saveWatch(match.setup.id, p.watch);
     setLiveUrls(p.urls);
     setStreaming(true);
   }
 
   function stop() {
     setStreaming(false);
+    if (!remote) void saveWatch(match.setup.id, ['', '']);
     if (remote) void remote.askCam('stop');
     const ending = sessions.current;
     sessions.current = [];

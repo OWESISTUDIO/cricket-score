@@ -1,6 +1,7 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { Linking, Pressable, View } from 'react-native';
 import { Text } from '@/ui/Text';
 import { ScoreBar } from '@/design/ScoreBar';
 import { useLive } from '@/live/useLive';
@@ -46,9 +47,26 @@ export default function LiveViewer() {
   }
 
   const { state, snapshot } = live;
+  const watch = snapshot.watch;
   return (
     <Screen>
       <Stack.Screen options={{ title: `${snapshot.setup.teams[0].short} vs ${snapshot.setup.teams[1].short}` }} />
+      {watch && (watch[0] || watch[1]) ? (
+        <View style={{ flexDirection: 'row', gap: space(2), marginBottom: space(3) }}>
+          {watch[0] ? (
+            <Pressable onPress={() => void Linking.openURL(watch[0])} style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 13, borderRadius: 999, backgroundColor: '#FF0000', opacity: pressed ? 0.85 : 1 })}>
+              <Ionicons name="logo-youtube" size={18} color="#FFF" />
+              <Text style={{ color: '#FFF', fontWeight: '800' }}>Watch on YouTube</Text>
+            </Pressable>
+          ) : null}
+          {watch[1] ? (
+            <Pressable onPress={() => void Linking.openURL(watch[1])} style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 13, borderRadius: 999, backgroundColor: '#1877F2', opacity: pressed ? 0.85 : 1 })}>
+              <Ionicons name="logo-facebook" size={18} color="#FFF" />
+              <Text style={{ color: '#FFF', fontWeight: '800' }}>Watch on Facebook</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
       {/* Match-up: both sides face to face, with the state of play */}
       <Card style={{ gap: space(3) }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>

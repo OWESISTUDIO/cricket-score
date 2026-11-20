@@ -1,9 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
-import { problemWith, replay } from '@/engine/replay';
+import { oversText, problemWith, replay } from '@/engine/replay';
 import { rosterChangeProblem } from '@/engine/roster';
 import type { MatchEvent, MatchSetup, MatchState } from '@/engine/types';
-import { LivePublisher, newLiveCode, type LiveSnapshot } from '@/live/sync';
+import { LivePublisher, newLiveCode, type LiveSnapshot, type PublicCard } from '@/live/sync';
 import { helperRoleFor, type OwnerRole } from '@/team/protocol';
 import type { Recording } from '@/engine/clips';
 
@@ -25,6 +25,10 @@ export interface StoredMatch {
   times?: number[];
   /** Recordings of this match made on this phone while live (for highlights and replays). */
   recordings?: Recording[];
+  /** Shown in the public list every app user sees (live score, and video links when live). */
+  public?: boolean;
+  /** Where the match is live on video (YouTube, Facebook), while it is. */
+  watch?: [string, string];
 }
 
 /** `times` the same length as `events` (older matches had none). */
@@ -121,6 +125,24 @@ function snapshot(m: StoredMatch): LiveSnapshot {
     teamColours: m.teamColours,
     updatedAt: m.updatedAt,
     ...(m.team ? { helper: helperRoleFor(m.team.ownerRole) } : {}),
+    ...(m.watch && (m.watch[0] || m.watch[1]) ? { watch: m.watch } : {}),
+  };
+}
+
+/** The match as it appears in everyone's public list. */
+function cardFor(m: StoredMatch): PublicCard {
+  const st = stateOf(m);
+  const inn = st.current;
+  const team = (i: 0 | 1) => ({ name: m.setup.teams[i].name, short: m.setup.teams[i].short, colour: m.teamColours[i] });
+  return {
+    v: 1,
+    code: m.liveCode,
+    title: m.setup.title,
+    teams: [team(0), team(1)],
+    overs: m.setup.overs,
+    score: inn.order.length ? `${m.setup.teams[inn.batting].short} ${String(inn.runs)}/${String(inn.wickets)} (${oversText(inn.legalBalls, m.setup.rules.ballsPerOver)})` : '',
+    ...(m.watch && (m.watch[0] || m.watch[1]) ? { watch: m.watch } : {}),
+    updatedAt: Date.now(),
   };
 }
 
@@ -132,6 +154,8 @@ function broadcast(m: StoredMatch): void {
     publishers.set(m.setup.id, p);
   }
   p.publish(snapshot(m));
+  // In the public list while it is being played; out of it once there is a result.
+  if (m.public) p.card(stateOf(m).result ? null : cardFor(m));
 }
 
 async function save(m: StoredMatch): Promise<void> {
@@ -143,7 +167,7 @@ async function save(m: StoredMatch): Promise<void> {
 
 export async function createMatch(
   setup: MatchSetup,
-  look: { designId: string; teamColours: [string, string] },
+  look: { designId: string; teamColours: [string, string]; public?: boolean },
 ): Promise<StoredMatch> {
   const now = Date.now();
   const m: StoredMatch = { setup, events: [], liveCode: newLiveCode(), ...look, createdAt: now, updatedAt: now };
@@ -255,8 +279,16 @@ export function allMatches(): StoredMatch[] {
   return [...matches.values()];
 }
 
+/** Where the match is live on video now (or empty when the live ends); goes to viewers too. */
+export async function setWatch(id: string, watch: [string, string]): Promise<void> {
+  const m = matches.get(id);
+  if (!m || (m.watch?.[0] === watch[0] && m.watch?.[1] === watch[1])) return;
+  await save({ ...m, watch, updatedAt: Math.max(Date.now(), m.updatedAt + 1) });
+}
+
 export async function deleteMatch(id: string): Promise<void> {
   matches.delete(id);
+  publishers.get(id)?.card(null);
   publishers.get(id)?.close();
   publishers.delete(id);
   emit();

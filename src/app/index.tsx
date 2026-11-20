@@ -171,7 +171,6 @@ export default function Home() {
         </Rise>
       )}
 
-      <View style={{ height: 110 }} />
 
       <Modal visible={watchOpen} transparent animationType="fade" onRequestClose={() => setWatchOpen(false)}>
         <View style={{ flex: 1, backgroundColor: 'rgba(10,10,12,0.55)', justifyContent: 'center', padding: space(5) }}>

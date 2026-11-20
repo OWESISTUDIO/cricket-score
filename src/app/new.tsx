@@ -61,6 +61,7 @@ export default function NewMatch() {
   const [step, setStep] = useState(0);
   // One phone, or two phones and what this one does.
   const [phones, setPhones] = useState<'one' | 'both' | 'score'>('one');
+  const [isPublic, setIsPublic] = useState(true);
   const [showPlayers, setShowPlayers] = useState<[boolean, boolean]>([false, false]);
   const [showRules, setShowRules] = useState(false);
   const last = useMatches()[0];
@@ -111,7 +112,7 @@ export default function NewMatch() {
       toss: { winner: tossWinner, chose: tossChose },
       rules: { ...DEFAULT_RULES, freeHit, lastManStands, wideRuns, noBallRuns: 1 },
     };
-    const m = await createMatch(setup, { designId, teamColours: colours });
+    const m = await createMatch(setup, { designId, teamColours: colours, public: isPublic });
     if (phones !== 'one') await setTeam(m.setup.id, { secret: newSecret(getRandomBytes), ownerRole: phones });
     router.replace(phones === 'one' ? `/match/${m.setup.id}` : (`/match/${m.setup.id}?team=1` as never));
   };
@@ -223,9 +224,6 @@ export default function NewMatch() {
                 <Field label="Other" keyboardType="number-pad" value={OVERS.includes(overs) ? '' : overs} placeholder="Type overs" onChangeText={(t) => setOvers(t.replace(/[^\d]/g, ''))} error={tried ? errors.overs : undefined} />
               </View>
             </Group>
-            <Group title="Team size">
-              <Row first icon="people-outline" colour="#2F6FE4" title="Players per team" right={<Choices compact value={String(count)} options={[['6', '6'], ['8', '8'], ['11', '11']]} onChange={(v) => setCount(Number(v))} />} />
-            </Group>
           </View>
         ) : null}
 
@@ -241,6 +239,9 @@ export default function NewMatch() {
               ).map(([v, icon, label, sub], k) => (
                 <Row key={v} first={k === 0} icon={icon} colour={phones === v ? c.primary : '#8A8A93'} title={label} sub={sub} onPress={() => setPhones(v)} right={<Ionicons name={phones === v ? 'radio-button-on' : 'radio-button-off'} size={22} color={phones === v ? c.primary : c.muted} />} />
               ))}
+            </Group>
+            <Group title="Who can follow" footer={isPublic ? 'Every app user sees this match in Matches → Everyone: the live score, and the YouTube / Facebook link when you go live.' : 'Only people you send the link or code to.'}>
+              <Row first icon="globe-outline" colour="#1E7A4C" title="Show to everyone" right={<RowToggle value={isPublic} onChange={setIsPublic} />} />
             </Group>
           </View>
         ) : null}

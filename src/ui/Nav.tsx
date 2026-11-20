@@ -37,7 +37,9 @@ export function BottomNav({ active }: { active: Tab }) {
         <View style={{ width: 42, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.primarySoft : 'transparent' }}>
           <Ionicons name={on ? t.on : t.icon} size={21} color={on ? c.primary : c.muted} />
         </View>
-        <Text style={{ fontSize: 11, marginTop: 2, color: on ? c.primary : c.muted, fontWeight: on ? '800' : '600' }}>{t.label}</Text>
+        <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ fontSize: 11, marginTop: 2, color: on ? c.primary : c.muted, fontWeight: on ? '800' : '600' }}>
+          {t.label}
+        </Text>
       </Squish>
     );
   };
