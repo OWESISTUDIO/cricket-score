@@ -126,7 +126,7 @@ describe('WhatsApp summary', () => {
     const text = summaryText(st, undefined, ev);
     expect(text).toContain('Team B need 6 off 5 balls');
     expect(text).toContain('⭐ Key moments');
-    expect(text).toContain('chhakka');
+    expect(text).toContain('for six');
   });
 });
 
