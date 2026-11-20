@@ -75,12 +75,12 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   const [replayState, setReplayState] = useState<'preparing' | 'playing' | null>(null);
   const [suggest, setSuggest] = useState(false);
   // The last 4 / 6 / wicket: when it was scored and how it looks, for the replay wipe.
-  const lastMoment = useRef<{ at: number; label: string; colour: string; accent: string; sub: string } | null>(null);
+  const lastMoment = useRef<{ at: number; label: string; colour: string; accent: string; sub: string; how: string } | null>(null);
   const askReplay = () => {
     setSuggest(false);
     const m = lastMoment.current && Date.now() - lastMoment.current.at < 60_000 ? lastMoment.current : null;
     // Ends just before the ball was scored, so the replay shows the shot, not the SIX graphic.
-    setReplayAsk(JSON.stringify({ id: Date.now(), seconds: 10, slow: true, endAt: m?.at ?? Date.now(), label: m?.label ?? 'REPLAY', colour: m?.colour ?? '', accent: m?.accent ?? '', sub: m?.sub ?? '' }));
+    setReplayAsk(JSON.stringify({ id: Date.now(), seconds: 10, slow: true, endAt: m?.at ?? Date.now(), label: m?.label ?? 'REPLAY', colour: m?.colour ?? '', accent: m?.accent ?? '', sub: m?.sub ?? '', how: m?.how ?? '' }));
   };
   // Two-finger pinch on the picture: any level between 1x and the camera's most (1.3x, 2.7x…).
   const zoomNow = useRef(zoom);
@@ -217,7 +217,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
     if (c) setCelebration(JSON.stringify({ id: `${String(count)}-${String(Date.now())}`, ...c }));
     // A 4, 6 or wicket: offer a replay for a few seconds (only when something is recording).
     if (c) {
-      lastMoment.current = { at: Date.now(), label: c.label, colour: c.colour, accent: c.accent, sub: c.sub };
+      lastMoment.current = { at: Date.now(), label: c.label, colour: c.colour, accent: c.accent, sub: c.sub, how: c.how ?? '' };
       setSuggest(true);
       const t = setTimeout(() => setSuggest(false), 12_000);
       return () => clearTimeout(t);

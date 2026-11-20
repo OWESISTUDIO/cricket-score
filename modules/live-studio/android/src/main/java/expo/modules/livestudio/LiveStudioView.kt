@@ -136,6 +136,7 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
 
   private var replayLabel = "REPLAY"
   private var replaySub = ""
+  private var replayHow = ""
   private var replayColour = ""
   private var replayAccent = ""
   /** When the moment happened (ms); the replay ends just before it, so its graphic is not in it. */
@@ -158,7 +159,7 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
         player.pause()
       } catch (_: Exception) {
       }
-      val kind = MomentTiming.kindOf(replayLabel)
+      val kind = MomentTiming.kindOf(replayLabel, replayHow)
       if (kind != null) runMoment(kind, true) { endReplay() } else endReplay()
       return
     }
@@ -169,6 +170,7 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     replayColour = j.optString("colour", "")
     replayAccent = j.optString("accent", "")
     replaySub = j.optString("sub", "")
+    replayHow = j.optString("how", "")
     if (replayPlayer != null || replayBusy) return
     if (!camera.isRecording) {
       onReplay(mapOf("state" to "failed", "message" to "Start recording (Live or Record) to show a replay."))
@@ -212,7 +214,7 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
 
   /** Plays the replay over the camera picture (on screen, in the live and in the recording). */
   private fun play(path: String) {
-    val kind = MomentTiming.kindOf(replayLabel)
+    val kind = MomentTiming.kindOf(replayLabel, replayHow)
     if (kind != null) runMoment(kind, false) { startReplayVideo(path) }
     else runStinger(replayLabel, "REPLAY", replayColour, replayAccent, atCover = { startReplayVideo(path) })
   }
@@ -230,7 +232,7 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
             player.setVolume(0f, 0f)
             // At the end the wipe comes back, and the camera returns under it.
             player.setOnCompletionListener {
-              val kind = MomentTiming.kindOf(replayLabel)
+              val kind = MomentTiming.kindOf(replayLabel, replayHow)
               if (kind != null) runMoment(kind, true) { endReplay() }
               else runStinger(replayLabel, "", replayColour, replayAccent, atCover = { endReplay() })
             }
@@ -497,8 +499,8 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   private fun runMoment(kind: String, out: Boolean, colourHex: String = replayColour, sub: String = replaySub, atCover: () -> Unit) {
     momentAnim?.cancel()
     val timing = MomentTiming.of(kind)
-    val dur = timing[if (out) 2 else 0]
-    val cover = timing[if (out) 3 else 1]
+    val dur = timing[if (out) 2 else 0] * MomentTiming.SLOW
+    val cover = timing[if (out) 3 else 1] * MomentTiming.SLOW
     val colour = try {
       android.graphics.Color.parseColor(colourHex)
     } catch (_: Exception) {
@@ -514,7 +516,7 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
       interpolator = LinearInterpolator()
       addUpdateListener {
         val v = it.animatedValue as Float
-        moment = MomentFrame(kind, out, v, colour, if (out) "" else sub)
+        moment = MomentFrame(kind, out, v / MomentTiming.SLOW, colour, if (out) "" else sub)
         if (!covered && v >= cover) {
           covered = true
           atCover()
@@ -550,9 +552,10 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     val colour = c.optString("colour")
     val sub = c.optString("sub", "")
     val accent = c.optString("accent", "")
+    val how = c.optString("how", "")
     // A six, four or wicket plays the broadcast moment (bat and ball, stumps, the rope) on the
     // live itself, the same one the replays open with; milestones keep the sweeping band.
-    val kind = MomentTiming.kindOf(label)
+    val kind = MomentTiming.kindOf(label, how)
     if (kind != null) {
       if (replayPlayer == null && !replayBusy) runMoment(kind, false, colour, sub) {}
       return

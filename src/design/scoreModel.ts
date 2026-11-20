@@ -43,6 +43,8 @@ export interface Moment {
   colour: string;
   sub: string;
   accent: string;
+  /** For a wicket, how it fell (bowled, caught, lbw, runout, stumped…), so it gets its own animation. */
+  how?: string;
 }
 
 export function chipFor(b: BallMark, p: Palette): Chip {
@@ -180,6 +182,7 @@ export function momentFor(state: MatchState, p: Palette): Moment | null {
       const how = HOW[b.dismissal ?? ''] ?? 'OUT';
       return {
         label: 'WICKET',
+        how: b.dismissal ?? 'out',
         colour: p.wicket,
         sub: outCard ? `${who} · ${how} · ${String(outCard.runs)} (${String(outCard.balls)})` : `${who} · ${how}`,
         accent: p.accent,

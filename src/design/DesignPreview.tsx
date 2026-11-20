@@ -102,7 +102,7 @@ export function DesignPreview({ designId, names, shorts, colours }: { designId: 
     setAdded((a) => (a.length >= 8 ? [kind] : [...a, kind]));
     setPlaying({ kind, n: Date.now() });
     t.value = 0;
-    t.value = withTiming(2.2, { duration: 2200, easing: Easing.linear });
+    t.value = withTiming(2.2, { duration: 3300, easing: Easing.linear });
   };
 
   return (

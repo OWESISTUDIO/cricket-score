@@ -23,17 +23,26 @@ data class MomentFrame(val kind: String, val out: Boolean, val t: Float, val col
 
 /** Lengths in seconds: in, when the screen is covered going in, out, when covered going out. */
 object MomentTiming {
+  /** Every moment plays this much slower than its drawn timeline (longer on screen). */
+  const val SLOW = 1.5f
+
   fun of(kind: String): FloatArray = when (kind) {
     "six" -> floatArrayOf(1.6f, 0.95f, 0.8f, 0.4f)
-    "wicket" -> floatArrayOf(2.0f, 1.35f, 1.0f, 0.45f)
+    "wicket", "caught", "lbw", "runout", "stumped" -> floatArrayOf(2.0f, 1.35f, 1.0f, 0.45f)
     else -> floatArrayOf(1.6f, 1.05f, 0.8f, 0.38f)
   }
 
   /** SIX / FOUR / WICKET labels from the app; anything else keeps the plain wipe. */
-  fun kindOf(label: String): String? = when (label.uppercase()) {
+  fun kindOf(label: String, how: String = ""): String? = when (label.uppercase()) {
     "SIX", "SIX!", "6" -> "six"
     "FOUR", "FOUR!", "4" -> "four"
-    "WICKET", "WICKET!", "OUT" -> "wicket"
+    "WICKET", "WICKET!", "OUT" -> when (how.lowercase()) {
+      "caught" -> "caught"
+      "lbw" -> "lbw"
+      "runout" -> "runout"
+      "stumped" -> "stumped"
+      else -> "wicket"
+    }
     else -> null
   }
 }
@@ -280,35 +289,131 @@ class MomentPainter(private val W: Float, private val H: Float) {
     }
   }
 
-  private fun wicketIn(c: Canvas, t: Float, colour: Int, sub: String) {
+  /** Two gloves cupped together (a fielder's hands, or the keeper's). */
+  private fun gloves(c: Canvas, x: Float, y: Float, k: Float, tint: Int) {
+    for (side in intArrayOf(-1, 1)) {
+      c.save(); c.translate(x + side * 34f * s * k, y); c.rotate(side * -18f)
+      fill(tint); c.drawRoundRect(RectF(-30f * s * k, -46f * s * k, 30f * s * k, 46f * s * k), 26f * s * k, 26f * s * k, p)
+      p.style = Paint.Style.STROKE; p.strokeWidth = 3f * s; p.color = Color.argb(120, 0, 0, 0)
+      for (f in 0..2) { val fx = (-16f + f * 16f) * s * k; c.drawLine(fx, -40f * s * k, fx, -12f * s * k, p) }
+      c.restore()
+    }
+  }
+
+  /** A batter's leg pad, upright. */
+  private fun pad(c: Canvas, x: Float, y: Float) {
+    fill(Color.rgb(248, 248, 244)); c.drawRoundRect(RectF(x - 46f * s, y - 150f * s, x + 46f * s, y + 150f * s), 40f * s, 40f * s, p)
+    p.style = Paint.Style.STROKE; p.strokeWidth = 4f * s; p.color = Color.rgb(200, 200, 196)
+    for (k in 0..3) { val ly = y - 110f * s + k * 70f * s; c.drawLine(x - 40f * s, ly, x + 40f * s, ly, p) }
+    c.drawLine(x, y - 140f * s, x, y + 140f * s, p)
+  }
+
+  /**
+   * Every wicket: its own action first — bowled (the stumps go), caught (the ball up and into a
+   * fielder's hands), lbw (the ball on the pad and the tracking line to the stumps), run out (a
+   * throw from the side, the bat short of the crease), stumped (the keeper's gloves) — then the
+   * plate with its name and the screen shattering, the same for all.
+   */
+  private fun wicketIn(c: Canvas, t: Float, colour: Int, sub: String, how: String = "wicket") {
     val cover = 1.35f
     if (t >= cover) { shatter(c, 1f, seg(t, cover + 0.1f, 2.0f), colour); return }
     val hitT = 0.55f
     val shake = if (t > hitT && t < hitT + 0.4f) sin(t * 90f) * 18f * s * (1 - seg(t, hitT, hitT + 0.4f)) else 0f
     c.save(); c.translate(shake, shake * 0.4f)
     fill(Color.BLACK, 0.55f * eOut(seg(t, 0f, 0.25f))); c.drawRect(-40f, -40f, W + 40, H + 40, p)
-    c.save(); c.translate(0f, (1 - eOut(seg(t, 0f, 0.3f))) * 500f * s)
-    stumps(c, seg(t, hitT, hitT + 0.35f))
-    if (t < hitT + 0.02f) {
-      val top = H * 0.86f - 338f * s
-      fill(Color.rgb(255, 246, 224)); c.drawRect(W / 2 - 53f * s, top, W / 2 - 3f * s, top + 12f * s, p); c.drawRect(W / 2 + 3f * s, top, W / 2 + 53f * s, top + 12f * s, p)
+    val rise = (1 - eOut(seg(t, 0f, 0.3f))) * 500f * s
+    var hitX = W / 2
+    var hitY = H * 0.66f
+    when (how) {
+      "caught" -> {
+        // The ball goes up from the bat, hangs, and drops into the hands rising to meet it.
+        hitX = W / 2; hitY = H * 0.6f
+        val up = seg(t, 0.05f, hitT)
+        val bx = W * 0.2f + (hitX - W * 0.2f) * up
+        val by = H * 0.92f - sin(up * PI.toFloat()) * H * 0.75f * (1 - up * 0.2f) + (hitY - H * 0.92f) * up * up
+        gloves(c, hitX, hitY + 40f * s + rise + (1 - eOut(seg(t, 0.15f, 0.5f))) * 400f * s, 1.2f, Color.rgb(245, 222, 179))
+        if (t < hitT + 0.1f) ball(c, if (t < hitT) bx else hitX, if (t < hitT) by else hitY, 24f * s, t * 30)
+      }
+      "lbw" -> {
+        // The ball thuds into the pad; a red line tracks on to the stumps behind.
+        hitX = W * 0.44f; hitY = H * 0.62f
+        c.saveLayerAlpha(null, 120)
+        c.save(); c.translate(W * 0.12f, rise); stumps(c, 0f); c.restore()
+        c.restore()
+        c.save(); c.translate(0f, rise); pad(c, hitX + 50f * s, hitY); c.restore()
+        if (t < hitT) {
+          val k = eIn(seg(t, 0.2f, hitT))
+          ball(c, W * 0.05f + (hitX - W * 0.05f) * k, H * 0.5f + (hitY - H * 0.5f) * k, (14f + 14f * k) * s, t * 25)
+        }
+        val tr = eOut(seg(t, 0.6f, 0.9f))
+        if (tr > 0f) {
+          val tx = hitX + (W * 0.62f - hitX) * tr
+          val ty = hitY + (H * 0.66f - hitY) * tr
+          p.reset(); p.isAntiAlias = true; p.style = Paint.Style.STROKE; p.strokeWidth = 14f * s; p.strokeCap = Paint.Cap.ROUND; p.color = Color.argb(200, 230, 30, 40)
+          c.drawLine(hitX, hitY, tx, ty, p)
+          fill(Color.argb(220, 230, 30, 40)); c.drawCircle(tx, ty, 22f * s, p)
+          bigText(c, "HITTING", W * 0.62f, H * 0.66f - 220f * s, 34f, Color.WHITE, Color.argb(160, 200, 20, 30), 1f, tr, false)
+        }
+      }
+      "runout" -> {
+        // A throw from the side breaks the stumps; the bat slides in, short of the crease.
+        c.save(); c.translate(0f, rise)
+        stumps(c, seg(t, hitT, hitT + 0.35f))
+        p.reset(); p.isAntiAlias = true; p.style = Paint.Style.STROKE; p.strokeWidth = 6f * s; p.color = Color.argb(220, 255, 255, 255)
+        c.drawLine(W / 2 - 160f * s, H * 0.86f + 6f * s, W / 2 + 160f * s, H * 0.86f + 6f * s, p)
+        val slide = eOut(seg(t, 0.2f, 0.75f))
+        c.save(); c.translate(W * 0.12f + (W / 2 - 230f * s - W * 0.12f) * slide, H * 0.86f - 20f * s); c.rotate(-80f)
+        fill(Color.rgb(242, 214, 160)); c.drawRoundRect(RectF(-24f * s, -120f * s, 24f * s, 60f * s), 18f * s, 18f * s, p)
+        c.restore()
+        c.restore()
+        if (t < hitT) {
+          val k = eIn(seg(t, 0.3f, hitT))
+          val bx = W + 40f + (hitX - W - 40f) * k
+          val by = H * 0.5f + (hitY - H * 0.5f) * k
+          p.reset(); p.isAntiAlias = true; p.style = Paint.Style.STROKE; p.strokeWidth = 5f * s; p.color = Color.argb(150, 255, 255, 255)
+          for (i in 1..3) c.drawLine(bx + i * 40f * s, by - (i - 2) * 10f * s, bx + i * 40f * s + 90f * s, by - (i - 2) * 10f * s, p)
+          ball(c, bx, by, 22f * s, t * 40)
+        }
+        if (t > hitT) bails(c, seg(t, hitT, hitT + 0.9f) * 0.9f)
+      }
+      "stumped" -> {
+        // The keeper's gloves come in from behind and take the bails off.
+        c.save(); c.translate(0f, rise)
+        stumps(c, seg(t, hitT, hitT + 0.35f) * 0.4f)
+        c.restore()
+        val sweep = eIn(seg(t, 0.25f, hitT))
+        val gx = W * 0.8f + (W / 2 + 70f * s - W * 0.8f) * sweep
+        gloves(c, if (t < hitT + 0.3f) gx else W / 2 + 70f * s, H * 0.86f - 300f * s + rise, 1f, Color.rgb(250, 250, 250))
+        if (t > hitT) bails(c, seg(t, hitT, hitT + 0.9f) * 0.9f)
+        hitY = H * 0.86f - 330f * s
+      }
+      else -> {
+        c.save(); c.translate(0f, rise)
+        stumps(c, seg(t, hitT, hitT + 0.35f))
+        if (t < hitT + 0.02f) {
+          val top = H * 0.86f - 338f * s
+          fill(Color.rgb(255, 246, 224)); c.drawRect(W / 2 - 53f * s, top, W / 2 - 3f * s, top + 12f * s, p); c.drawRect(W / 2 + 3f * s, top, W / 2 + 53f * s, top + 12f * s, p)
+        }
+        c.restore()
+        if (t > hitT) bails(c, seg(t, hitT, hitT + 0.9f) * 0.9f)
+        if (t < hitT) {
+          val k = eIn(seg(t, 0.25f, hitT))
+          ball(c, -60f + (W / 2 - 10 + 60) * k, H * 0.45f + (H * 0.66f - H * 0.45f) * k, (14f + 18f * k) * s, t * 25)
+        }
+      }
     }
-    c.restore()
-    if (t > hitT) bails(c, seg(t, hitT, hitT + 0.9f) * 0.9f)
-    if (t < hitT) {
-      val k = eIn(seg(t, 0.25f, hitT))
-      ball(c, -60f + (W / 2 - 10 + 60) * k, H * 0.45f + (H * 0.66f - H * 0.45f) * k, (14f + 18f * k) * s, t * 25)
-    }
-    flash(c, W / 2, H * 0.66f, 520f, if (t > hitT) 1 - seg(t, hitT, hitT + 0.25f) else 0f)
-    sparks(c, W / 2, H * 0.66f, seg(t, hitT, hitT + 0.6f), 34, 5, Color.WHITE, 1100f)
+    flash(c, hitX, hitY, 520f, if (t > hitT) 1 - seg(t, hitT, hitT + 0.25f) else 0f)
+    sparks(c, hitX, hitY, seg(t, hitT, hitT + 0.6f), 34, 5, if (how == "caught") gold else Color.WHITE, 1100f)
+    val word = when (how) { "caught" -> "CAUGHT!"; "lbw" -> "LBW!"; "runout" -> "RUN OUT!"; "stumped" -> "STUMPED!"; else -> "OUT!" }
     val o = seg(t, 0.72f, 1.0f)
     if (o > 0f) {
       val b = back(o)
+      val half = if (word.length > 5) 330f else 250f
       c.save(); c.translate(W / 2, H * 0.3f); c.rotate(-3.4f); c.scale(b, b)
-      fill(Color.WHITE); c.drawRoundRect(RectF(-250f * s, -95f * s, 250f * s, 95f * s), 24f * s, 24f * s, p)
-      fill(colour); c.drawRect(-250f * s, 70f * s, 250f * s, 95f * s, p)
+      fill(Color.WHITE); c.drawRoundRect(RectF(-half * s, -95f * s, half * s, 95f * s), 24f * s, 24f * s, p)
+      fill(colour); c.drawRect(-half * s, 70f * s, half * s, 95f * s, p)
       c.restore()
-      bigText(c, "OUT!", W / 2, H * 0.3f - 8f * s, 170f, colour, null, b)
+      bigText(c, word, W / 2, H * 0.3f - 8f * s, if (word.length > 5) 130f else 170f, colour, null, b)
       if (sub.isNotBlank()) bigText(c, sub, W / 2, H * 0.3f + 135f * s, 40f, Color.WHITE, Color.argb(160, 0, 0, 0), b, 1f, false)
     }
     c.restore()
@@ -398,7 +503,7 @@ class MomentPainter(private val W: Float, private val H: Float) {
   fun draw(c: Canvas, f: MomentFrame) {
     when (f.kind) {
       "six" -> if (f.out) sixOut(c, f.t, f.colour) else sixIn(c, f.t, f.colour, f.sub)
-      "wicket" -> if (f.out) wicketOut(c, f.t, f.colour) else wicketIn(c, f.t, f.colour, f.sub)
+      "wicket", "caught", "lbw", "runout", "stumped" -> if (f.out) wicketOut(c, f.t, f.colour) else wicketIn(c, f.t, f.colour, f.sub, f.kind)
       else -> if (f.out) fourOut(c, f.t, f.colour) else fourIn(c, f.t, f.colour, f.sub)
     }
   }
