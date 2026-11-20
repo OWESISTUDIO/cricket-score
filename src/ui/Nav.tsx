@@ -1,7 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { Pressable, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Squish } from './Motion';
 import { Text } from './Text';
 import { radius, space, useColors } from './tokens';
 
@@ -21,73 +23,47 @@ export function useWide(): boolean {
 
 const go = (href: string) => router.replace(href as never);
 
-/** Floating pill at the bottom of the screen with a raised "new match" button in the middle. */
+/** Floating navy bar at the bottom with a raised red-and-gold "new match" button in the middle. */
 export function BottomNav({ active }: { active: Tab }) {
-  const c = useColors();
   const insets = useSafeAreaInsets();
   const items = [TABS[0], TABS[1], null, TABS[2]];
   return (
-    <View
-      pointerEvents="box-none"
-      style={{ position: 'absolute', left: space(4), right: space(4), bottom: Math.max(insets.bottom, space(3)) + 4, alignItems: 'center' }}
-    >
-      <View
+    <View pointerEvents="box-none" style={{ position: 'absolute', left: space(4), right: space(4), bottom: Math.max(insets.bottom, space(3)) + 4, alignItems: 'center' }}>
+      <LinearGradient
+        colors={['#1A2A55', '#0B1226']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
         style={{
           flexDirection: 'row',
           alignItems: 'center',
           width: '100%',
           maxWidth: 520,
-          backgroundColor: c.surface,
-          borderColor: c.line,
-          borderWidth: 1,
           borderRadius: radius.pill,
           padding: 6,
-          shadowColor: '#000',
-          shadowOpacity: 0.12,
-          shadowRadius: 20,
-          shadowOffset: { width: 0, height: 8 },
-          elevation: 10,
+          borderWidth: 1,
+          borderColor: 'rgba(255,255,255,0.1)',
+          shadowColor: '#0B1226',
+          shadowOpacity: 0.35,
+          shadowRadius: 22,
+          shadowOffset: { width: 0, height: 10 },
+          elevation: 12,
         }}
       >
         {items.map((t) =>
           t ? (
-            <Pressable
-              key={t.id}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: t.id === active }}
-              onPress={() => t.id !== active && go(t.href)}
-              style={{ flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: radius.pill, backgroundColor: t.id === active ? c.primarySoft : 'transparent' }}
-            >
-              <Ionicons name={t.id === active ? t.on : t.icon} size={22} color={t.id === active ? c.primary : c.text} />
-              <Text style={{ fontSize: 11, marginTop: 2, color: t.id === active ? c.primary : c.text, fontWeight: t.id === active ? '700' : '500' }}>{t.label}</Text>
-            </Pressable>
+            <Squish key={t.id} accessibilityRole="tab" accessibilityState={{ selected: t.id === active }} onPress={() => t.id !== active && go(t.href)} box={{ flex: 1 }} style={{ alignItems: 'center', paddingVertical: 8, borderRadius: radius.pill, backgroundColor: t.id === active ? 'rgba(229,56,59,0.95)' : 'transparent' }}>
+              <Ionicons name={t.id === active ? t.on : t.icon} size={21} color={t.id === active ? '#FFF' : 'rgba(255,255,255,0.65)'} />
+              <Text style={{ fontSize: 11, marginTop: 2, color: t.id === active ? '#FFF' : 'rgba(255,255,255,0.65)', fontWeight: t.id === active ? '800' : '600' }}>{t.label}</Text>
+            </Squish>
           ) : (
-            <Pressable
-              key="new"
-              accessibilityRole="button"
-              accessibilityLabel="Naya match"
-              onPress={() => router.push('/new')}
-              style={({ pressed }) => ({
-                width: 56,
-                height: 56,
-                marginHorizontal: 6,
-                borderRadius: 28,
-                backgroundColor: c.primary,
-                alignItems: 'center',
-                justifyContent: 'center',
-                transform: [{ scale: pressed ? 0.94 : 1 }],
-                shadowColor: c.primary,
-                shadowOpacity: 0.35,
-                shadowRadius: 12,
-                shadowOffset: { width: 0, height: 6 },
-                elevation: 8,
-              })}
-            >
-              <Ionicons name="add" size={30} color={c.onPrimary} />
-            </Pressable>
+            <Squish key="new" accessibilityRole="button" accessibilityLabel="New match" onPress={() => router.push('/new')} scaleTo={0.9} style={{ marginHorizontal: 6, marginTop: -26, padding: 3, borderRadius: 34, backgroundColor: '#FFC93C', shadowColor: '#FFC93C', shadowOpacity: 0.5, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 10 }}>
+              <LinearGradient colors={['#EC2A45', '#B00D23']} style={{ width: 58, height: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center' }}>
+                <Ionicons name="add" size={32} color="#FFF" />
+              </LinearGradient>
+            </Squish>
           ),
         )}
-      </View>
+      </LinearGradient>
     </View>
   );
 }
