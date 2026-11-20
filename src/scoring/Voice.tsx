@@ -79,6 +79,12 @@ function say(u: Utterance, lang: VoiceLang): Promise<void> {
  * otherwise the phone's Hindi/Urdu or Indian-English voice says it, big moments faster and higher.
  * Everything is queued so nothing talks over anything else. Undo stops speech and says nothing.
  */
+/**
+ * The ball count each match was last spoken at. The match screen stays mounted under the camera,
+ * so two screens follow the same match; this makes every ball speak (and cheer) once.
+ */
+const spokenUpTo = new Map<string, number>();
+
 export function useVoiceCommentary(setup: MatchSetup, events: readonly MatchEvent[]): void {
   const p = useVoicePrefs();
   const seen = useRef(events.length);
@@ -86,14 +92,19 @@ export function useVoiceCommentary(setup: MatchSetup, events: readonly MatchEven
   const turn = useRef<Record<string, number>>({});
   useEffect(() => {
     const n = events.length;
-    const forward = n > seen.current;
+    const prev = seen.current;
+    const forward = n > prev;
     seen.current = n;
-    if (!p.on) return;
+    if (!p.on || n === prev) return;
     if (!forward) {
+      // An undo: stop talking about the ball that is gone.
       void Speech.stop();
       chain.current = Promise.resolve();
+      spokenUpTo.set(setup.id, n);
       return;
     }
+    if ((spokenUpTo.get(setup.id) ?? -1) >= n) return;
+    spokenUpTo.set(setup.id, n);
     const said = speakLatest(setup, events, p.lang, p.everyBall);
     // The crowd rises once per big moment, alongside (not in the queue of) the commentary.
     if (p.crowd && said.some((u) => u.clip && CHEER_FOR.has(u.clip))) void playClip(CROWD).catch(() => undefined);
