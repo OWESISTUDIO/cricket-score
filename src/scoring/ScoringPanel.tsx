@@ -379,13 +379,19 @@ function WicketSheet({
   );
 }
 
-const initialsOf = (n: string) =>
-  n
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase() ?? '')
-    .join('') || '?';
+/** "Ali Khan" → "AK"; a numbered default name keeps its number: "Player 10" → "10". */
+const initialsOf = (n: string) => {
+  const number = /^player\s+(\d+)$/i.exec(n.trim())?.[1];
+  if (number) return number;
+  return (
+    n
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0]?.toUpperCase() ?? '')
+      .join('') || '?'
+  );
+};
 
 /** Players as a grid of tiles — round initials and the full name — three to a row on a phone. */
 function PlayerGrid({ players, value, onPick, exclude }: { players: Array<{ id: PlayerId; name: string }>; value?: string; onPick: (id: PlayerId) => void; exclude?: string[] }) {
