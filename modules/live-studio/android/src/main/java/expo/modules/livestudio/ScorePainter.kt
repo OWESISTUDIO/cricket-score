@@ -18,6 +18,9 @@ import kotlin.math.pow
 /** A big moment to sweep across the picture; `t` is its progress 0..1. */
 data class Celebration(val label: String, val colour: String, val sub: String, val accent: String, val t: Float)
 
+/** The replay wipe: a full-screen band sweeping across (t 0→1), covering everything at the middle. */
+data class Stinger(val label: String, val sub: String, val colour: String, val accent: String, val t: Float)
+
 /**
  * Paints the broadcast scoreboard into a transparent bitmap the size of the stream (1280×720 when
  * the phone is held sideways, 720×1280 when upright) that RootEncoder lays over the camera
@@ -86,7 +89,7 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
   }
 
   /** Clears and redraws: the app's own picture of the scoreboard if given, else the native bar. */
-  fun paint(model: JSONObject?, celebration: Celebration?, image: Bitmap? = null) {
+  fun paint(model: JSONObject?, celebration: Celebration?, image: Bitmap? = null, stinger: Stinger? = null) {
     canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
     canvas.save()
     canvas.scale(k, k)
@@ -99,7 +102,57 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
       drawBar(model)
     }
     if (celebration != null) drawCelebration(celebration)
+    if (stinger != null) drawStinger(stinger)
     canvas.restore()
+  }
+
+  /**
+   * A broadcast replay wipe: an accent edge and a coloured band, wider than the frame and slanted,
+   * cross from left to right. Between t 0.42 and 0.58 the frame is fully covered (the picture
+   * underneath changes there), with the moment (SIX, WICKET…) big and REPLAY under it.
+   */
+  private fun drawStinger(s: Stinger) {
+    val w = W.toFloat()
+    val h = H.toFloat()
+    val slant = h * 0.35f
+    val band = w + slant * 2 + 40f
+    // Ease in to cover, hold, ease out to the right.
+    val x = when {
+      s.t < 0.42f -> -band + (band + 0f) * easeOut(s.t / 0.42f) - slant
+      s.t < 0.58f -> -slant - 20f
+      else -> -slant - 20f + (w + slant + 60f) * easeIn((s.t - 0.58f) / 0.42f)
+    }
+    val colour = color(s.colour, Color.rgb(209, 15, 37))
+    val accent = color(s.accent, Color.rgb(255, 201, 60))
+
+    fill(accent)
+    canvas.drawPath(Path().apply {
+      moveTo(x + band - 10f, 0f)
+      lineTo(x + band + 50f, 0f)
+      lineTo(x + band + 50f - slant, h)
+      lineTo(x + band - 10f - slant, h)
+      close()
+    }, paint)
+    fill(colour)
+    canvas.drawPath(Path().apply {
+      moveTo(x, 0f)
+      lineTo(x + band, 0f)
+      lineTo(x + band - slant, h)
+      lineTo(x - slant, h)
+      close()
+    }, paint)
+
+    // The words ride with the band, so they arrive and leave with it.
+    val cx = x + band / 2 - slant / 2
+    val ink = readableOn(colour)
+    text(if (tall) 150f else 190f, heavyItalic, ink, Paint.Align.CENTER)
+    canvas.drawText(s.label, cx, h / 2 + (if (tall) 40f else 50f), paint)
+    if (s.sub.isNotBlank()) {
+      text(if (tall) 40f else 46f, heavy, accent, Paint.Align.CENTER)
+      paint.letterSpacing = 0.3f
+      canvas.drawText(s.sub, cx, h / 2 + (if (tall) 110f else 130f), paint)
+      paint.letterSpacing = 0f
+    }
   }
 
   private fun drawBar(m: JSONObject) {

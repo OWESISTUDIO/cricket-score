@@ -1,4 +1,5 @@
 import { feed } from './feed';
+import { replay } from './replay';
 import type { MatchEvent, MatchSetup } from './types';
 
 /** A recorded stretch of the match on this phone: the file and when it ran (ms since 1970). */
@@ -18,11 +19,19 @@ export interface Moment {
   at: number;
   over: string;
   label: string;
+  /** The batting side when it happened (0 or 1). */
+  team: 0 | 1;
 }
+
+/** Whether a moment falls inside one of the recordings. */
+export const recorded = (m: Moment, recordings: readonly Recording[]) => recordings.some((r) => m.at >= r.start && m.at <= (r.end ?? Number.POSITIVE_INFINITY));
 
 /** The 4s, 6s and wickets that have a time (balls scored on this phone). */
 export function moments(setup: MatchSetup, events: readonly MatchEvent[], times: readonly number[] | undefined, kinds: readonly MomentKind[] = ['six', 'four', 'wicket']): Moment[] {
   if (!times?.length) return [];
+  // Who was batting at each event, for both teams' moments.
+  const batting: Array<0 | 1> = [];
+  replay(setup, events, (st) => batting.push(st.current.batting));
   const out: Moment[] = [];
   for (const it of feed(setup, events, 'en')) {
     if (it.kind !== 'ball') continue;
@@ -31,7 +40,7 @@ export function moments(setup: MatchSetup, events: readonly MatchEvent[], times:
     if (!kinds.includes(kind)) continue;
     const index = Number(it.id.split('-')[1]) - 1;
     const at = times[index] ?? 0;
-    if (at > 0) out.push({ index, kind, at, over: it.over, label: it.mark.label });
+    if (at > 0) out.push({ index, kind, at, over: it.over, label: it.mark.label, team: batting[index] ?? 0 });
   }
   // The feed lists the newest first; moments go in match order.
   return out.sort((a, b) => a.index - b.index);

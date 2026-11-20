@@ -31,7 +31,7 @@ export interface LiveStudioViewProps extends ViewProps {
   onStatus?: (event: { nativeEvent: LiveStatusEvent }) => void;
   /** Record without going live (the Record button). */
   recordOnly?: boolean;
-  /** "seconds|slow|id": a new id replays the last few seconds over the picture. */
+  /** JSON {id, seconds, slow, endAt, label, colour, accent}: a new id replays a moment with a wipe. */
   replayAsk?: string;
   onReplay?: (event: { nativeEvent: { state: 'preparing' | 'playing' | 'ended' | 'failed'; message?: string } }) => void;
   /** Record the match to the phone while live (default on). */

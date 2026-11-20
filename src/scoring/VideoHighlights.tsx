@@ -3,7 +3,7 @@ import * as MediaLibrary from 'expo-media-library';
 import * as Sharing from 'expo-sharing';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
-import { cutPlan, moments, reelPick, type Moment } from '@/engine/clips';
+import { cutPlan, moments, recorded, reelPick, type Moment } from '@/engine/clips';
 import type { StoredMatch } from '@/store/matches';
 import { Card } from '@/ui/kit';
 import { Text } from '@/ui/Text';
@@ -70,11 +70,23 @@ export function VideoHighlights({ match }: { match: StoredMatch }) {
   return (
     <Card style={{ gap: space(3), marginBottom: space(4) }}>
       <Text style={{ fontWeight: '800', fontSize: 16 }}>Highlights video</Text>
-      <Text style={{ color: c.muted, fontSize: 13 }}>
-        {list.length} lamhe recording mein · har lamha ~13 second. Vertical reel ke liye live Vertical mein karein.
-      </Text>
+      {/* Both teams' moments; an innings that was not recorded says so. */}
+      <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+        {([0, 1] as const).map((t) => {
+          const all = list.filter((m) => m.team === t);
+          const got = all.filter((m) => recorded(m, recordings)).length;
+          return (
+            <View key={t} style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: c.surface2 }}>
+              <Text style={{ fontWeight: '700', fontSize: 13, color: all.length && !got ? c.danger : c.text }}>
+                {match.setup.teams[t].name}: {all.length ? (got ? `${String(got)} moments` : 'not recorded') : 'no moments'}
+              </Text>
+            </View>
+          );
+        })}
+      </View>
+      <Text style={{ color: c.muted, fontSize: 12 }}>About 13 s per moment. For a vertical reel, go live in portrait.</Text>
       <View style={{ flexDirection: 'row', gap: space(3) }}>
-        {button('all', 'film', 'Poori highlights', () => void make('all', list, 'highlights'))}
+        {button('all', 'film', 'Full highlights', () => void make('all', list, 'highlights'))}
         {button('reel', 'phone-portrait', 'Reel (1 min)', () => void make('reel', reelPick(list, 5), 'reel'))}
       </View>
       {note ? <Text style={{ color: c.primary, fontWeight: '600' }}>{note}</Text> : null}

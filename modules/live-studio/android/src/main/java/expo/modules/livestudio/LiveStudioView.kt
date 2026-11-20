@@ -110,60 +110,90 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     val seconds = replaySeconds
     replaySeconds = 0
     if (seconds > 0) {
-      // The next piece starts right away so nothing more is lost, then the replay is cut.
-      startRecording()
+      // The next piece starts as soon as the recorder lets go of the last one, then the cut.
+      restartRecording(15)
       Thread { cutAndPlay(seconds) }.start()
     }
   }
   private var previousPiece: Triple<String, Long, Long>? = null
 
+  private fun restartRecording(triesLeft: Int) {
+    if (camera.isRecording) return
+    startRecording()
+    if (!camera.isRecording && triesLeft > 0) main.postDelayed({ restartRecording(triesLeft - 1) }, 200)
+  }
+
   private var replayAsk = ""
 
-  /** "seconds|slow|id" from the app: replay the last few seconds (slow motion when asked). */
+  private var replayLabel = "REPLAY"
+  private var replayColour = ""
+  private var replayAccent = ""
+  /** When the moment happened (ms); the replay ends just before it, so its graphic is not in it. */
+  private var replayEndAt = 0L
+
+  /** JSON {id, seconds, slow, endAt, label, colour, accent} from the app: replay a moment. */
   fun setReplayAsk(value: String) {
     if (value == replayAsk) return
     replayAsk = value
     if (value.isEmpty()) return
-    val parts = value.split('|')
-    val seconds = parts.getOrNull(0)?.toIntOrNull() ?: return
-    replaySlow = parts.getOrNull(1) == "slow"
-    if (replayPlayer != null) return
+    val j = try {
+      JSONObject(value)
+    } catch (_: Exception) {
+      return
+    }
+    val seconds = j.optInt("seconds", 10)
+    replaySlow = j.optBoolean("slow", true)
+    replayEndAt = j.optLong("endAt", 0L)
+    replayLabel = j.optString("label", "REPLAY").ifBlank { "REPLAY" }
+    replayColour = j.optString("colour", "")
+    replayAccent = j.optString("accent", "")
+    if (replayPlayer != null || replayBusy) return
     if (!camera.isRecording) {
       onReplay(mapOf("state" to "failed", "message" to "Start recording (Live or Record) to show a replay."))
       return
     }
+    replayBusy = true
     onReplay(mapOf("state" to "preparing"))
     replaySeconds = seconds.coerceIn(3, 30)
     try {
       camera.stopRecord()
     } catch (e: Exception) {
       replaySeconds = 0
+      replayBusy = false
       onReplay(mapOf("state" to "failed", "message" to (e.message ?: "")))
     }
   }
+  private var replayBusy = false
 
   private fun cutAndPlay(seconds: Int) {
     try {
       val piece = lastPiece ?: throw IllegalStateException("no recording")
-      val wantMs = seconds * 1000L
-      val pieceMs = (piece.third - piece.second).coerceAtLeast(0)
+      val end = if (replayEndAt in (piece.second - 60_000)..piece.third) replayEndAt - 400 else piece.third
+      val start = end - seconds * 1000L
       val parts = ArrayList<Pair<String, List<Pair<Long, Long>>>>()
-      val prev = previousPiece
-      if (pieceMs < wantMs && prev != null) {
-        val prevMs = prev.third - prev.second
-        parts.add(Pair(prev.first, listOf(Pair((prevMs - (wantMs - pieceMs)).coerceAtLeast(0), prevMs))))
+      for (p in listOfNotNull(previousPiece, piece)) {
+        val a = maxOf(start, p.second)
+        val b = minOf(end, p.third)
+        if (b - a > 300) parts.add(Pair(p.first, listOf(Pair(a - p.second, b - p.second))))
       }
-      parts.add(Pair(piece.first, listOf(Pair((pieceMs - wantMs).coerceAtLeast(0), pieceMs))))
+      if (parts.isEmpty()) throw IllegalStateException("nothing recorded for that moment")
       val out = java.io.File(context.cacheDir, "replay-${System.currentTimeMillis()}.mp4").absolutePath
       Highlights.makeMany(parts, out)
       main.post { play(out) }
     } catch (e: Exception) {
-      main.post { onReplay(mapOf("state" to "failed", "message" to (e.message ?: ""))) }
+      main.post {
+        replayBusy = false
+        onReplay(mapOf("state" to "failed", "message" to (e.message ?: "")))
+      }
     }
   }
 
   /** Plays the replay over the camera picture (on screen, in the live and in the recording). */
   private fun play(path: String) {
+    runStinger(replayLabel, "REPLAY", replayColour, replayAccent, atCover = { startReplayVideo(path) })
+  }
+
+  private fun startReplayVideo(path: String) {
     try {
       val filter = SurfaceFilterRender(object : SurfaceFilterRender.SurfaceReadyCallback {
         override fun surfaceReady(texture: SurfaceTexture) {
@@ -174,7 +204,8 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
             player.setSurface(Surface(texture))
             player.setDataSource(path)
             player.setVolume(0f, 0f)
-            player.setOnCompletionListener { endReplay() }
+            // At the end the wipe comes back, and the camera returns under it.
+            player.setOnCompletionListener { runStinger(replayLabel, "", replayColour, replayAccent, atCover = { endReplay() }) }
             player.setOnErrorListener { _, _, _ ->
               endReplay()
               true
@@ -214,6 +245,7 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
       }
     }
     replayFilter = null
+    replayBusy = false
     onReplay(mapOf("state" to "ended"))
   }
   private val main = Handler(Looper.getMainLooper())
@@ -237,6 +269,8 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   private var celebration: Celebration? = null
   private var lastCelebrationId: String? = null
   private var animator: ValueAnimator? = null
+  private var stinger: Stinger? = null
+  private var stingerAnim: ValueAnimator? = null
   private var surfaceReady = false
   private var prepared = false
 
@@ -403,6 +437,32 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     repaint()
   }
 
+  private fun runStinger(label: String, sub: String, colour: String, accent: String, atCover: () -> Unit, atEnd: () -> Unit = {}) {
+    stingerAnim?.cancel()
+    var covered = false
+    stingerAnim = ValueAnimator.ofFloat(0f, 1f).apply {
+      duration = 1100
+      interpolator = LinearInterpolator()
+      addUpdateListener {
+        val v = it.animatedValue as Float
+        stinger = Stinger(label, sub, colour, accent, v)
+        if (!covered && v >= 0.45f) {
+          covered = true
+          atCover()
+        }
+        repaint()
+      }
+      addListener(object : android.animation.AnimatorListenerAdapter() {
+        override fun onAnimationEnd(animation: android.animation.Animator) {
+          stinger = null
+          repaint()
+          atEnd()
+        }
+      })
+      start()
+    }
+  }
+
   fun setCelebration(json: String?) {
     val c = try {
       if (json.isNullOrBlank()) null else JSONObject(json)
@@ -441,7 +501,7 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   /** Double-buffered: paint the hidden bitmap, hand it to the GL thread, swap. */
   private fun repaint() {
     val back = painters[1 - front]
-    back.paint(model, celebration, overlayBitmap)
+    back.paint(model, celebration, overlayBitmap, stinger)
     overlayFilter.setImage(back.bitmap)
     front = 1 - front
   }

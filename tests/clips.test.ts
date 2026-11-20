@@ -44,18 +44,18 @@ describe('what to cut', () => {
 
   it('joins moments close together into one piece and never starts before the recording', () => {
     const close: Moment[] = [
-      { index: 1, kind: 'four', at: T0 + 2_000, over: '0.1', label: '4' },
-      { index: 2, kind: 'six', at: T0 + 8_000, over: '0.2', label: '6' },
+      { index: 1, kind: 'four', at: T0 + 2_000, over: '0.1', label: '4', team: 0 },
+      { index: 2, kind: 'six', at: T0 + 8_000, over: '0.2', label: '6', team: 0 },
     ];
     expect(cutPlan(close, [{ path: '/r.mp4', start: T0 }], 9000, 4000)).toEqual([{ path: '/r.mp4', segments: [[0, 12_000]] }]);
   });
 
   it('picks sixes, then wickets, then fours for a reel, in match order', () => {
     const many: Moment[] = [
-      { index: 1, kind: 'four', at: 1, over: '', label: '' },
-      { index: 2, kind: 'six', at: 2, over: '', label: '' },
-      { index: 3, kind: 'wicket', at: 3, over: '', label: '' },
-      { index: 4, kind: 'four', at: 4, over: '', label: '' },
+      { index: 1, kind: 'four', at: 1, over: '', label: '', team: 0 },
+      { index: 2, kind: 'six', at: 2, over: '', label: '', team: 0 },
+      { index: 3, kind: 'wicket', at: 3, over: '', label: '', team: 1 },
+      { index: 4, kind: 'four', at: 4, over: '', label: '', team: 1 },
     ];
     expect(reelPick(many, 2).map((m) => m.kind)).toEqual(['six', 'wicket']);
   });

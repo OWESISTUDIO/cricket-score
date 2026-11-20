@@ -41,9 +41,9 @@ export function HighlightsList({ setup, events, limit, filters = true }: { setup
           value={filter}
           onChange={setFilter}
           options={[
-            { value: 'all', label: `Sab ${String(all.length)}` },
-            { value: 'four', label: 'Chauke' },
-            { value: 'six', label: 'Chhakke' },
+            { value: 'all', label: `All ${String(all.length)}` },
+            { value: 'four', label: 'Fours' },
+            { value: 'six', label: 'Sixes' },
             { value: 'wicket', label: 'Wickets' },
           ]}
         />
