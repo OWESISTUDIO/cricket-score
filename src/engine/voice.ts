@@ -21,44 +21,45 @@ export interface Utterance {
 const pick = (options: string[], n: number) => options[n % options.length] ?? options[0] ?? '';
 
 /*
- * Spoken lines are short and punchy, written for the ear. The Urdu set is in Devanagari so a
- * phone's Hindi/Urdu voice pronounces it naturally — spoken, it is the same Hindustani the
- * written commentary uses. Names stay as typed.
+ * One word per moment, as the user asked: "Six!", "Four!", "Wide ball!", "Out!"... no sentences.
+ * The Urdu set is in Devanagari so a phone's Hindi/Urdu voice says it naturally.
  */
 const UR = {
-  six: ['छक्का! {bat} ने गेंद मैदान से बाहर भेज दी!', 'क्या शॉट है! सीधा छक्का!', 'बड़ा शॉट! {bat} का ज़बरदस्त छक्का!'],
-  four: ['चौका! {bat} ने गैप ढूंढ लिया!', 'शानदार चौका!', 'गेंद सीधी बाउंड्री के पार! चार रन!'],
-  bowled: ['बोल्ड! गिल्लियां उड़ गईं!', 'क्लीन बोल्ड! {bowl} ने कमाल कर दिया!'],
-  caught: ['कैच! {bat} आउट!', 'हवा में गई और कैच हो गई! {bat} वापस पवेलियन!'],
-  runout: ['रन आउट! {bat} क्रीज़ तक नहीं पहुंचे!'],
-  lbw: ['एल बी डब्ल्यू! अंपायर की उंगली उठ गई!'],
-  stumped: ['स्टंप्ड! {bat} आउट!'],
-  out: ['आउट! {bowl} को विकेट मिल गई!', 'विकेट! {bat} को जाना होगा!'],
-  wide: ['वाइड!'],
-  noball: ['नो बॉल! अगली गेंद फ्री हिट!'],
-  dot: ['डॉट बॉल।', 'कोई रन नहीं।'],
-  one: ['एक रन।', '{bat} ने एक रन लिया।'],
-  runs: ['{n} रन।'],
-  over: (o: number, score: string) => `ओवर ${String(o)} ख़त्म। स्कोर ${score.replace('-', ' पर ')}।`,
-  need: (runs: string, balls: string) => `अब ${balls} गेंदों पर ${runs} रन चाहिए!`,
+  six: ['सिक्स!'],
+  four: ['चौका!'],
+  bowled: ['बोल्ड!'],
+  caught: ['कैच आउट!'],
+  runout: ['रन आउट!'],
+  lbw: ['एल बी डब्ल्यू!'],
+  stumped: ['स्टंप्ड!'],
+  out: ['आउट!'],
+  wide: ['वाइड बॉल!'],
+  noball: ['नो बॉल!'],
+  dot: ['डॉट बॉल'],
+  one: ['एक रन'],
+  runs: ['{n} रन'],
+  fifty: 'फिफ्टी!',
+  hundred: 'सेंचुरी!',
+  result: 'मैच ख़त्म!',
 };
 
 const EN = {
-  six: ['SIX! {bat} sends it into the stands!', "That's huge! Six runs!", 'Massive hit from {bat}! Six!'],
-  four: ['FOUR! {bat} finds the gap!', 'Cracking shot! Four runs!', 'Races away to the boundary! Four!'],
-  bowled: ['Bowled him! The bails are off!', 'Clean bowled! {bowl} strikes!'],
-  caught: ['Caught! {bat} has to go!', 'Up in the air and taken! {bat} is out!'],
-  runout: ['Run out! {bat} is short of the crease!'],
-  lbw: ['L B W! The finger goes up!'],
-  stumped: ['Stumped! {bat} is out!'],
-  out: ['Out! {bowl} gets the wicket!', 'Wicket! {bat} has to walk back!'],
-  wide: ['Wide ball.'],
-  noball: ['No ball! Free hit coming up!'],
-  dot: ['Dot ball.', 'No run.'],
-  one: ['Single taken.', '{bat} takes one.'],
-  runs: ['{n} runs.'],
-  over: (o: number, score: string) => `End of over ${String(o)}. The score, ${score.replace('-', ' for ')}.`,
-  need: (runs: string, balls: string) => `They need ${runs} off ${balls}!`,
+  six: ['Six!'],
+  four: ['Four!'],
+  bowled: ['Bowled!'],
+  caught: ['Caught!'],
+  runout: ['Run out!'],
+  lbw: ['L B W!'],
+  stumped: ['Stumped!'],
+  out: ['Out!'],
+  wide: ['Wide ball!'],
+  noball: ['No ball!'],
+  dot: ['Dot ball'],
+  one: ['One run'],
+  runs: ['{n} runs'],
+  fifty: 'Fifty!',
+  hundred: 'Hundred!',
+  result: 'Match over!',
 };
 
 function ballLine(b: BallMark, bat: string, bowl: string, n: number, lang: VoiceLang): Utterance {
@@ -103,16 +104,8 @@ export function speakLatest(setup: MatchSetup, events: readonly MatchEvent[], la
       const u = ballLine(it.mark, names.get(it.mark.batter ?? '') ?? '', names.get(it.mark.bowler ?? '') ?? '', last, lang);
       const quiet = !u.big && (it.mark.kind === 'dot' || it.mark.kind === 'run' || it.mark.label.startsWith('Wd'));
       if (u.text && (everyBall || !quiet)) out.push(u);
-      if (it.note) {
-        const m = /(\d+)\D+(\d+)/.exec(it.note);
-        if (m) {
-          // Notes read "Ab 12 balls par 20 chahiye" / "Need 20 off 12".
-          const [a, b] = [m[1] ?? '', m[2] ?? ''];
-          out.push({ text: lang === 'en' ? EN.need(a, b) : UR.need(b, a), big: true });
-        }
-      }
     } else if (it.kind === 'over') {
-      out.push({ text: (lang === 'en' ? EN : UR).over(it.over, it.score), big: false });
+      // Over summaries are not spoken: one word per moment only.
     } else {
       const title = it.title.toUpperCase();
       const clip: ClipKind | undefined = title.startsWith('FIFTY')
@@ -126,7 +119,9 @@ export function speakLatest(setup: MatchSetup, events: readonly MatchEvent[], la
               : title === 'NATIJA' || title === 'RESULT'
                 ? 'result'
                 : undefined;
-      out.push({ text: `${it.title.replace(/!$/, '')}! ${it.text}`, big: true, ...(clip ? { clip } : {}) });
+      const L = lang === 'en' ? EN : UR;
+      // Only these moments speak, each as one word; partnerships and innings breaks stay quiet.
+      if (clip === 'fifty' || clip === 'hundred' || clip === 'result') out.push({ text: L[clip], big: true, clip });
     }
   }
   return out;

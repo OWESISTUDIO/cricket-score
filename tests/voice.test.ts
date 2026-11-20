@@ -17,12 +17,16 @@ function valid(ev: MatchEvent[]) {
 const open: MatchEvent = { type: 'openers', striker: 'A1', nonStriker: 'A2', bowler: 'B1' };
 
 describe('voice commentary', () => {
-  it('shouts a six with the batter in Urdu and English', () => {
+  it('says a six in one word, in Urdu and English', () => {
     const ev = valid([open, ball(6, { boundary: true })]);
     const [u] = speakLatest(setup, ev, 'ur');
     expect(u?.big).toBe(true);
-    expect(u?.text).toMatch(/छक्का/);
-    expect(speakLatest(setup, ev, 'en')[0]?.text).toMatch(/SIX|Six/);
+    expect(u?.text).toBe('सिक्स!');
+    expect(speakLatest(setup, ev, 'en')[0]?.text).toBe('Six!');
+  });
+
+  it('says a wide in one word', () => {
+    expect(speakLatest(setup, valid([open, ball(0, { extra: 'wide' })]), 'en').map((u) => u.text)).toEqual(['Wide ball!']);
   });
 
   it('keeps quiet on dots unless every ball is wanted; names the way out', () => {
@@ -32,12 +36,9 @@ describe('voice commentary', () => {
     expect(out[0]?.text).toMatch(/[Bb]owled/);
   });
 
-  it('says the over is done with the score, then the innings break', () => {
+  it('ends an over with just the word for the ball (no over summary or innings sentence)', () => {
     const ev = valid([open, ball(1), ball(1), ball(1), ball(1), ball(1), ball(4, { boundary: true })]);
-    const said = speakLatest(setup, ev, 'en').map((u) => u.text);
-    expect(said[0]).toMatch(/Four|FOUR/);
-    expect(said.some((t) => /End of over 1/.test(t))).toBe(true);
-    expect(said.some((t) => /INNINGS BREAK/.test(t))).toBe(true);
+    expect(speakLatest(setup, ev, 'en').map((u) => u.text)).toEqual(['Four!']);
   });
 });
 
