@@ -1,80 +1,92 @@
-import { router } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useIsFocused } from 'expo-router';
+import { useEffect } from 'react';
+import { StyleSheet, View } from 'react-native';
+import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withTiming, type SharedValue } from 'react-native-reanimated';
+import { Screen } from '@/ui/kit';
 import { Text } from '@/ui/Text';
-import { createTournament, useTournaments } from '@/store/tournaments';
-import { Button, Card, Empty, Field, Screen, Title } from '@/ui/kit';
-import { space, useColors } from '@/ui/tokens';
+import { space } from '@/ui/tokens';
 
-/** All tournaments, and a short form to start one: name, overs, team names (one per line). */
+const GOLD = '#FFC93C';
+const SPARKS = [
+  [-120, -60, 0],
+  [130, -90, 0.3],
+  [-90, 80, 0.55],
+  [110, 70, 0.8],
+  [0, -140, 0.15],
+  [-150, 10, 0.65],
+  [155, -5, 0.45],
+] as const;
+
+/**
+ * Tournaments are coming: a gold trophy under turning light, gently lifting, with sparkles. The
+ * loop runs only while this tab is open and stops the moment it is left.
+ */
 export default function Tournaments() {
-  const c = useColors();
-  const all = useTournaments();
-  const [creating, setCreating] = useState(false);
-  const [name, setName] = useState('');
-  const [overs, setOvers] = useState('10');
-  const [teams, setTeams] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const focused = useIsFocused();
+  const t = useSharedValue(0);
+  useEffect(() => {
+    if (!focused) {
+      cancelAnimation(t);
+      return undefined;
+    }
+    t.value = 0;
+    t.value = withRepeat(withTiming(1, { duration: 6000, easing: Easing.linear }), -1, false);
+    return () => cancelAnimation(t);
+  }, [focused, t]);
 
-  const teamNames = teams.split('\n').map((t) => t.trim()).filter(Boolean);
-  const create = async () => {
-    const n = Number(overs);
-    if (!name.trim()) return setError('Enter a tournament name.');
-    if (!Number.isInteger(n) || n < 1 || n > 50) return setError('Overs must be 1 to 50.');
-    if (teamNames.length < 2) return setError('Add at least 2 teams (one per line).');
-    if (new Set(teamNames.map((t) => t.toLowerCase())).size !== teamNames.length) return setError('Two teams have the same name.');
-    const t = await createTournament(name, n, teamNames);
-    router.push({ pathname: '/tournaments/[id]', params: { id: t.id } });
-  };
+  const rays = useAnimatedStyle(() => ({ transform: [{ rotate: `${String(t.value * 360)}deg` }] }));
+  const lift = useAnimatedStyle(() => ({ transform: [{ translateY: -10 * Math.sin(t.value * Math.PI * 4) }, { rotate: `${String(3 * Math.sin(t.value * Math.PI * 2))}deg` }] }));
+  const glow = useAnimatedStyle(() => ({ opacity: 0.35 + 0.25 * Math.sin(t.value * Math.PI * 4), transform: [{ scale: 1 + 0.06 * Math.sin(t.value * Math.PI * 4) }] }));
 
   return (
-    <Screen nav="tournaments">
-      <Title sub="Fixtures and the points table are made for you">Tournaments</Title>
-      {creating ? (
-        <Card style={{ marginBottom: space(5) }}>
-          <Field label="Tournament name" placeholder="e.g. Ramzan Cup" value={name} onChangeText={setName} />
-          <Field label="Overs" keyboardType="number-pad" value={overs} onChangeText={(t) => setOvers(t.replace(/[^\d]/g, ''))} />
-          <Field
-            label={`Teams (har line par ek) — ${String(teamNames.length)} teams`}
-            placeholder={'Gurmani Lions\nCity Strikers\nRiver Kings'}
-            multiline
-            style={{ minHeight: 120, paddingTop: 12, textAlignVertical: 'top' }}
-            value={teams}
-            onChangeText={setTeams}
-          />
-          {error ? <Text style={{ color: c.danger, marginBottom: space(3) }}>{error}</Text> : null}
-          <Button title="Create tournament" onPress={create} />
-          <Button title="Cancel" tone="ghost" onPress={() => setCreating(false)} style={{ marginTop: space(2) }} />
-        </Card>
-      ) : all.length ? (
-        <Button title="+ New tournament" onPress={() => setCreating(true)} style={{ marginBottom: space(5) }} />
-      ) : null}
-      {creating ? null : all.length === 0 ? (
-        <Card>
-          <Empty
-            emoji="🏆"
-            title="No tournaments yet"
-            text="Add teams: every match and the points table are made for you."
-            action={<Button title="Create your first tournament" onPress={() => setCreating(true)} />}
-          />
-        </Card>
-      ) : (
-        <View style={{ gap: space(3) }}>
-          {all.map((t) => {
-            const played = t.fixtures.filter((f) => f.matchId).length;
-            return (
-              <Pressable key={t.id} onPress={() => router.push({ pathname: '/tournaments/[id]', params: { id: t.id } })}>
-                <Card>
-                  <Text style={{ color: c.text, fontWeight: '800', fontSize: 16 }}>{t.name}</Text>
-                  <Text style={{ color: c.muted, marginTop: 4 }}>
-                    {t.teams.length} teams · {t.overs} over · {played}/{t.fixtures.length} matches
-                  </Text>
-                </Card>
-              </Pressable>
-            );
-          })}
+    <Screen nav="tournaments" scroll={false}>
+      <LinearGradient colors={['#14224A', '#0B1226']} style={styles.card}>
+        <View style={styles.stage}>
+          <Animated.View style={[styles.rays, rays]}>
+            {[0, 30, 60, 90, 120, 150].map((d) => (
+              <View key={d} style={[styles.ray, { transform: [{ rotate: `${String(d)}deg` }] }]} />
+            ))}
+          </Animated.View>
+          <Animated.View style={[styles.glow, glow]} />
+          {SPARKS.map(([x, y, d], i) => (
+            <Spark key={i} t={t} x={x} y={y} delay={d} />
+          ))}
+          <Animated.View style={lift}>
+            <LinearGradient colors={['#FFE9A0', GOLD, '#B8860B']} start={{ x: 0.2, y: 0 }} end={{ x: 0.8, y: 1 }} style={styles.cup}>
+              <Ionicons name="trophy" size={78} color="#5A3E00" />
+            </LinearGradient>
+          </Animated.View>
         </View>
-      )}
+        <Text style={styles.title}>Tournaments</Text>
+        <View style={styles.soon}>
+          <Text style={{ color: '#3A2A00', fontWeight: '900', letterSpacing: 2 }}>COMING SOON</Text>
+        </View>
+        <Text style={styles.sub}>Leagues and cups with fixtures, a points table, top players and every match live — on the way.</Text>
+      </LinearGradient>
     </Screen>
   );
 }
+
+function Spark({ t, x, y, delay }: { t: SharedValue<number>; x: number; y: number; delay: number }) {
+  const s = useAnimatedStyle(() => {
+    const k = (t.value * 3 + delay) % 1;
+    const on = Math.sin(k * Math.PI);
+    return { opacity: on, transform: [{ translateX: x }, { translateY: y - k * 14 }, { scale: 0.4 + on * 0.8 }, { rotate: '45deg' }] };
+  });
+  return <Animated.View style={[styles.spark, s]} />;
+}
+
+const styles = StyleSheet.create({
+  card: { flex: 1, borderRadius: 28, alignItems: 'center', justifyContent: 'center', padding: space(6), overflow: 'hidden' },
+  stage: { width: 300, height: 300, alignItems: 'center', justifyContent: 'center' },
+  rays: { position: 'absolute', width: 520, height: 520, alignItems: 'center', justifyContent: 'center' },
+  ray: { position: 'absolute', width: 40, height: 520, backgroundColor: 'rgba(255,201,60,0.07)' },
+  glow: { position: 'absolute', width: 200, height: 200, borderRadius: 100, backgroundColor: 'rgba(255,201,60,0.35)' },
+  cup: { width: 150, height: 150, borderRadius: 75, alignItems: 'center', justifyContent: 'center', borderWidth: 5, borderColor: '#FFF3C4' },
+  spark: { position: 'absolute', width: 12, height: 12, borderRadius: 2, backgroundColor: GOLD },
+  title: { color: '#FFFFFF', fontWeight: '900', fontSize: 30, marginTop: space(2) },
+  soon: { marginTop: space(3), backgroundColor: GOLD, paddingHorizontal: 16, paddingVertical: 7, borderRadius: 999 },
+  sub: { color: 'rgba(255,255,255,0.7)', textAlign: 'center', marginTop: space(4), lineHeight: 21, maxWidth: 300 },
+});
