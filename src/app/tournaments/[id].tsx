@@ -1,117 +1,210 @@
+import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Text } from '@/ui/Text';
-import { DESIGNS, TEAM_COLOURS } from '@/design/themes';
+import { DESIGNS, TEAM_COLOURS, readableOn } from '@/design/themes';
 import { pointsTable, tournamentLeaders, type Fixture, type Tournament } from '@/engine/tournament';
 import { DEFAULT_RULES, type MatchSetup } from '@/engine/types';
 import { createMatch, stateOf, useMatches } from '@/store/matches';
 import { linkFixture, useTournament } from '@/store/tournaments';
-import { Card, Empty, Screen, Title } from '@/ui/kit';
+import { Card, Empty, Screen, Segmented } from '@/ui/kit';
 import { radius, space, useColors } from '@/ui/tokens';
 
 const uid = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 
-/** Points table on top, fixtures by round below; a fixture opens its match or starts one. */
+/** Each team keeps one colour across the whole tournament. */
+const colourOf = (t: Tournament, tid: string) => TEAM_COLOURS[(Math.max(0, t.teams.findIndex((x) => x.id === tid)) * 5) % TEAM_COLOURS.length] ?? '#D62828';
+
+type Tab = 'matches' | 'table' | 'stats';
+
+/**
+ * A tournament's own world: its banner, then its matches round by round (each opens its match,
+ * with everything a match has), the points table, and its top players.
+ */
 export default function TournamentPage() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const c = useColors();
   const t = useTournament(id);
   const matches = useMatches();
+  const [tab, setTab] = useState<Tab>('matches');
   const byId = useMemo(() => new Map(matches.map((m) => [m.setup.id, m])), [matches]);
-  if (!t) return <Screen><Empty emoji="🔎" title="Tournament not found" text="It may have been deleted." /></Screen>;
+  if (!t) {
+    return (
+      <Screen>
+        <Empty emoji="🔎" title="Tournament not found" text="It may have been deleted." />
+      </Screen>
+    );
+  }
 
-  const table = pointsTable(t, (mid) => {
+  const stateFor = (mid: string) => {
     const m = byId.get(mid);
     return m ? stateOf(m) : undefined;
-  });
-  const leaders = tournamentLeaders(t, (mid) => {
-    const m = byId.get(mid);
-    return m ? stateOf(m) : undefined;
-  });
+  };
+  const table = pointsTable(t, stateFor);
+  const leaders = tournamentLeaders(t, stateFor);
   const rounds = [...new Set(t.fixtures.map((f) => f.round))];
-  const teamName = (tid: string) => t.teams.find((x) => x.id === tid)?.name ?? '?';
+  const team = (tid: string) => t.teams.find((x) => x.id === tid);
+  const played = t.fixtures.filter((f) => (f.matchId ? stateFor(f.matchId)?.result : false)).length;
+  const top = table[0];
 
   return (
     <Screen>
       <Stack.Screen options={{ title: t.name }} />
-      <Title sub={`${String(t.teams.length)} teams · ${String(t.overs)} over`}>{t.name}</Title>
-
-      <Card style={{ padding: 0, overflow: 'hidden', marginBottom: space(6) }}>
-        <View style={{ flexDirection: 'row', paddingHorizontal: space(4), paddingVertical: space(3), backgroundColor: c.surface2 }}>
-          <Text style={{ flex: 1, color: c.muted, fontWeight: '700', fontSize: 12 }}>TEAM</Text>
-          {['M', 'W', 'L', 'T', 'NR', 'PTS', 'NRR'].map((h) => (
-            <Text key={h} style={{ width: h === 'NRR' ? 56 : 34, textAlign: 'right', color: c.muted, fontWeight: '700', fontSize: 12 }}>{h}</Text>
-          ))}
+      <LinearGradient colors={['#14224A', '#0B1226']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ borderRadius: 24, padding: space(5), gap: space(3), marginBottom: space(4) }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <View style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: '#FFC93C', alignItems: 'center', justifyContent: 'center' }}>
+            <Ionicons name="trophy" size={22} color="#3A2A00" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: '#FFF', fontWeight: '900', fontSize: 22 }} numberOfLines={1}>
+              {t.name}
+            </Text>
+            <Text style={{ color: 'rgba(255,255,255,0.7)', fontSize: 13 }}>
+              {t.teams.length} teams · {t.overs} overs · {played}/{t.fixtures.length} played
+            </Text>
+          </View>
         </View>
-        {table.map((r, i) => (
-          <View key={r.team.id} style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: space(4), paddingVertical: space(3), borderTopWidth: 1, borderTopColor: c.line }}>
-            <Text style={{ flex: 1, color: c.text, fontWeight: i === 0 && r.points > 0 ? '900' : '600' }} numberOfLines={1}>
-              {i + 1}. {r.team.name}
-            </Text>
-            {[r.played, r.won, r.lost, r.tied, r.noResult].map((v, k) => (
-              <Text key={k} style={{ width: 34, textAlign: 'right', color: c.muted }}>{v}</Text>
-            ))}
-            <Text style={{ width: 34, textAlign: 'right', color: c.text, fontWeight: '900' }}>{r.points}</Text>
-            <Text style={{ width: 56, textAlign: 'right', color: r.nrr >= 0 ? c.primary : c.danger, fontWeight: '600' }}>
-              {r.nrr >= 0 ? '+' : ''}{r.nrr.toFixed(2)}
-            </Text>
-          </View>
-        ))}
-      </Card>
+        <View style={{ height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.12)', overflow: 'hidden' }}>
+          <View style={{ width: `${String(t.fixtures.length ? Math.round((played / t.fixtures.length) * 100) : 0)}%`, height: 6, backgroundColor: '#FFC93C' }} />
+        </View>
+        {top && top.played > 0 ? (
+          <Text style={{ color: '#FFC93C', fontWeight: '700' }}>
+            Top of the table: <Text style={{ color: '#FFF' }}>{top.team.name}</Text> · {top.points} pts
+          </Text>
+        ) : null}
+      </LinearGradient>
 
-      {leaders.batters.length > 0 || leaders.bowlers.length > 0 ? (
-        <Card style={{ marginBottom: space(4) }}>
-          {leaders.series ? (
-            <Text style={{ color: c.accent, fontWeight: '800', marginBottom: space(3) }}>
-              Player of the series: <Text style={{ color: c.text }}>{leaders.series.name}</Text>
-            </Text>
-          ) : null}
-          <View style={{ flexDirection: 'row', gap: space(4) }}>
-            <View style={{ flex: 1 }}>
-              <Text style={{ color: c.muted, fontWeight: '700', fontSize: 12, marginBottom: space(2) }}>SAB SE ZYADA RUN</Text>
-              {leaders.batters.map((b) => (
-                <Text key={b.name} style={{ color: c.text, paddingVertical: 2 }} numberOfLines={1}>
-                  {b.name} <Text style={{ fontWeight: '800' }}>{b.runs}</Text>
-                  <Text style={{ color: c.muted }}> ({b.balls})</Text>
-                </Text>
-              ))}
+      <Segmented<Tab>
+        value={tab}
+        onChange={setTab}
+        options={[
+          { value: 'matches', label: 'Matches' },
+          { value: 'table', label: 'Table' },
+          { value: 'stats', label: 'Stats' },
+        ]}
+      />
+
+      {tab === 'matches'
+        ? rounds.map((round) => (
+            <View key={round} style={{ marginTop: space(4) }}>
+              <Text style={{ color: c.muted, fontWeight: '800', fontSize: 12, letterSpacing: 1, marginBottom: space(2) }}>ROUND {round}</Text>
+              <View style={{ gap: space(2) }}>
+                {t.fixtures
+                  .filter((f) => f.round === round)
+                  .map((f) => {
+                    const m = f.matchId ? byId.get(f.matchId) : undefined;
+                    const st = m ? stateOf(m) : undefined;
+                    const r = st?.result;
+                    const pill = !m
+                      ? { text: 'Start', bg: c.primary, fg: c.onPrimary }
+                      : r
+                        ? { text: r.kind === 'won' ? `${st.setup.teams[r.winner].short} won` : r.kind === 'tie' ? 'Tied' : 'No result', bg: c.surface2, fg: c.text }
+                        : { text: '● LIVE', bg: '#E5383B', fg: '#FFF' };
+                    const side = (tid: string) => (
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+                        <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: colourOf(t, tid), alignItems: 'center', justifyContent: 'center' }}>
+                          <Text style={{ color: readableOn(colourOf(t, tid)), fontWeight: '800', fontSize: 10 }}>{team(tid)?.short ?? '?'}</Text>
+                        </View>
+                        <Text style={{ fontWeight: '700', flex: 1 }} numberOfLines={1}>
+                          {team(tid)?.name ?? '?'}
+                        </Text>
+                      </View>
+                    );
+                    return (
+                      <Pressable key={f.id} onPress={() => void openFixture(t, f, m?.setup.id)} style={({ pressed }) => ({ backgroundColor: pressed ? c.surface2 : c.surface, borderWidth: 1, borderColor: c.line, borderRadius: radius.lg, padding: space(3), gap: 8 })}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                          {side(f.home)}
+                          <Text style={{ color: c.muted, fontWeight: '700', fontSize: 12 }}>vs</Text>
+                          {side(f.away)}
+                        </View>
+                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                          <Text style={{ flex: 1, color: c.muted, fontSize: 12 }}>{!m ? 'Not started' : r ? 'Scorecard, players and clips inside' : 'In progress'}</Text>
+                          <View style={{ paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, backgroundColor: pill.bg }}>
+                            <Text style={{ color: pill.fg, fontWeight: '800', fontSize: 12 }}>{pill.text}</Text>
+                          </View>
+                        </View>
+                      </Pressable>
+                    );
+                  })}
+              </View>
             </View>
-            <View style={{ flex: 1 }}>
-              <Text style={{ color: c.muted, fontWeight: '700', fontSize: 12, marginBottom: space(2) }}>SAB SE ZYADA WICKET</Text>
-              {leaders.bowlers.map((b) => (
-                <Text key={b.name} style={{ color: c.text, paddingVertical: 2 }} numberOfLines={1}>
-                  {b.name} <Text style={{ fontWeight: '800' }}>{b.wickets}</Text>
-                  <Text style={{ color: c.muted }}> ({b.runs} run)</Text>
-                </Text>
-              ))}
-            </View>
+          ))
+        : null}
+
+      {tab === 'table' ? (
+        <Card style={{ padding: 0, overflow: 'hidden', marginTop: space(4) }}>
+          <View style={{ flexDirection: 'row', paddingHorizontal: space(4), paddingVertical: space(3), backgroundColor: c.surface2 }}>
+            <Text style={{ flex: 1, color: c.muted, fontWeight: '700', fontSize: 12 }}>TEAM</Text>
+            {['M', 'W', 'L', 'PTS', 'NRR'].map((h) => (
+              <Text key={h} style={{ width: h === 'NRR' ? 56 : 34, textAlign: 'right', color: c.muted, fontWeight: '700', fontSize: 12 }}>
+                {h}
+              </Text>
+            ))}
           </View>
+          {table.map((r, i) => (
+            <View key={r.team.id} style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: space(4), paddingVertical: space(3), borderTopWidth: 1, borderTopColor: c.line, backgroundColor: i === 0 && r.points > 0 ? c.accentSoft : 'transparent' }}>
+              <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Text style={{ width: 18, color: c.muted, fontWeight: '800' }}>{i + 1}</Text>
+                <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: colourOf(t, r.team.id) }} />
+                <Text style={{ flex: 1, color: c.text, fontWeight: i === 0 && r.points > 0 ? '900' : '600' }} numberOfLines={1}>
+                  {r.team.name}
+                </Text>
+              </View>
+              {[r.played, r.won, r.lost].map((v, k) => (
+                <Text key={k} style={{ width: 34, textAlign: 'right', color: c.muted }}>
+                  {v}
+                </Text>
+              ))}
+              <Text style={{ width: 34, textAlign: 'right', color: c.text, fontWeight: '900' }}>{r.points}</Text>
+              <Text style={{ width: 56, textAlign: 'right', color: r.nrr >= 0 ? c.primary : c.danger, fontWeight: '600' }}>
+                {r.nrr >= 0 ? '+' : ''}
+                {r.nrr.toFixed(2)}
+              </Text>
+            </View>
+          ))}
         </Card>
       ) : null}
 
-      {rounds.map((round) => (
-        <View key={round} style={{ marginBottom: space(4) }}>
-          <Text style={{ color: c.muted, fontWeight: '700', fontSize: 12, marginBottom: space(2) }}>ROUND {round}</Text>
-          <View style={{ gap: space(2) }}>
-            {t.fixtures.filter((f) => f.round === round).map((f) => {
-              const m = f.matchId ? byId.get(f.matchId) : undefined;
-              const st = m ? stateOf(m) : undefined;
-              const status = !m ? 'Start ›' : st?.result ? (st.result.kind === 'won' ? `${st.setup.teams[st.result.winner].short} won` : 'Tie') : '● LIVE';
-              return (
-                <Pressable key={f.id} onPress={() => void openFixture(t, f, m?.setup.id)}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, borderRadius: radius.md, padding: space(3) }}>
-                    <Text style={{ flex: 1, color: c.text, fontWeight: '700' }} numberOfLines={1}>
-                      {teamName(f.home)} <Text style={{ color: c.muted }}>vs</Text> {teamName(f.away)}
+      {tab === 'stats' ? (
+        leaders.batters.length || leaders.bowlers.length ? (
+          <View style={{ gap: space(3), marginTop: space(4) }}>
+            {leaders.series ? (
+              <LinearGradient colors={['#FFE08A', '#F2B705']} style={{ borderRadius: radius.lg, padding: space(4), flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <Ionicons name="star" size={22} color="#3A2A00" />
+                <View>
+                  <Text style={{ color: '#3A2A00', fontWeight: '700', fontSize: 12 }}>PLAYER OF THE SERIES</Text>
+                  <Text style={{ color: '#1A1205', fontWeight: '900', fontSize: 18 }}>{leaders.series.name}</Text>
+                </View>
+              </LinearGradient>
+            ) : null}
+            {(
+              [
+                ['MOST RUNS', leaders.batters.map((b) => [b.name, `${String(b.runs)}`, `(${String(b.balls)})`] as const)],
+                ['MOST WICKETS', leaders.bowlers.map((b) => [b.name, `${String(b.wickets)}`, `(${String(b.runs)} runs)`] as const)],
+              ] as const
+            ).map(([title, rows]) => (
+              <Card key={title} style={{ padding: 0, overflow: 'hidden' }}>
+                <Text style={{ color: c.muted, fontWeight: '800', fontSize: 12, letterSpacing: 1, paddingHorizontal: space(4), paddingVertical: space(3), backgroundColor: c.surface2 }}>{title}</Text>
+                {rows.map(([n, big, small], i) => (
+                  <Pressable key={n} onPress={() => router.push(`/player/${encodeURIComponent(n)}` as never)} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', paddingHorizontal: space(4), paddingVertical: 12, borderTopWidth: i ? 1 : 0, borderTopColor: c.line, backgroundColor: pressed ? c.surface2 : 'transparent' })}>
+                    <Text style={{ width: 22, color: i === 0 ? c.accent : c.muted, fontWeight: '900' }}>{i + 1}</Text>
+                    <Text style={{ flex: 1, fontWeight: '700' }} numberOfLines={1}>
+                      {n}
                     </Text>
-                    <Text style={{ color: !m ? c.primary : st?.result ? c.muted : c.danger, fontWeight: '800', fontSize: 13 }}>{status}</Text>
-                  </View>
-                </Pressable>
-              );
-            })}
+                    <Text style={{ fontWeight: '900', fontSize: 16 }}>{big}</Text>
+                    <Text style={{ color: c.muted, fontSize: 12, marginLeft: 6 }}>{small}</Text>
+                  </Pressable>
+                ))}
+              </Card>
+            ))}
           </View>
-        </View>
-      ))}
+        ) : (
+          <Empty emoji="📊" title="No stats yet" text="Runs and wickets show here once matches are played." />
+        )
+      ) : null}
+      <View style={{ height: space(10) }} />
     </Screen>
   );
 }
@@ -130,7 +223,6 @@ async function openFixture(t: Tournament, f: Fixture, matchId: string | undefine
       players: Array.from({ length: 11 }, (_, i) => ({ id: uid(), name: `Player ${String(i + 1)}` })),
     };
   };
-  const index = t.teams.findIndex((x) => x.id === f.home);
   const setup: MatchSetup = {
     id: uid(),
     title: `${team(f.home).name} vs ${team(f.away).name}`,
@@ -139,10 +231,7 @@ async function openFixture(t: Tournament, f: Fixture, matchId: string | undefine
     battingFirst: 0,
     rules: DEFAULT_RULES,
   };
-  const m = await createMatch(setup, {
-    designId: DESIGNS[0]?.id ?? 'stadium',
-    teamColours: [TEAM_COLOURS[(index * 2) % TEAM_COLOURS.length] ?? '#D62828', TEAM_COLOURS[(index * 2 + 5) % TEAM_COLOURS.length] ?? '#118AB2'],
-  });
+  const m = await createMatch(setup, { designId: DESIGNS[0]?.id ?? 'broadcast', teamColours: [colourOf(t, f.home), colourOf(t, f.away)] });
   await linkFixture(t.id, f.id, m.setup.id);
   router.push({ pathname: '/players/[id]', params: { id: m.setup.id } });
 }

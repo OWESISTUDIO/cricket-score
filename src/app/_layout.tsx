@@ -61,6 +61,18 @@ export default function RootLayout() {
           headerShadowVisible: false,
           headerTitleStyle: { fontFamily: fontsLoaded ? 'Poppins_700Bold' : undefined, fontWeight: fontsLoaded ? undefined : '700' },
           contentStyle: { backgroundColor: c.bg },
+          // Always a way out: back when there is a page behind, otherwise home (a page opened
+          // straight from a link or after a replace has nothing behind it).
+          headerLeft: ({ canGoBack }) => (
+            <Pressable
+              accessibilityLabel={canGoBack ? 'Back' : 'Home'}
+              hitSlop={10}
+              onPress={() => (canGoBack ? router.back() : router.replace('/'))}
+              style={{ width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', marginRight: 6 }}
+            >
+              <Ionicons name={canGoBack ? 'arrow-back' : 'home-outline'} size={22} color={c.text} />
+            </Pressable>
+          ),
           // One calm movement everywhere: pages slide in, tabs cross-fade.
           animation: 'slide_from_right',
           animationDuration: 240,
@@ -73,7 +85,7 @@ export default function RootLayout() {
         <Stack.Screen name="settings" options={{ title: 'Settings' }} />
         <Stack.Screen name="join" options={{ title: 'Join' }} />
         <Stack.Screen name="authorize" options={{ headerShown: false, animation: 'none' }} />
-        <Stack.Screen name="stats" options={{ title: 'Players', headerShown: false }} />
+        <Stack.Screen name="stats" options={{ title: 'Player rankings' }} />
         <Stack.Screen name="matches" options={{ title: 'Matches', headerShown: false, animation: 'fade' }} />
         <Stack.Screen name="player/[name]" options={{ title: 'Player' }} />
         <Stack.Screen name="tournaments/index" options={{ title: 'Tournaments', headerShown: false, animation: 'fade' }} />
