@@ -1,0 +1,117 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as ed from '@noble/ed25519';
+import { sha256, sha512 } from '@noble/hashes/sha2';
+import * as Application from 'expo-application';
+import { Platform } from 'react-native';
+import { useSyncExternalStore } from 'react';
+
+/*
+ * Pro, and why it cannot be had for free:
+ * - an activation code is a signature over this phone's code and an end date, made with a
+ *   private key that lives only on the owner's laptop; the app holds only the public key, so it
+ *   can check a code but nobody can make one;
+ * - the phone's code comes from Android's own id for this app, so a code works on one phone
+ *   only and survives reinstalling;
+ * - a clock wound back is noticed (the latest time ever seen is kept).
+ */
+
+ed.etc.sha512Sync = (...m) => sha512(ed.etc.concatBytes(...m));
+
+/** The owner's public key (the private one stays on the owner's laptop). */
+export const PRO_PUBLIC_KEY = '02707dc1c85bd5cf5352ef15449dc51b7287830e30d8c648fade82a64519dc1a';
+
+const KEY = 'cwm:pro';
+const SEEN = 'cwm:pro-seen';
+const INSTALL = 'cwm:install-id';
+const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+
+const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+const fromHex = (s: string) => Uint8Array.from(s.match(/../g) ?? [], (h) => parseInt(h, 16));
+const fromB64url = (s: string): Uint8Array => {
+  const b = s.replace(/-/g, '+').replace(/_/g, '/');
+  const bin = globalThis.atob(b + '='.repeat((4 - (b.length % 4)) % 4));
+  return Uint8Array.from(bin, (ch) => ch.charCodeAt(0));
+};
+
+/** A short, readable code for this phone, e.g. "K7PQ-2MXR-9D". */
+export async function deviceCode(): Promise<string> {
+  let id = '';
+  try {
+    if (Platform.OS === 'android') id = Application.getAndroidId();
+  } catch {
+    id = '';
+  }
+  if (!id) {
+    id = (await AsyncStorage.getItem(INSTALL)) ?? '';
+    if (!id) {
+      id = hex(ed.utils.randomPrivateKey());
+      await AsyncStorage.setItem(INSTALL, id);
+    }
+  }
+  const h = sha256(new TextEncoder().encode(`cwm-device|${id}`));
+  const chars = Array.from(h.slice(0, 10), (b) => ALPHABET[b % ALPHABET.length]).join('');
+  return `${chars.slice(0, 4)}-${chars.slice(4, 8)}-${chars.slice(8, 10)}`;
+}
+
+export interface ProState {
+  active: boolean;
+  /** End of Pro (ms), when active. */
+  until: number | null;
+  device: string;
+}
+
+/** Checks a code ("CWM1.<yyyymmdd>.<signature>") against this phone; returns the end date or null. */
+export function checkCode(code: string, device: string, publicKey = PRO_PUBLIC_KEY): number | null {
+  const parts = code.trim().split('.');
+  if (parts.length !== 3 || parts[0] !== 'CWM1' || !/^\d{8}$/.test(parts[1] ?? '')) return null;
+  const end = parts[1] as string;
+  try {
+    const ok = ed.verify(fromB64url(parts[2] ?? ''), new TextEncoder().encode(`cwm-pro|${device}|${end}`), fromHex(publicKey));
+    if (!ok) return null;
+  } catch {
+    return null;
+  }
+  const until = Date.UTC(Number(end.slice(0, 4)), Number(end.slice(4, 6)) - 1, Number(end.slice(6, 8)), 23, 59, 59);
+  return until;
+}
+
+let state: ProState = { active: false, until: null, device: '' };
+const listeners = new Set<() => void>();
+const emit = () => {
+  for (const l of listeners) l();
+};
+
+/** Reads the saved code and decides; call at start and after activating. */
+export async function refreshPro(): Promise<ProState> {
+  const device = await deviceCode();
+  const code = (await AsyncStorage.getItem(KEY)) ?? '';
+  // The latest time ever seen: a clock set back does not bring an old code back to life.
+  const seen = Number((await AsyncStorage.getItem(SEEN)) ?? '0');
+  const now = Math.max(Date.now(), seen);
+  await AsyncStorage.setItem(SEEN, String(now));
+  const until = code ? checkCode(code, device) : null;
+  state = { active: !!until && until > now, until, device };
+  emit();
+  return state;
+}
+
+/** Saves a code if it is valid for this phone and not past its date; returns why not otherwise. */
+export async function activate(code: string): Promise<string | null> {
+  const device = await deviceCode();
+  const until = checkCode(code, device);
+  if (!until) return 'This code is not for this phone. Check it, or send your phone code to get one.';
+  if (until < Date.now()) return 'This code has ended. Get a new one to continue.';
+  await AsyncStorage.setItem(KEY, code.trim());
+  await refreshPro();
+  return null;
+}
+
+export function usePro(): ProState {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    () => state,
+  );
+}

@@ -13,6 +13,7 @@ import { deliveries, momentFor, scoreModel } from '@/design/scoreModel';
 import { liveUrl } from '@/live/links';
 import { ScoringPanel, type ScoreActions } from '@/scoring/ScoringPanel';
 import { setVoicePrefs, useVoiceCommentary, useVoicePrefs } from '@/scoring/Voice';
+import { usePro } from '@/pro/license';
 import { getMatch, noteRecording, setWatch as saveWatch, stateOf, type StoredMatch } from '@/store/matches';
 import { loadStreamKeys, saveStreamKeys, type StreamKeys } from '@/store/streamKeys';
 import { joinCode, type CamOrder } from '@/team/protocol';
@@ -76,7 +77,12 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   const [suggest, setSuggest] = useState(false);
   // The last 4 / 6 / wicket: when it was scored and how it looks, for the replay wipe.
   const lastMoment = useRef<{ at: number; label: string; colour: string; accent: string; sub: string; how: string } | null>(null);
+  const pro = usePro();
   const askReplay = () => {
+    if (!pro.active) {
+      router.push('/pro' as never);
+      return;
+    }
     setSuggest(false);
     const m = lastMoment.current && Date.now() - lastMoment.current.at < 60_000 ? lastMoment.current : null;
     // Ends just before the ball was scored, so the replay shows the shot, not the SIX graphic.
@@ -258,6 +264,11 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   }, []);
 
   async function goLive() {
+    // Going live is Pro (a joined camera phone follows the owner's phone, which checks it).
+    if (!remote && !pro.active) {
+      router.push('/pro' as never);
+      return;
+    }
     if (preparing || finished) return;
     setMessage(null);
     if (remote) {
@@ -349,7 +360,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
 
   const anyLive = dest.youtube === 'live' || dest.facebook === 'live';
   // Instant replay on: the camera records by itself while it is open.
-  const recordOnly = !remote && (plan?.record ?? true);
+  const recordOnly = !remote && pro.active && (plan?.record ?? true);
   const on = (d: Dest) => (remote ? !!(camOrder?.urls[d === 'youtube' ? 0 : 1]) : !!plan && plan[d] !== 'off');
   const dot = (d: Dest) => {
     const s = dest[d];
@@ -577,7 +588,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
         <View style={{ position: 'absolute', top: (upright ? insets.top + 100 : video.y + 50), left: video.x + video.w / 2 - 90, width: 180, alignItems: 'center', backgroundColor: RED, paddingVertical: 8, borderRadius: 999 }}>
           <Text style={{ color: '#FFF', fontWeight: '900', letterSpacing: 2 }}>Preparing replay…</Text>
         </View>
-      ) : suggest && recording ? (
+      ) : suggest && recording && pro.active ? (
         <Pressable onPress={askReplay} style={({ pressed }) => ({ position: 'absolute', top: (upright ? insets.top + 100 : video.y + 50), left: video.x + video.w / 2 - 110, width: 220, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: 'rgba(0,0,0,0.75)', borderWidth: 1.5, borderColor: '#FFC93C', paddingVertical: 10, borderRadius: 999, opacity: pressed ? 0.8 : 1 })}>
           <Ionicons name="play-circle" size={20} color="#FFC93C" />
           <Text style={{ color: '#FFF', fontWeight: '800' }}>Show replay?</Text>

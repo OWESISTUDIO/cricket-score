@@ -8,6 +8,7 @@ import { loadStreamKeys } from '@/store/streamKeys';
 import { AccountsGroup } from '@/team/AccountsCard';
 import { Screen } from '@/ui/kit';
 import { Choices, Group, Row, Toggle } from '@/ui/SettingsKit';
+import { usePro } from '@/pro/license';
 import { Text } from '@/ui/Text';
 import { space, useColors } from '@/ui/tokens';
 
@@ -19,6 +20,7 @@ const GREY = '#6B6B73';
 
 /** The app's settings: accounts, live defaults, commentary and help. Short words, one line each. */
 export default function Settings() {
+  const pro = usePro();
   const c = useColors();
   const voice = useVoicePrefs();
   const [plan, setPlan] = useState<LivePlan | null>(null);
@@ -38,6 +40,10 @@ export default function Settings() {
   return (
     <Screen>
       <Stack.Screen options={{ title: 'Settings' }} />
+      <Group title="Pro">
+        <Row first icon="star" colour="#D49A00" title={pro.active ? 'Pro is on' : 'Get Pro'} sub={pro.active && pro.until ? `Until ${new Date(pro.until).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}` : 'Live, replays, highlights, all designs'} onPress={() => router.push('/pro' as never)} />
+      </Group>
+
       <AccountsGroup />
 
       <Group title="Live">

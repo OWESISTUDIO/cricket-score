@@ -6,6 +6,8 @@ import { ActivityIndicator, Pressable, View } from 'react-native';
 import { cutPlan, playerClips, recorded, reelPick, type PlayerClip } from '@/engine/clips';
 import { useMatches } from '@/store/matches';
 import { Card, Segmented } from '@/ui/kit';
+import { usePro } from '@/pro/license';
+import { router } from 'expo-router';
 import { Text } from '@/ui/Text';
 import { radius, space, useColors } from '@/ui/tokens';
 import { makeHighlightsMany } from '../../modules/live-studio';
@@ -35,7 +37,12 @@ export function PlayerVideos({ name, matchId }: { name: string; matchId?: string
   const clips = useMemo(() => playerClips(matches, name, side), [matches, name, side]);
   const usable = clips.filter((x) => recorded(x.moment, recs.get(x.matchId) ?? []));
 
+  const pro = usePro();
   const make = async (key: string, chosen: PlayerClip[], file: string) => {
+    if (!pro.active) {
+      router.push('/pro' as never);
+      return;
+    }
     if (busy) return;
     setBusy(key);
     setNote(null);

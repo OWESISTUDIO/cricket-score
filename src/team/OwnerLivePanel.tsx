@@ -1,7 +1,9 @@
+import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, View } from 'react-native';
 import { loadPlan, savePlan, type LivePlan } from '@/accounts/plan';
 import { LiveSetup } from '@/camera/LiveSetup';
+import { usePro } from '@/pro/license';
 import { getMatch } from '@/store/matches';
 import { loadStreamKeys, saveStreamKeys, type StreamKeys } from '@/store/streamKeys';
 import { Text } from '@/ui/Text';
@@ -13,6 +15,7 @@ import { startCameraLive, stopCameraLive, useCamState } from './host';
  * Facebook or stream keys), and start / stop. The camera phone can also ask; this phone answers.
  */
 export function OwnerLivePanel({ matchId }: { matchId: string }) {
+  const pro = usePro();
   const c = useColors();
   const cam = useCamState(matchId);
   const [keys, setKeys] = useState<StreamKeys | null>(null);
@@ -44,7 +47,7 @@ export function OwnerLivePanel({ matchId }: { matchId: string }) {
             <Text style={{ color: '#FFFFFF', fontWeight: '800' }}>■ Stop live</Text>
           </Pressable>
         ) : (
-          <Pressable disabled={cam.preparing} onPress={() => void startCameraLive(matchId)} style={{ flexDirection: 'row', gap: 6, alignItems: 'center', paddingHorizontal: 14, paddingVertical: 10, borderRadius: radius.pill, backgroundColor: c.good, opacity: cam.preparing ? 0.7 : 1 }}>
+          <Pressable disabled={cam.preparing} onPress={() => (pro.active ? void startCameraLive(matchId) : router.push('/pro' as never))} style={{ flexDirection: 'row', gap: 6, alignItems: 'center', paddingHorizontal: 14, paddingVertical: 10, borderRadius: radius.pill, backgroundColor: c.good, opacity: cam.preparing ? 0.7 : 1 }}>
             {cam.preparing ? <ActivityIndicator color="#FFFFFF" size="small" /> : null}
             <Text style={{ color: '#FFFFFF', fontWeight: '800' }}>{cam.preparing ? 'Getting ready…' : '● Start camera phone live'}</Text>
           </Pressable>

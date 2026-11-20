@@ -21,6 +21,8 @@ import { startTeamHosts } from '@/team/host';
 import { loadTournaments } from '@/store/tournaments';
 import { useColors } from '@/ui/tokens';
 import { LaunchIntro } from '@/ui/LaunchIntro';
+import { startProConfig } from '@/pro/config';
+import { refreshPro } from '@/pro/license';
 
 export default function RootLayout() {
   const c = useColors();
@@ -44,6 +46,9 @@ export default function RootLayout() {
       .then(startTeamHosts)
       .catch((e: unknown) => console.error(e));
     loadTournaments().catch((e: unknown) => console.error(e));
+    // Pro: this phone's licence, and the owner's latest prices.
+    refreshPro().catch(() => undefined);
+    startProConfig().catch(() => undefined);
   }, []);
 
   // The intro starts at once (same dark as the splash) while the fonts load underneath; the
@@ -88,6 +93,7 @@ export default function RootLayout() {
         <Stack.Screen name="stats" options={{ title: 'Player rankings' }} />
         <Stack.Screen name="matches" options={{ title: 'Matches', headerShown: false, animation: 'fade' }} />
         <Stack.Screen name="player/[name]" options={{ title: 'Player' }} />
+        <Stack.Screen name="pro" options={{ title: 'Pro' }} />
         <Stack.Screen name="tournaments/index" options={{ title: 'Tournaments', headerShown: false, animation: 'fade' }} />
         <Stack.Screen name="match/[id]" options={{ title: 'Scoring' }} />
         <Stack.Screen name="live/[code]" options={{ title: 'Live' }} />

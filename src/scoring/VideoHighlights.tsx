@@ -6,6 +6,8 @@ import { ActivityIndicator, Pressable, View } from 'react-native';
 import { cutPlan, moments, recorded, reelPick, type Moment } from '@/engine/clips';
 import type { StoredMatch } from '@/store/matches';
 import { Card } from '@/ui/kit';
+import { usePro } from '@/pro/license';
+import { router } from 'expo-router';
 import { Text } from '@/ui/Text';
 import { radius, space, useColors } from '@/ui/tokens';
 import { makeHighlightsMany } from '../../modules/live-studio';
@@ -23,7 +25,12 @@ export function VideoHighlights({ match }: { match: StoredMatch }) {
   const list = useMemo(() => moments(match.setup, match.events, match.times), [match]);
   const recordings = match.recordings ?? [];
 
+  const pro = usePro();
   const make = async (key: string, chosen: Moment[], name: string) => {
+    if (!pro.active) {
+      router.push('/pro' as never);
+      return;
+    }
     if (busy) return;
     setBusy(key);
     setNote(null);
