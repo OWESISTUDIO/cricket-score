@@ -259,7 +259,9 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   /** Puts the score overlay on whatever the camera is drawing into now. */
   private fun attachOverlay() {
     overlayFilter = ImageObjectFilterRender()
-    camera.getGlInterface().addFilter(overlayFilter)
+    // setFilter replaces every filter: re-attaching after a restart, a turn of the screen or a
+    // screen-off/on used to add a second scoreboard (the old filter kept its old picture).
+    camera.getGlInterface().setFilter(overlayFilter)
     overlayFilter.setScale(100f, 100f)
     overlayFilter.setPosition(0f, 0f)
     repaint()
