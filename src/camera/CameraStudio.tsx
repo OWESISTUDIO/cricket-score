@@ -66,6 +66,15 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   const [zoom, setZoom] = useState({ zoom: 1, max: 1 });
   const [zoomTo, setZoomTo] = useState('');
   const [recording, setRecording] = useState(false);
+  const [recordOnly, setRecordOnly] = useState(false);
+  // Instant replay: the last seconds again, slow, over the picture (screen, live and recording).
+  const [replayAsk, setReplayAsk] = useState('');
+  const [replayState, setReplayState] = useState<'preparing' | 'playing' | null>(null);
+  const [suggest, setSuggest] = useState(false);
+  const askReplay = () => {
+    setSuggest(false);
+    setReplayAsk(`10|slow|${String(Date.now())}`);
+  };
   // Two-finger pinch on the picture: any level between 1x and the camera's most (1.3x, 2.7x…).
   const zoomNow = useRef(zoom);
   zoomNow.current = zoom;
@@ -155,6 +164,13 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
     seen.current = count;
     const c = forward ? momentFor(state, model.palette) : null;
     if (c) setCelebration(JSON.stringify({ id: `${String(count)}-${String(Date.now())}`, ...c }));
+    // A 4, 6 or wicket: offer a replay for a few seconds (only when something is recording).
+    if (c) {
+      setSuggest(true);
+      const t = setTimeout(() => setSuggest(false), 12_000);
+      return () => clearTimeout(t);
+    }
+    return undefined;
   }, [count, state, model.palette]);
 
   const camOrder = remote?.cam ?? null;
@@ -288,6 +304,29 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
       </Pressable>
     );
 
+  const RecordButton = () =>
+    remote ? null : (
+      <Pressable
+        accessibilityLabel={recordOnly ? 'Recording band karein' : 'Record karein'}
+        onPress={() => setRecordOnly((v) => !v)}
+        style={({ pressed }) => ({ width: 46, height: 46, borderRadius: 23, borderWidth: 2.5, borderColor: recording ? '#FF5A5A' : 'rgba(255,255,255,0.8)', alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}
+      >
+        <View style={{ width: recordOnly ? 16 : 22, height: recordOnly ? 16 : 22, borderRadius: recordOnly ? 4 : 11, backgroundColor: '#FF5A5A' }} />
+      </Pressable>
+    );
+
+  const ReplayButton = () =>
+    recording ? (
+      <Pressable
+        accessibilityLabel="Replay dikhayein"
+        disabled={!!replayState}
+        onPress={askReplay}
+        style={({ pressed }) => ({ width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: replayState ? RED : 'rgba(255,255,255,0.14)', opacity: pressed ? 0.7 : 1 })}
+      >
+        <Ionicons name="play-back" size={20} color="#FFF" />
+      </Pressable>
+    ) : null;
+
   const ZoomChip = () =>
     zoom.max > 1.05 ? (
       <Pressable
@@ -319,6 +358,15 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
         celebration={celebration}
         zoomTo={zoomTo}
         record={!remote && (plan?.record ?? true)}
+        recordOnly={recordOnly}
+        replayAsk={replayAsk}
+        onReplay={(e) => {
+          const r = e.nativeEvent;
+          if (r.state === 'failed') {
+            setReplayState(null);
+            setMessage(`Replay nahi chal saka. ${r.message ?? ''}`.trim());
+          } else setReplayState(r.state === 'ended' ? null : r.state);
+        }}
         onRecord={(e) => {
           const r = e.nativeEvent;
           setRecording(r.state === 'started');
@@ -337,7 +385,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
         }}
       />
 
-      <OverlayCapture state={state} designId={match.designId} teamColours={match.teamColours} upright={upright} onImage={onImage} quality={quality} size={plan?.barSize ?? 'small'} graphic={graphic} hideBar={hideBar} />
+      <OverlayCapture state={state} designId={match.designId} teamColours={match.teamColours} upright={upright} onImage={onImage} quality={quality} size={plan?.barSize ?? 'small'} graphic={graphic} hideBar={hideBar} {...(replayState === 'playing' ? { badge: 'REPLAY' } : {})} />
 
       {/* The picture's own area (the stream keeps its shape); controls live in the bands around it. */}
       <View {...pinchResponder.panHandlers} style={{ position: 'absolute', left: video.x, top: video.y, width: video.w, height: video.h }} />
@@ -348,16 +396,18 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
             <Round icon="chevron-back" label="Wapas" onPress={() => router.back()} />
             <Status />
             <View style={{ flex: 1 }} />
+            <ZoomChip />
             <Round icon="camera-reverse" label="Camera badlein" onPress={() => setFacing((f) => (f === 'back' ? 'front' : 'back'))} />
             <Round icon={mic ? 'mic' : 'mic-off'} label={mic ? 'Mic band karein' : 'Mic chalayein'} tone={mic ? undefined : RED} onPress={() => changePlan({ mic: !mic })} />
             <Round icon="settings-sharp" label="Settings" onPress={() => setSettings(true)} />
           </View>
           {!scoring ? (
             <View style={{ position: 'absolute', bottom: insets.bottom + 12, left: insets.left + 16, right: insets.right + 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-              <Round icon="easel" label="Graphics" tone={graphic ? RED : undefined} onPress={() => setGraphicsOpen(true)} big />
-              <Round icon="create" label="Scoring" onPress={() => setScoring(true)} big />
+              <Round icon="easel" label="Graphics" tone={graphic ? RED : undefined} onPress={() => setGraphicsOpen(true)} />
+              <RecordButton />
               <LiveButton />
-              <ZoomChip />
+              <ReplayButton />
+              <Round icon="create" label="Scoring" onPress={() => setScoring(true)} />
             </View>
           ) : null}
         </>
@@ -374,12 +424,28 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
             <View style={{ position: 'absolute', right: insets.right + 8, top: insets.top + 10, bottom: insets.bottom + 10, width: Math.max(64, W - video.x - video.w - insets.right - 12), alignItems: 'center', justifyContent: 'space-between' }}>
               <Round icon="settings-sharp" label="Settings" onPress={() => setSettings(true)} />
               <Round icon="easel" label="Graphics" tone={graphic ? RED : undefined} onPress={() => setGraphicsOpen(true)} />
+              <RecordButton />
               <LiveButton />
+              <ReplayButton />
               <Round icon="create" label="Scoring" onPress={() => setScoring(true)} />
             </View>
           ) : null}
         </>
       )}
+
+      {replayState ? (
+        <View style={{ position: 'absolute', top: video.y + 12, left: video.x + video.w / 2 - 90, width: 180, alignItems: 'center', backgroundColor: RED, paddingVertical: 8, borderRadius: 999 }}>
+          <Text style={{ color: '#FFF', fontWeight: '900', letterSpacing: 2 }}>{replayState === 'playing' ? '▶ REPLAY' : 'Replay tayyar…'}</Text>
+        </View>
+      ) : suggest && recording && !scoring ? (
+        <Pressable onPress={askReplay} style={({ pressed }) => ({ position: 'absolute', top: video.y + 12, left: video.x + video.w / 2 - 110, width: 220, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: 'rgba(0,0,0,0.75)', borderWidth: 1.5, borderColor: '#FFC93C', paddingVertical: 10, borderRadius: 999, opacity: pressed ? 0.8 : 1 })}>
+          <Ionicons name="play-circle" size={20} color="#FFC93C" />
+          <Text style={{ color: '#FFF', fontWeight: '800' }}>Replay dikhayein?</Text>
+          <Pressable hitSlop={10} onPress={() => setSuggest(false)}>
+            <Ionicons name="close" size={18} color="rgba(255,255,255,0.7)" />
+          </Pressable>
+        </Pressable>
+      ) : null}
 
       {message ? (
         <Pressable onPress={() => setMessage(null)} style={{ position: 'absolute', top: video.y + 10, left: video.x + 10, width: Math.min(video.w - 20, 520), backgroundColor: 'rgba(194,45,45,0.94)', padding: 12, borderRadius: 14 }}>

@@ -29,6 +29,11 @@ export interface LiveStudioViewProps extends ViewProps {
   /** JSON {id,label,colour}; a new id plays the celebration once. */
   celebration: string;
   onStatus?: (event: { nativeEvent: LiveStatusEvent }) => void;
+  /** Record without going live (the Record button). */
+  recordOnly?: boolean;
+  /** "seconds|slow|id": a new id replays the last few seconds over the picture. */
+  replayAsk?: string;
+  onReplay?: (event: { nativeEvent: { state: 'preparing' | 'playing' | 'ended' | 'failed'; message?: string } }) => void;
   /** Record the match to the phone while live (default on). */
   record?: boolean;
   /** Recording started / stopped / failed, with the file path and the time (ms). */
@@ -45,6 +50,11 @@ export const LiveStudioView: ComponentType<LiveStudioViewProps> = requireNativeV
  * Cuts moments ([startMs, endMs] from the start of a recording) out of a recorded match and joins
  * them into one MP4 at `output` (plain paths, no file://). Android only.
  */
+export function makeHighlightsMany(parts: Array<{ path: string; segments: Array<[number, number]> }>, output: string): Promise<string> {
+  const m = requireNativeModule<{ makeHighlightsMany: (p: Array<{ path: string; segments: Array<[number, number]> }>, o: string) => Promise<string> }>('LiveStudio');
+  return m.makeHighlightsMany(parts, output);
+}
+
 export function makeHighlights(input: string, segments: Array<[number, number]>, output: string): Promise<string> {
   const m = requireNativeModule<{ makeHighlights: (i: string, s: Array<[number, number]>, o: string) => Promise<string> }>('LiveStudio');
   return m.makeHighlights(input, segments, output);

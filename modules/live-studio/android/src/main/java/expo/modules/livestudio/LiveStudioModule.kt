@@ -12,8 +12,20 @@ class LiveStudioModule : Module() {
       Highlights.make(input, segments.map { Pair(it[0].toLong(), it[1].toLong()) }, output)
     }
 
+    // Several recorded pieces of a match into one video: [[path, [[startMs, endMs], ...]], ...].
+    AsyncFunction("makeHighlightsMany") { parts: List<Map<String, Any?>>, output: String ->
+      Highlights.makeMany(
+        parts.map { p ->
+          @Suppress("UNCHECKED_CAST")
+          val segs = (p["segments"] as? List<List<Double>>).orEmpty().map { Pair(it[0].toLong(), it[1].toLong()) }
+          Pair(p["path"] as String, segs)
+        },
+        output,
+      )
+    }
+
     View(LiveStudioView::class) {
-      Events("onStatus", "onZoom", "onRecord")
+      Events("onStatus", "onZoom", "onRecord", "onReplay")
 
       Prop("urls") { view: LiveStudioView, urls: List<String>? -> view.setUrls(urls ?: emptyList()) }
       Prop("streaming") { view: LiveStudioView, on: Boolean? -> view.setStreaming(on == true) }
@@ -23,6 +35,8 @@ class LiveStudioModule : Module() {
       Prop("orientation") { view: LiveStudioView, o: String? -> view.setScreenWay(o ?: "") }
       Prop("mic") { view: LiveStudioView, on: Boolean? -> view.setMic(on != false) }
       Prop("quality") { view: LiveStudioView, q: Int? -> view.setQuality(q ?: 1080) }
+      Prop("recordOnly") { view: LiveStudioView, on: Boolean? -> view.setRecordOnly(on == true) }
+      Prop("replayAsk") { view: LiveStudioView, v: String? -> view.setReplayAsk(v ?: "") }
       Prop("record") { view: LiveStudioView, on: Boolean? -> view.setRecord(on != false) }
       Prop("zoomTo") { view: LiveStudioView, z: String? -> view.setZoomTo(z ?: "") }
       Prop("celebration") { view: LiveStudioView, json: String? -> view.setCelebration(json) }

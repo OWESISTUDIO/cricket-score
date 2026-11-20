@@ -2,14 +2,20 @@ package expo.modules.livestudio
 
 import android.animation.ValueAnimator
 import android.content.Context
+import android.graphics.SurfaceTexture
+import android.media.MediaPlayer
+import android.media.PlaybackParams
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.animation.LinearInterpolator
 import com.pedro.common.ConnectChecker
 import com.pedro.encoder.input.gl.render.filters.`object`.ImageObjectFilterRender
+import com.pedro.encoder.input.gl.render.filters.`object`.SurfaceFilterRender
 import com.pedro.encoder.input.video.CameraHelper
+import com.pedro.library.base.recording.RecordController
 import com.pedro.library.multiple.MultiCamera2
 import com.pedro.library.multiple.MultiType
 import com.pedro.library.view.OpenGlView
@@ -33,24 +39,51 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   private val onZoom by EventDispatcher<Map<String, Any?>>()
   private val onRecord by EventDispatcher<Map<String, Any?>>()
 
-  /** Record the match (with the scoreboard) to the phone while live, for highlights and replays. */
+  private val onReplay by EventDispatcher<Map<String, Any?>>()
+
+  /*
+   * Recording: the match (with the scoreboard) goes to the phone while live, or on its own with
+   * the Record button. It is written in pieces: asking for a replay closes the current piece (so
+   * it can be read) and starts the next one at once.
+   */
   private var recordOn = true
+  private var recordOnly = false
   private var recordPath = ""
+  private var recordStart = 0L
+  /** The last finished piece, so a replay just after a new piece starts can reach back into it. */
+  private var lastPiece: Triple<String, Long, Long>? = null
+  private var replaySeconds = 0
+  private var replaySlow = true
+  private var replayFilter: SurfaceFilterRender? = null
+  private var replayPlayer: MediaPlayer? = null
 
   fun setRecord(on: Boolean) {
     recordOn = on
     if (!on) stopRecording()
   }
 
+  /** The Record button: record without going live. */
+  fun setRecordOnly(on: Boolean) {
+    recordOnly = on
+    if (on) startRecording() else if (!wantLive) stopRecording()
+  }
+
+  private val recordListener = object : RecordController.Listener {
+    override fun onStatusChange(status: RecordController.Status) {
+      if (status == RecordController.Status.STOPPED) main.post { pieceClosed() }
+    }
+  }
+
   private fun startRecording() {
-    if (!recordOn || camera.isRecording) return
+    if (!recordOn || camera.isRecording || !camera.isOnPreview) return
     try {
       val dir = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir
       dir.mkdirs()
       val path = java.io.File(dir, "match-${System.currentTimeMillis()}.mp4").absolutePath
-      camera.startRecord(path)
+      camera.startRecord(path, recordListener)
       recordPath = path
-      onRecord(mapOf("state" to "started", "path" to path, "at" to System.currentTimeMillis().toDouble()))
+      recordStart = System.currentTimeMillis()
+      onRecord(mapOf("state" to "started", "path" to path, "at" to recordStart.toDouble()))
     } catch (e: Exception) {
       onRecord(mapOf("state" to "failed", "path" to "", "at" to System.currentTimeMillis().toDouble(), "message" to (e.message ?: "")))
     }
@@ -58,11 +91,130 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
 
   private fun stopRecording() {
     if (!camera.isRecording) return
+    replaySeconds = 0
     try {
       camera.stopRecord()
     } catch (_: Exception) {
     }
-    onRecord(mapOf("state" to "stopped", "path" to recordPath, "at" to System.currentTimeMillis().toDouble()))
+  }
+
+  /** A piece is written and closed: tell the app, and if a replay was asked, carry on with it. */
+  private fun pieceClosed() {
+    val path = recordPath
+    val start = recordStart
+    val end = System.currentTimeMillis()
+    val prev = lastPiece
+    if (prev != null && prev.first != path) previousPiece = prev
+    lastPiece = Triple(path, start, end)
+    onRecord(mapOf("state" to "stopped", "path" to path, "at" to end.toDouble()))
+    val seconds = replaySeconds
+    replaySeconds = 0
+    if (seconds > 0) {
+      // The next piece starts right away so nothing more is lost, then the replay is cut.
+      startRecording()
+      Thread { cutAndPlay(seconds) }.start()
+    }
+  }
+  private var previousPiece: Triple<String, Long, Long>? = null
+
+  private var replayAsk = ""
+
+  /** "seconds|slow|id" from the app: replay the last few seconds (slow motion when asked). */
+  fun setReplayAsk(value: String) {
+    if (value == replayAsk) return
+    replayAsk = value
+    if (value.isEmpty()) return
+    val parts = value.split('|')
+    val seconds = parts.getOrNull(0)?.toIntOrNull() ?: return
+    replaySlow = parts.getOrNull(1) == "slow"
+    if (replayPlayer != null) return
+    if (!camera.isRecording) {
+      onReplay(mapOf("state" to "failed", "message" to "Replay ke liye recording chalni chahiye (Live ya Record)."))
+      return
+    }
+    onReplay(mapOf("state" to "preparing"))
+    replaySeconds = seconds.coerceIn(3, 30)
+    try {
+      camera.stopRecord()
+    } catch (e: Exception) {
+      replaySeconds = 0
+      onReplay(mapOf("state" to "failed", "message" to (e.message ?: "")))
+    }
+  }
+
+  private fun cutAndPlay(seconds: Int) {
+    try {
+      val piece = lastPiece ?: throw IllegalStateException("no recording")
+      val wantMs = seconds * 1000L
+      val pieceMs = (piece.third - piece.second).coerceAtLeast(0)
+      val parts = ArrayList<Pair<String, List<Pair<Long, Long>>>>()
+      val prev = previousPiece
+      if (pieceMs < wantMs && prev != null) {
+        val prevMs = prev.third - prev.second
+        parts.add(Pair(prev.first, listOf(Pair((prevMs - (wantMs - pieceMs)).coerceAtLeast(0), prevMs))))
+      }
+      parts.add(Pair(piece.first, listOf(Pair((pieceMs - wantMs).coerceAtLeast(0), pieceMs))))
+      val out = java.io.File(context.cacheDir, "replay-${System.currentTimeMillis()}.mp4").absolutePath
+      Highlights.makeMany(parts, out)
+      main.post { play(out) }
+    } catch (e: Exception) {
+      main.post { onReplay(mapOf("state" to "failed", "message" to (e.message ?: ""))) }
+    }
+  }
+
+  /** Plays the replay over the camera picture (on screen, in the live and in the recording). */
+  private fun play(path: String) {
+    try {
+      val filter = SurfaceFilterRender(object : SurfaceFilterRender.SurfaceReadyCallback {
+        override fun surfaceReady(texture: SurfaceTexture) {
+        main.post {
+          try {
+            val player = MediaPlayer()
+            replayPlayer = player
+            player.setSurface(Surface(texture))
+            player.setDataSource(path)
+            player.setVolume(0f, 0f)
+            player.setOnCompletionListener { endReplay() }
+            player.setOnErrorListener { _, _, _ ->
+              endReplay()
+              true
+            }
+            player.prepare()
+            if (replaySlow) player.playbackParams = PlaybackParams().setSpeed(0.5f)
+            player.start()
+            onReplay(mapOf("state" to "playing"))
+          } catch (e: Exception) {
+            endReplay()
+            onReplay(mapOf("state" to "failed", "message" to (e.message ?: "")))
+          }
+        }
+        }
+      })
+      replayFilter = filter
+      // Under the scoreboard filter, so the score (and the REPLAY tag) stay on top.
+      camera.getGlInterface().addFilter(0, filter)
+      filter.setScale(100f, 100f)
+      filter.setPosition(0f, 0f)
+    } catch (e: Exception) {
+      endReplay()
+      onReplay(mapOf("state" to "failed", "message" to (e.message ?: "")))
+    }
+  }
+
+  private fun endReplay() {
+    try {
+      replayPlayer?.release()
+    } catch (_: Exception) {
+    }
+    replayPlayer = null
+    replayFilter?.let {
+      try {
+        camera.getGlInterface().removeFilter(it)
+      } catch (_: Exception) {
+      }
+    }
+    replayFilter = null
+    onReplay(mapOf("state" to "ended"))
   }
   private val main = Handler(Looper.getMainLooper())
 
@@ -324,6 +476,7 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
       attachOverlay()
       reportZoom()
       emit("preview", 0, null)
+      if (recordOnly || wantLive) startRecording()
     } catch (e: Exception) {
       emit("failed", 0, "Camera nahi khula: ${e.message}")
     }
@@ -335,6 +488,7 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     // setFilter replaces every filter: re-attaching after a restart, a turn of the screen or a
     // screen-off/on used to add a second scoreboard (the old filter kept its old picture).
     camera.getGlInterface().setFilter(overlayFilter)
+    replayFilter?.let { camera.getGlInterface().addFilter(0, it) }
     overlayFilter.setScale(100f, 100f)
     overlayFilter.setPosition(0f, 0f)
     repaint()
@@ -358,7 +512,7 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   }
 
   private fun stopLive() {
-    stopRecording()
+    if (!recordOnly) stopRecording()
     for (i in 0..1) {
       try {
         camera.stopStream(MultiType.RTMP, i)

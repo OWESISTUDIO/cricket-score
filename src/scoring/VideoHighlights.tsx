@@ -8,7 +8,7 @@ import type { StoredMatch } from '@/store/matches';
 import { Card } from '@/ui/kit';
 import { Text } from '@/ui/Text';
 import { radius, space, useColors } from '@/ui/tokens';
-import { makeHighlights } from '../../modules/live-studio';
+import { makeHighlightsMany } from '../../modules/live-studio';
 
 const KIND: Record<Moment['kind'], string> = { six: 'Chhakka', four: 'Chauka', wicket: 'Wicket' };
 
@@ -33,17 +33,15 @@ export function VideoHighlights({ match }: { match: StoredMatch }) {
         setNote('In lamhon ki recording nahi mili (live ke dauran recording on honi chahiye).');
         return;
       }
-      const made: string[] = [];
-      for (const [i, p] of plan.entries()) {
-        const dir = p.path.slice(0, p.path.lastIndexOf('/'));
-        const out = `${dir}/${name}-${String(Date.now())}-${String(i)}.mp4`;
-        made.push(await makeHighlights(p.path, p.segments, out));
-      }
+      // All pieces of the recording (the match is recorded in pieces) into one video.
+      const first = plan[0]?.path ?? '';
+      const dir = first.slice(0, first.lastIndexOf('/'));
+      const made = [await makeHighlightsMany(plan, `${dir}/${name}-${String(Date.now())}.mp4`)];
       const perm = await MediaLibrary.requestPermissionsAsync(true).catch(() => null);
       if (perm?.granted) for (const f of made) await MediaLibrary.saveToLibraryAsync(`file://${f}`).catch(() => undefined);
-      const first = made[0];
-      if (first && (await Sharing.isAvailableAsync())) await Sharing.shareAsync(`file://${first}`, { mimeType: 'video/mp4', dialogTitle: 'Video bhejein' });
-      setNote(`${perm?.granted ? 'Gallery mein save ho gayi. ' : ''}${made.length > 1 ? `${String(made.length)} videos bani (live beech mein ruka tha).` : ''}`.trim() || 'Video ban gayi.');
+      const video = made[0];
+      if (video && (await Sharing.isAvailableAsync())) await Sharing.shareAsync(`file://${video}`, { mimeType: 'video/mp4', dialogTitle: 'Video bhejein' });
+      setNote(perm?.granted ? 'Video gallery mein save ho gayi.' : 'Video ban gayi.');
     } catch {
       setNote('Video nahi ban saki. Recording poori hone dein (Live band karke) aur dobara koshish karein.');
     } finally {
@@ -56,7 +54,7 @@ export function VideoHighlights({ match }: { match: StoredMatch }) {
       <Card style={{ gap: 6, marginBottom: space(4) }}>
         <Text style={{ fontWeight: '800', fontSize: 16 }}>Highlights video</Text>
         <Text style={{ color: c.muted, fontSize: 13 }}>
-          Is match ki recording is phone par nahi. Agli dafa live karte waqt camera ⚙ → "Recording" on rakhein — phir yahan se chauke, chhakke aur wickets ki video aur reel ban jayegi.
+          Is match ki recording is phone par nahi. Camera mein ⏺ Record dabayein (ya Live karein) — phir yahan se chauke, chhakke aur wickets ki video aur reel ban jayegi.
         </Text>
       </Card>
     );

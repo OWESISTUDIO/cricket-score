@@ -14,30 +14,49 @@ import java.nio.ByteBuffer
  */
 object Highlights {
   /** segments: [startMs, endMs] from the start of the recording, in order. Returns the output path. */
-  fun make(input: String, segments: List<Pair<Long, Long>>, output: String): String {
-    require(File(input).exists()) { "recording not found" }
-    require(segments.isNotEmpty()) { "no moments" }
-    val ex = MediaExtractor()
-    ex.setDataSource(input)
+  fun make(input: String, segments: List<Pair<Long, Long>>, output: String): String = makeMany(listOf(Pair(input, segments)), output)
+
+  /**
+   * Pieces from several recordings of the same match (same camera settings) joined in order into
+   * one video. The tracks are set up from the first recording.
+   */
+  fun makeMany(parts: List<Pair<String, List<Pair<Long, Long>>>>, output: String): String {
+    val usable = parts.filter { File(it.first).exists() && it.second.isNotEmpty() }
+    require(usable.isNotEmpty()) { "recording not found" }
     val muxer = MediaMuxer(output, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-    val map = HashMap<Int, Int>()
-    var maxInput = 1024 * 1024
-    for (i in 0 until ex.trackCount) {
-      val f = ex.getTrackFormat(i)
-      val mime = f.getString(MediaFormat.KEY_MIME) ?: continue
-      if (mime.startsWith("video/") || mime.startsWith("audio/")) {
-        map[i] = muxer.addTrack(f)
-        ex.selectTrack(i)
+    var videoOut = -1
+    var audioOut = -1
+    var maxInput = 4 * 1024 * 1024
+    run {
+      val first = MediaExtractor()
+      first.setDataSource(usable[0].first)
+      for (i in 0 until first.trackCount) {
+        val f = first.getTrackFormat(i)
+        val mime = f.getString(MediaFormat.KEY_MIME) ?: continue
+        if (mime.startsWith("video/") && videoOut < 0) videoOut = muxer.addTrack(f)
+        if (mime.startsWith("audio/") && audioOut < 0) audioOut = muxer.addTrack(f)
         if (f.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) maxInput = maxOf(maxInput, f.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE))
       }
+      first.release()
     }
-    require(map.isNotEmpty()) { "no video in recording" }
+    require(videoOut >= 0) { "no video in recording" }
     muxer.start()
-    val buf = ByteBuffer.allocate(maxOf(maxInput, 4 * 1024 * 1024))
+    val buf = ByteBuffer.allocate(maxInput)
     val info = MediaCodec.BufferInfo()
     var outBase = 0L
     var wrote = false
     try {
+      for ((input, segments) in usable) {
+        val ex = MediaExtractor()
+        ex.setDataSource(input)
+        val map = HashMap<Int, Int>()
+        for (i in 0 until ex.trackCount) {
+          val mime = ex.getTrackFormat(i).getString(MediaFormat.KEY_MIME) ?: continue
+          if (mime.startsWith("video/")) map[i] = videoOut
+          if (mime.startsWith("audio/") && audioOut >= 0) map[i] = audioOut
+          if (map.containsKey(i)) ex.selectTrack(i)
+        }
+        try {
       for ((startMs, endMs) in segments) {
         val endUs = endMs * 1000
         ex.seekTo(maxOf(0L, startMs) * 1000, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
@@ -64,13 +83,16 @@ object Highlights {
         }
         outBase += segLast + 40_000
       }
+        } finally {
+          ex.release()
+        }
+      }
     } finally {
       try {
         if (wrote) muxer.stop()
       } catch (_: Exception) {
       }
       muxer.release()
-      ex.release()
     }
     require(wrote) { "nothing in those moments" }
     return output
