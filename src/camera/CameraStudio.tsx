@@ -161,6 +161,12 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
       return;
     }
     if (!plan || !keys) return;
+    // A live made earlier and not ended with "Live band" (e.g. it dropped while the app was in the
+    // background): carry on with the same one instead of making a new live.
+    if (sessions.current.length && (liveUrls[0] || liveUrls[1])) {
+      setStreaming(true);
+      return;
+    }
     if (plan.youtube === 'off' && plan.facebook === 'off') {
       setWhereOpen(true);
       return;

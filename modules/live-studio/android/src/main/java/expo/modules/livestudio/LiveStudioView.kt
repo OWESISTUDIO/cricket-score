@@ -309,6 +309,9 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
       return
     }
     startPreview()
+    // Back on screen while the live was meant to be on (it dropped in the background): carry on
+    // to the same addresses, so YouTube / Facebook keep the same live instead of a new one.
+    if (wantLive && !camera.isStreaming) startLive()
   }
 
   override fun surfaceDestroyed(holder: SurfaceHolder) {

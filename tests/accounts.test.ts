@@ -38,7 +38,9 @@ describe('YouTube live through the account', () => {
     const made = JSON.parse(calls[0].body ?? '{}') as { snippet: { title: string }; status: { privacyStatus: string }; contentDetails: { enableAutoStart: boolean; enableAutoStop: boolean } };
     expect(made.snippet.title).toBe('Lions vs Tigers');
     expect(made.status.privacyStatus).toBe('unlisted');
-    expect(made.contentDetails.enableAutoStart && made.contentDetails.enableAutoStop).toBe(true);
+    // Starts by itself; does not end by itself, so a dropped stream can come back to it.
+    expect(made.contentDetails.enableAutoStart).toBe(true);
+    expect(made.contentDetails.enableAutoStop).toBe(false);
     expect(calls[2].url).toContain('id=B1');
     expect(calls[2].url).toContain('streamId=S1');
     await s.end();

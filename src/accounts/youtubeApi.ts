@@ -40,7 +40,7 @@ export async function startYouTube(token: string, opts: { title: string; privacy
   const broadcast = await call<{ id: string }>(f, token, 'POST', '/liveBroadcasts?part=snippet,status,contentDetails', {
     snippet: { title, scheduledStartTime: new Date().toISOString() },
     status: { privacyStatus: opts.privacy, selfDeclaredMadeForKids: false },
-    contentDetails: { enableAutoStart: true, enableAutoStop: true, latencyPreference: 'low', monitorStream: { enableMonitorStream: false } },
+    contentDetails: { enableAutoStart: true, enableAutoStop: false, latencyPreference: 'low', monitorStream: { enableMonitorStream: false } },
   });
   const stream = await call<{ id: string; cdn: { ingestionInfo: { ingestionAddress: string; streamName: string } } }>(
     f,
@@ -55,7 +55,7 @@ export async function startYouTube(token: string, opts: { title: string; privacy
     url: `${info.ingestionAddress.replace(/\/$/, '')}/${info.streamName}`,
     watchUrl: `https://youtu.be/${broadcast.id}`,
     end: async () => {
-      // Auto-stop also ends it once the video stops; this just makes it immediate.
+      // Auto-stop is off (so a dropped connection can come back to the same live); 'Band' ends it.
       await call(f, token, 'POST', `/liveBroadcasts/transition?broadcastStatus=complete&id=${encodeURIComponent(broadcast.id)}&part=status`).catch(() => undefined);
     },
   };
