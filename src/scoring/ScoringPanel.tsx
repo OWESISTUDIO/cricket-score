@@ -7,6 +7,7 @@ import type { DismissalKind, Extra, MatchEvent, MatchState, NoBallRunsFrom, Play
 import { readableOn } from '@/design/themes';
 import { record, undo, type StoredMatch } from '@/store/matches';
 import { Button, Choice, Label } from '@/ui/kit';
+import { ResultCard } from './ResultCard';
 import { radius, space, useColors, type Colors } from '@/ui/tokens';
 
 const DISMISSALS: Array<{ value: DismissalKind; label: string }> = [
@@ -67,7 +68,7 @@ export function ScoringPanel({ match, state, compact, actions }: { match: Stored
 
   let main: ReactNode;
   if (state.result) {
-    main = <ResultCard state={state} c={c} />;
+    main = <ResultCard state={state} colours={match.teamColours} />;
   } else if (inn.needs === 'openers') {
     main = <PickOpeners state={state} onDone={send} />;
   } else if (inn.needs === 'batter') {
@@ -523,19 +524,3 @@ function PickOpeners({ state, onDone }: { state: MatchState; onDone: (e: MatchEv
   );
 }
 
-function ResultCard({ state, c }: { state: MatchState; c: Colors }) {
-  const r = state.result;
-  if (!r) return null;
-  const text =
-    r.kind === 'tie'
-      ? 'Match tie ho gaya'
-      : r.kind === 'abandoned'
-        ? 'Match roka gaya'
-        : `${state.setup.teams[r.winner].name} jeet gaye — ${String(r.margin)} ${r.by === 'runs' ? 'run' : 'wicket'} se`;
-  return (
-    <View style={{ backgroundColor: c.primarySoft, borderRadius: radius.lg, padding: space(5), alignItems: 'center' }}>
-      <MaterialCommunityIcons name="trophy" size={44} color={c.primary} />
-      <Text style={{ color: c.primary, fontSize: 20, fontWeight: '900', textAlign: 'center', marginTop: 6 }}>{text}</Text>
-    </View>
-  );
-}
