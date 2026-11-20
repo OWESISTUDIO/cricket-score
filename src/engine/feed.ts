@@ -58,7 +58,7 @@ function ballLine(b: BallMark, bat: string, bowl: string, n: number, lang: Lang)
  * hundreds, 50 and 100 partnerships, innings breaks, the result — plus what the chase needs when
  * it gets close. Built by replaying the events, so it always agrees with the scorebook.
  */
-export function feed(setup: MatchSetup, events: readonly MatchEvent[], lang: Lang = 'ur'): FeedItem[] {
+export function feed(setup: MatchSetup, events: readonly MatchEvent[], lang: Lang = 'en'): FeedItem[] {
   const out: FeedItem[] = [];
   const names = new Map(setup.teams.flatMap((t) => t.players.map((p) => [p.id, p.name] as const)));
   const nm = (id: PlayerId | undefined | null) => names.get(id ?? '') ?? (lang === 'en' ? 'Batter' : 'Batter');

@@ -42,7 +42,7 @@ describe('score bar on the stream', () => {
     const before = play([open, ball(0), ball(0), ball(0), ball(0), ball(0)]);
     expect(deliveries(st)).toBe(deliveries(before) + 1);
     expect(celebrationFor(lastBall(st), P)?.label).toBe('SIX!');
-    expect(scoreModel(st, 'classic', ['#1e7a4c', '#2563a8']).banner).toBe('7 run chahiye · 6 balls');
+    expect(scoreModel(st, 'classic', ['#1e7a4c', '#2563a8']).banner).toBe('Need 7 off 6');
   });
 
   it('a retirement is shown in the over but not celebrated', () => {

@@ -244,7 +244,7 @@ describe('summary', () => {
       { type: 'openers', striker: 'B1', nonStriker: 'B2', bowler: 'A1' }, ball(6, { boundary: true })]);
     const text = summaryText(st, 'https://x/live/ABC');
     expect(text).toContain('Team A: 4/2');
-    expect(text).toContain('Team B jeet gaye');
+    expect(text).toContain('Team B won by');
     expect(text).toContain('Live: https://x/live/ABC');
   });
 });

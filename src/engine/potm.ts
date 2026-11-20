@@ -5,7 +5,7 @@ export interface PotmPick {
   name: string;
   team: 0 | 1;
   score: number;
-  /** "64 (38) aur 2/18" */
+  /** "64 (38) and 2/18" */
   reason: string;
 }
 
@@ -61,7 +61,7 @@ export function playerOfTheMatch(state: MatchState, top = 3): PotmPick[] {
     const parts: string[] = [];
     if (t.batted && (t.balls > 0 || t.runs > 0)) parts.push(`${String(t.runs)}${t.out ? '' : '*'} (${String(t.balls)})`);
     if (t.bowled > 0 && (t.wkts > 0 || parts.length === 0)) parts.push(`${String(t.wkts)}/${String(t.conceded)}`);
-    picks.push({ player, name: who.name, team: who.team, score, reason: parts.join(' aur '), wkts: t.wkts, runs: t.runs, at: who.at });
+    picks.push({ player, name: who.name, team: who.team, score, reason: parts.join(' and '), wkts: t.wkts, runs: t.runs, at: who.at });
   }
   return picks
     .filter((p) => p.score > 0)

@@ -49,25 +49,25 @@ export function highlights(setup: MatchSetup, events: readonly MatchEvent[]): Mo
     const add = (kind: MomentKind, title: string, text: string) => out.push({ innings: k, over, kind, title, text });
     if (marksOf(cur) > (was?.marks ?? 0)) {
       const m = lastMark(cur);
-      if (m?.kind === 'six') add('six', 'Chhakka', `${name(m.batter)} ne ${name(m.bowler)} ko chhakka maara.`);
-      if (m?.kind === 'four') add('four', 'Chauka', `${name(m.batter)} ka chauka, ${name(m.bowler)} ki ball par.`);
+      if (m?.kind === 'six') add('six', 'Six', `${name(m.batter)} hits ${name(m.bowler)} for six.`);
+      if (m?.kind === 'four') add('four', 'Four', `${name(m.batter)} hits ${name(m.bowler)} for four.`);
       if (m?.kind === 'wicket') {
         const fell = cur.batters.find((b) => b.out && !was?.batters.get(b.player)?.out);
-        add('wicket', 'Wicket', `${name(fell?.player ?? m.batter)} out (${String(fell?.runs ?? 0)}) — ${name(m.bowler)} ko wicket. Score ${String(cur.runs)}/${String(cur.wickets)}.`);
+        add('wicket', 'Wicket', `${name(fell?.player ?? m.batter)} out (${String(fell?.runs ?? 0)}) — wicket for ${name(m.bowler)}. Score ${String(cur.runs)}/${String(cur.wickets)}.`);
       }
     }
     for (const b of cur.batters) {
       const runs = was?.batters.get(b.player)?.runs ?? 0;
-      if (runs < 100 && b.runs >= 100) add('hundred', 'Century!', `${name(b.player)} ki century — ${String(b.runs)} (${String(b.balls)} balls).`);
-      else if (runs < 50 && b.runs >= 50) add('fifty', 'Half century', `${name(b.player)} ke 50 poore — ${String(b.runs)} (${String(b.balls)} balls).`);
+      if (runs < 100 && b.runs >= 100) add('hundred', 'Century!', `${name(b.player)} reaches a century: ${String(b.runs)} (${String(b.balls)} balls).`);
+      else if (runs < 50 && b.runs >= 50) add('fifty', 'Fifty', `${name(b.player)} reaches 50: ${String(b.runs)} (${String(b.balls)} balls).`);
     }
     for (const w of cur.bowlers) {
       const had = was?.bowlers.get(w.player) ?? 0;
-      if (had < 5 && w.wickets >= 5) add('five-for', '5 wickets', `${name(w.player)} ke 5 wicket poore!`);
+      if (had < 5 && w.wickets >= 5) add('five-for', '5 wickets', `${name(w.player)} takes 5 wickets!`);
     }
     if (cur.closed && !was?.closed) {
       const team = setup.teams[cur.batting]?.name ?? 'Team';
-      add('innings', 'Innings khatam', `${team}: ${String(cur.runs)}/${String(cur.wickets)} (${over} overs).`);
+      add('innings', 'Innings over', `${team}: ${String(cur.runs)}/${String(cur.wickets)} (${over} overs).`);
     }
   };
 
@@ -83,12 +83,12 @@ export function highlights(setup: MatchSetup, events: readonly MatchEvent[]): Mo
       const r = next.result;
       const text =
         r.kind === 'won'
-          ? `${setup.teams[r.winner]?.name ?? 'Team'} ${String(r.margin)} ${r.by === 'runs' ? 'run' : 'wicket'} se jeet gayi!`
+          ? `${setup.teams[r.winner]?.name ?? 'Team'} won by ${String(r.margin)} ${r.by === 'runs' ? (r.margin === 1 ? 'run' : 'runs') : r.margin === 1 ? 'wicket' : 'wickets'}!`
           : r.kind === 'tie'
-            ? 'Match tie ho gaya!'
-            : 'Match ruk gaya.';
+            ? 'Match tied!'
+            : 'No result.';
       const k = next.innings.length - 1;
-      out.push({ innings: k, over: oversText(next.innings[k]?.legalBalls ?? 0, bpo), kind: 'result', title: 'Natija', text });
+      out.push({ innings: k, over: oversText(next.innings[k]?.legalBalls ?? 0, bpo), kind: 'result', title: 'Result', text });
     }
   });
   return out;

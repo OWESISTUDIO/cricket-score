@@ -44,7 +44,7 @@ describe('highlights', () => {
     expect(m.filter((x) => x.kind === 'six')).toHaveLength(7);
     expect(m.filter((x) => x.kind === 'four')).toHaveLength(1);
     const fifty = m.find((x) => x.kind === 'fifty');
-    expect(fifty?.text).toContain('A 1 ke 50 poore — 51');
+    expect(fifty?.text).toContain('A 1 reaches 50: 51');
     expect(m.findIndex((x) => x.kind === 'fifty')).toBe(m.findIndex((x) => x.kind === 'four') + 1);
     const w = m.find((x) => x.kind === 'wicket');
     expect(w?.text).toContain('A 1 out (51)');
@@ -54,7 +54,7 @@ describe('highlights', () => {
   it('a short text puts the big moments first but keeps match order', () => {
     const events = play([{ type: 'openers', striker: 'A1', nonStriker: 'A2', bowler: 'B1' }, four, six, { type: 'ball', runs: 0, wicket: { kind: 'bowled', out: 'A1' } }]);
     const text = highlightsText(setup, highlights(setup, events), 2);
-    expect(text.split('\n')).toEqual(['*Team A vs Team B — Highlights*', expect.stringContaining('chhakka'), expect.stringContaining('out')]);
+    expect(text.split('\n')).toEqual(['*Team A vs Team B — Highlights*', expect.stringContaining('six'), expect.stringContaining('out')]);
   });
 });
 

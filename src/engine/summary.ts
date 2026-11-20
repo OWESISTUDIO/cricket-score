@@ -6,11 +6,11 @@ import type { MatchEvent, MatchSetup, MatchState, Toss } from './types';
 /** The side that bats first after a toss. */
 export const battingFirstAfter = (toss: Toss): 0 | 1 => (toss.chose === 'bat' ? toss.winner : toss.winner === 0 ? 1 : 0);
 
-/** 'Team A ne toss jeet kar bowling chuni', or null for a match saved without a toss. */
+/** 'Team A won the toss and chose to bowl', or null for a match saved without a toss. */
 export function tossText(setup: MatchSetup): string | null {
   if (!setup.toss) return null;
   const team = setup.teams[setup.toss.winner].name;
-  return `${team} ne toss jeet kar ${setup.toss.chose === 'bat' ? 'batting' : 'bowling'} chuni`;
+  return `${team} won the toss and chose to ${setup.toss.chose === 'bat' ? 'bat' : 'bowl'}`;
 }
 
 /** A short scorecard for WhatsApp: totals, top batters and bowlers, and the result. */
@@ -36,10 +36,10 @@ export function summaryText(state: MatchState, link?: string, events?: readonly 
     lines.push(
       '',
       r.kind === 'won'
-        ? `🏆 ${setup.teams[r.winner].name} jeet gaye — ${String(r.margin)} ${r.by === 'runs' ? 'run' : 'wicket'} se`
+        ? `🏆 ${setup.teams[r.winner].name} won by ${String(r.margin)} ${r.by === 'runs' ? (r.margin === 1 ? 'run' : 'runs') : r.margin === 1 ? 'wicket' : 'wickets'}`
         : r.kind === 'tie'
-          ? '🤝 Match tie'
-          : 'Match roka gaya',
+          ? '🤝 Match tied'
+          : 'No result',
     );
     const best = playerOfTheMatch(state, 1)[0];
     if (best) lines.push(`🏅 Player of the match: ${best.name} — ${best.reason}`);
@@ -49,14 +49,14 @@ export function summaryText(state: MatchState, link?: string, events?: readonly 
     lines.push(
       '',
       need && state.current.legalBalls > 0
-        ? `🎯 ${team} ko ${String(need.balls)} balls par ${String(need.runs)} run chahiye`
+        ? `🎯 ${team} need ${String(need.runs)} off ${String(need.balls)} balls`
         : `🎯 Target: ${String(state.target)}`,
     );
   }
   // The best few moments, when the events are at hand (match screen).
   if (events?.length) {
     const top = highlightsText(setup, highlights(setup, events), 3).split('\n').slice(1);
-    if (top.length) lines.push('', '⭐ Khaas lamhe', ...top);
+    if (top.length) lines.push('', '⭐ Key moments', ...top);
   }
   if (link) lines.push('', `Live: ${link}`);
   lines.push('', '_Cricket with Moosa_');

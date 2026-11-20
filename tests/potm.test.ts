@@ -62,7 +62,7 @@ describe('player of the match', () => {
     const [best] = playerOfTheMatch(st);
     // A1 opened the bowling in the second innings: three wickets for none.
     expect(best?.player).toBe('A1');
-    expect(best?.reason).toMatch(/aur 3\/0$/);
+    expect(best?.reason).toMatch(/and 3\/0$/);
   });
 
   it('gives the same answer every time', () => {

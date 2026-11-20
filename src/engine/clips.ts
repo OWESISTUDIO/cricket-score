@@ -24,7 +24,7 @@ export interface Moment {
 export function moments(setup: MatchSetup, events: readonly MatchEvent[], times: readonly number[] | undefined, kinds: readonly MomentKind[] = ['six', 'four', 'wicket']): Moment[] {
   if (!times?.length) return [];
   const out: Moment[] = [];
-  for (const it of feed(setup, events, 'ur')) {
+  for (const it of feed(setup, events, 'en')) {
     if (it.kind !== 'ball') continue;
     const kind = it.mark.kind;
     if (kind !== 'six' && kind !== 'four' && kind !== 'wicket') continue;

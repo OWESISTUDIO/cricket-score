@@ -87,7 +87,7 @@ describe('commentary on a retirement', () => {
     const { commentary } = await import('../src/engine/commentary');
     const st = play(mk(), [open, ball(1), ball(0, { wicket: { kind: 'retired', out: 'A2' } })]);
     const [latest] = commentary(st, 1);
-    expect(latest?.text).toBe('A 2 retire ho kar wapas ja rahe hain.');
+    expect(latest?.text).toBe('A 2 retires.');
   });
 });
 
@@ -124,8 +124,8 @@ describe('WhatsApp summary', () => {
     const ev: MatchEvent[] = [open, six, ball(0), ball(0), ball(0), ball(0), ball(0), { type: 'openers', striker: 'B1', nonStriker: 'B2', bowler: 'A1' }, ball(1)];
     const st = play(s, ev);
     const text = summaryText(st, undefined, ev);
-    expect(text).toContain('Team B ko 5 balls par 6 run chahiye');
-    expect(text).toContain('⭐ Khaas lamhe');
+    expect(text).toContain('Team B need 6 off 5 balls');
+    expect(text).toContain('⭐ Key moments');
     expect(text).toContain('chhakka');
   });
 });
@@ -137,8 +137,8 @@ describe('toss', () => {
     expect(battingFirstAfter({ winner: 0, chose: 'bowl' })).toBe(1);
     expect(battingFirstAfter({ winner: 1, chose: 'bowl' })).toBe(0);
     const s = { ...mk({ overs: 1 }), toss: { winner: 0 as const, chose: 'bowl' as const } };
-    expect(tossText(s)).toBe('Team A ne toss jeet kar bowling chuni');
-    expect(summaryText(play(s, [open]))).toContain('🪙 Team A ne toss jeet kar bowling chuni');
+    expect(tossText(s)).toBe('Team A won the toss and chose to bowl');
+    expect(summaryText(play(s, [open]))).toContain('🪙 Team A won the toss and chose to bowl');
     expect(tossText(mk({ overs: 1 }))).toBeNull();
     expect(summaryText(play(mk({ overs: 1 }), [open]))).not.toContain('toss');
   });

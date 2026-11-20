@@ -95,14 +95,14 @@ export function scoreModel(state: MatchState, designId: string, teamColours: [st
     strip: stripFor(state),
     banner: r
       ? r.kind === 'won'
-        ? `${state.setup.teams[r.winner].name} jeet gaye · ${String(r.margin)} ${r.by === 'runs' ? 'run' : 'wicket'} se`
+        ? `${state.setup.teams[r.winner].name} won by ${String(r.margin)} ${r.by === 'runs' ? (r.margin === 1 ? 'run' : 'runs') : r.margin === 1 ? 'wicket' : 'wickets'}`
         : r.kind === 'tie'
-          ? 'Match tie'
-          : 'Match roka gaya'
+          ? 'Match tied'
+          : 'No result'
       : inn.freeHit
         ? 'FREE HIT'
         : need
-          ? `${String(need.runs)} run chahiye · ${String(need.balls)} balls`
+          ? `Need ${String(need.runs)} off ${String(need.balls)}`
           : null,
   };
 }

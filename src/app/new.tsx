@@ -77,15 +77,15 @@ export default function NewMatch() {
   const oversNumber = Number(overs);
   const lineCount = (i: 0 | 1) => players[i]?.split('\n').filter((l) => l.trim()).length ?? 0;
   const errors = {
-    overs: Number.isInteger(oversNumber) && oversNumber >= 1 && oversNumber <= 50 ? undefined : '1 se 50 over likhein.',
+    overs: Number.isInteger(oversNumber) && oversNumber >= 1 && oversNumber <= 50 ? undefined : 'Overs must be 1 to 50.',
     players: [0, 1].map((i) => {
       const n = lineCount(i as 0 | 1);
-      return n === 1 ? 'Kam az kam 2 players likhein, ya khaali chhor dein.' : undefined;
+      return n === 1 ? 'Add at least 2 players, or leave it empty.' : undefined;
     }),
     // Two sides with one name read the same on the score bar; nobody could tell who is batting.
     team:
       (names[0] ?? '').trim() && (names[0] ?? '').trim().toLowerCase() === (names[1] ?? '').trim().toLowerCase()
-        ? 'Dono teams ka naam alag rakhein.'
+        ? 'The two teams need different names.'
         : undefined,
   };
 
@@ -118,27 +118,27 @@ export default function NewMatch() {
         <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: colours[i], alignItems: 'center', justifyContent: 'center' }}>
           <Text style={{ color: readableOn(colours[i]), fontWeight: '800', fontSize: 13 }}>{i === 0 ? 'A' : 'B'}</Text>
         </View>
-        <Text style={{ color: c.text, fontWeight: '800', fontSize: 17 }}>{i === 0 ? 'Pehli team' : 'Doosri team'}</Text>
+        <Text style={{ color: c.text, fontWeight: '800', fontSize: 17 }}>{i === 0 ? 'Team 1' : 'Team 2'}</Text>
       </View>
       <Field
-        label="Team ka naam"
-        placeholder={i === 0 ? 'Maslan: Gurmani Lions' : 'Maslan: City Strikers'}
+        label="Team name"
+        placeholder={i === 0 ? 'e.g. Gurmani Lions' : 'e.g. City Strikers'}
         value={names[i]}
         onChangeText={(t) => setNames((all) => all.map((v, k) => (k === i ? t : v)))}
         error={tried && i === 1 ? errors.team : undefined}
       />
-      <Label>Team ka rang</Label>
+      <Label>Team colour</Label>
       <ColorPicker value={colours[i]} presets={TEAM_COLOURS} onChange={(col) => setColours((cur) => (i === 0 ? [col, cur[1]] : [cur[0], col]))} />
       <Pressable
         onPress={() => setShowPlayers((s) => (i === 0 ? [!s[0], s[1]] : [s[0], !s[1]]))}
         style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: space(4), paddingVertical: 6 }}
       >
         <Ionicons name={showPlayers[i] ? 'chevron-down' : 'chevron-forward'} size={18} color={c.primary} />
-        <Text style={{ color: c.primary, fontWeight: '700' }}>Players ke naam {lineCount(i) ? `(${String(lineCount(i))})` : '(zaroori nahi)'}</Text>
+        <Text style={{ color: c.primary, fontWeight: '700' }}>Players {lineCount(i) ? `(${String(lineCount(i))})` : '(optional)'}</Text>
       </Pressable>
       {showPlayers[i] ? (
         <Field
-          label="Har line par ek naam"
+          label="One name per line"
           placeholder={'Moosa\nAli\nUsman'}
           multiline
           style={{ minHeight: 120, paddingTop: 12, textAlignVertical: 'top' }}
@@ -181,7 +181,7 @@ export default function NewMatch() {
 
         {step === 0 ? (
           <View style={{ gap: space(4) }}>
-            <Title sub="Dono teams ke naam aur rang">Teams</Title>
+            <Title sub="Names and colours">Teams</Title>
             {last ? (
               <Pressable onPress={fillFromLast} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', paddingVertical: 8, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: c.surface, borderWidth: 1, borderColor: c.line }}>
                 <Ionicons name="refresh" size={16} color={c.primary} />
@@ -197,9 +197,9 @@ export default function NewMatch() {
 
         {step === 1 ? (
           <View style={{ gap: space(4) }}>
-            <Title sub="Overs, khiladi aur toss">Match</Title>
+            <Title sub="Overs, players and toss">Match</Title>
             <Card>
-              <Label>Kitne over</Label>
+              <Label>Overs</Label>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: space(3) }}>
                 {['5', '6', '8', '10', '12', '15', '20'].map((o) => {
                   const on = overs === o;
@@ -210,18 +210,18 @@ export default function NewMatch() {
                   );
                 })}
               </View>
-              <Field label="Ya apne over likhein" keyboardType="number-pad" value={overs} onChangeText={(t) => setOvers(t.replace(/[^\d]/g, ''))} error={tried ? errors.overs : undefined} />
-              <Label>Har team mein kitne khiladi</Label>
+              <Field label="Or type the overs" keyboardType="number-pad" value={overs} onChangeText={(t) => setOvers(t.replace(/[^\d]/g, ''))} error={tried ? errors.overs : undefined} />
+              <Label>Players per team</Label>
               <Choice value={count} onChange={setCount} options={[6, 8, 11].map((n) => ({ value: n, label: String(n) }))} />
             </Card>
 
             <Card style={{ gap: space(3) }}>
-              <Text style={{ fontWeight: '800', fontSize: 17 }}>Kaise khelna hai?</Text>
+              <Text style={{ fontWeight: '800', fontSize: 17 }}>How will you play?</Text>
               {(
                 [
-                  ['one', 'phone-portrait', 'Ek phone', 'Isi phone se live (camera) aur scoring'],
-                  ['both', 'videocam', 'Do phone: yeh live + scoring', 'Doosra phone sirf scoring karega'],
-                  ['score', 'create', 'Do phone: yeh sirf scoring', 'Doosra phone camera se live karega (aap ke account par)'],
+                  ['one', 'phone-portrait', 'One phone', 'This phone streams and scores'],
+                  ['both', 'videocam', 'Two phones: this one streams', 'The other phone scores'],
+                  ['score', 'create', 'Two phones: this one scores', 'The other phone streams (on your account)'],
                 ] as const
               ).map(([v, icon, label, sub]) => {
                 const on = phones === v;
@@ -236,7 +236,7 @@ export default function NewMatch() {
                   </Pressable>
                 );
               })}
-              {phones !== 'one' ? <Text style={{ color: c.muted, fontSize: 13 }}>Match bante hi ek code milega. Doosre phone par Home → "Code se judein" → code likhein ya QR scan karein.</Text> : null}
+              {phones !== 'one' ? <Text style={{ color: c.muted, fontSize: 13 }}>You will get a code. On the other phone: Home → Join → enter the code or scan the QR.</Text> : null}
             </Card>
 
             <Card style={{ gap: space(3) }}>
@@ -246,29 +246,29 @@ export default function NewMatch() {
                 style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 14, borderRadius: radius.pill, backgroundColor: c.accentSoft, transform: [{ scale: pressed ? 0.98 : 1 }] })}
               >
                 <Ionicons name="sync-circle" size={20} color={c.accent} />
-                <Text style={{ color: c.accent, fontWeight: '700' }}>Sikka uchhalein</Text>
+                <Text style={{ color: c.accent, fontWeight: '700' }}>Flip the coin</Text>
               </Pressable>
-              <Text style={{ color: c.muted, fontSize: 13, textAlign: 'center' }}>ya khud chunein</Text>
+              <Text style={{ color: c.muted, fontSize: 13, textAlign: 'center' }}>or choose</Text>
               <Choice value={tossWinner} onChange={setTossWinner} options={[{ value: 0, label: names[0]?.trim() || 'Team A' }, { value: 1, label: names[1]?.trim() || 'Team B' }]} />
               <Choice value={tossChose} onChange={setTossChose} options={[{ value: 'bat', label: 'Batting' }, { value: 'bowl', label: 'Bowling' }]} />
               <View style={{ backgroundColor: c.surface2, borderRadius: radius.md, padding: space(3) }}>
                 <Text style={{ fontWeight: '600' }}>
-                  Pehle batting: <Text style={{ color: c.primary, fontWeight: '800' }}>{names[battingFirst]?.trim() || (battingFirst === 0 ? 'Team A' : 'Team B')}</Text>
+                  Batting first: <Text style={{ color: c.primary, fontWeight: '800' }}>{names[battingFirst]?.trim() || (battingFirst === 0 ? 'Team A' : 'Team B')}</Text>
                 </Text>
               </View>
             </Card>
 
             <Card>
               <Pressable onPress={() => setShowRules((v) => !v)} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <Text style={{ fontWeight: '800', fontSize: 17, flex: 1 }}>Aur qawaid</Text>
+                <Text style={{ fontWeight: '800', fontSize: 17, flex: 1 }}>More rules</Text>
                 <Ionicons name={showRules ? 'chevron-up' : 'chevron-down'} size={20} color={c.muted} />
               </Pressable>
               {showRules ? (
                 <View style={{ marginTop: space(4) }}>
-                  <Toggle label="No-ball ke baad free hit" value={freeHit} onChange={setFreeHit} />
-                  <Toggle label="Aakhri batter akela khel sake" value={lastManStands} onChange={setLastManStands} />
-                  <Label>Wide ka run</Label>
-                  <Choice value={wideRuns} onChange={setWideRuns} options={[{ value: 1, label: '1 run' }, { value: 0, label: 'Koi run nahi' }]} />
+                  <Toggle label="Free hit after a no-ball" value={freeHit} onChange={setFreeHit} />
+                  <Toggle label="Last batter can bat alone" value={lastManStands} onChange={setLastManStands} />
+                  <Label>Runs for a wide</Label>
+                  <Choice value={wideRuns} onChange={setWideRuns} options={[{ value: 1, label: '1 run' }, { value: 0, label: 'No run' }]} />
                 </View>
               ) : (
                 <Text style={{ color: c.muted, fontSize: 13, marginTop: 4 }}>
@@ -281,7 +281,7 @@ export default function NewMatch() {
 
         {step === 2 ? (
           <View style={{ gap: space(4) }}>
-            <Title sub="Live video aur link par score aisa dikhega">Design</Title>
+            <Title sub="How the score looks on the live video">Design</Title>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
               {DESIGNS.map((d) => {
                 const on = d.id === designId;
@@ -316,11 +316,11 @@ export default function NewMatch() {
       <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: space(5), paddingTop: space(3), paddingBottom: space(6), backgroundColor: c.surface, borderTopWidth: 1, borderTopColor: c.line, flexDirection: 'row', gap: space(3) }}>
         {step > 0 ? (
           <View style={{ flex: 1 }}>
-            <Button title="Wapas" tone="secondary" onPress={() => setStep(step - 1)} />
+            <Button title="Back" tone="secondary" onPress={() => setStep(step - 1)} />
           </View>
         ) : null}
         <View style={{ flex: 2 }}>
-          <Button title={step < 2 ? 'Aage' : 'Match shuru karein'} onPress={next} />
+          <Button title={step < 2 ? 'Next' : 'Start match'} onPress={next} />
         </View>
       </View>
 

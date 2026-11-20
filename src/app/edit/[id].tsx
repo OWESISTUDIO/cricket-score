@@ -25,7 +25,7 @@ export default function EditMatch() {
   const [note, setNote] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ index: number; ev: BallEvent; over: string; batter?: string } | null>(null);
 
-  const balls = useMemo(() => (match ? feed(match.setup, match.events, 'ur').filter((it) => it.kind === 'ball').reverse() : []), [match]);
+  const balls = useMemo(() => (match ? feed(match.setup, match.events, 'en').filter((it) => it.kind === 'ball').reverse() : []), [match]);
 
   if (!match) {
     return (

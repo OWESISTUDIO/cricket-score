@@ -1,7 +1,7 @@
 import type { BallMark, MatchState } from './types';
 
 /**
- * One line of Roman Urdu commentary per delivery, newest first. Lines rotate by ball number
+ * One line of commentary per delivery, newest first. Lines rotate by ball number
  * so the same event does not read the same way twice in a row.
  */
 const pick = (options: string[], n: number) => options[n % options.length] ?? options[0] ?? '';
@@ -9,21 +9,21 @@ const pick = (options: string[], n: number) => options[n % options.length] ?? op
 function line(b: BallMark, bat: string, bowl: string, n: number): string {
   switch (b.kind) {
     case 'six':
-      return pick([`CHHAKKA! ${bat} ne ${bowl} ki ball maidan se bahar maar di!`, `SIX! ${bat} ka zabardast shot!`, `Upar se 6! ${bowl} sar pakar ke khare hain.`], n);
+      return pick([`SIX! ${bat} sends ${bowl} out of the ground!`, `SIX! What a shot from ${bat}!`, `Over the top for 6!`], n);
     case 'four':
-      return pick([`CHAUKA! ${bat} ka khoobsurat shot boundary tak.`, `FOUR! Gap dhoond liya ${bat} ne.`, `4 run — ${bowl} ki ball seedhi rassi par.`], n);
+      return pick([`FOUR! Lovely shot from ${bat}.`, `FOUR! ${bat} finds the gap.`, `4 runs, off ${bowl}.`], n);
     case 'wicket': {
       // Retiring is not a wicket taken by the bowler.
-      if (b.dismissal === 'retired') return `${bat} retire ho kar wapas ja rahe hain.`;
-      const how = b.dismissal === 'caught' ? 'catch out' : b.dismissal === 'bowled' ? 'bowled' : b.dismissal === 'runout' ? 'run out' : b.dismissal === 'lbw' ? 'LBW' : b.dismissal === 'stumped' ? 'stumped' : 'out';
-      return pick([`OUT! ${bat} ${how} — ${bowl} ko wicket!`, `WICKET! ${bat} wapas pavilion, ${how}.`, `${bowl} ne kaam kar dikhaya — ${bat} ${how}!`], n);
+      if (b.dismissal === 'retired') return `${bat} retires.`;
+      const how = b.dismissal === 'caught' ? 'caught' : b.dismissal === 'bowled' ? 'bowled' : b.dismissal === 'runout' ? 'run out' : b.dismissal === 'lbw' ? 'LBW' : b.dismissal === 'stumped' ? 'stumped' : 'out';
+      return pick([`OUT! ${bat} ${how}. Wicket for ${bowl}!`, `WICKET! ${bat} is ${how}.`, `${bowl} strikes: ${bat} ${how}!`], n);
     }
     case 'extra':
-      return b.label.startsWith('Wd') ? `Wide! ${bowl} ki ball line se bahar.` : b.label.startsWith('Nb') ? `No-ball! Agli ball free hit.` : `${b.label} — extra run.`;
+      return b.label.startsWith('Wd') ? `Wide from ${bowl}.` : b.label.startsWith('Nb') ? `No-ball! Free hit next.` : `${b.label}: extra runs.`;
     case 'dot':
-      return pick([`Dot ball. ${bowl} ki tight bowling.`, `Koi run nahi — ${bat} ne rok di.`, `${bowl} ka dabao barh raha hai.`], n);
+      return pick([`Dot ball. Tight from ${bowl}.`, `No run. ${bat} defends.`, `${bowl} keeps it tight.`], n);
     default:
-      return b.runs === 1 ? `${bat} ne ek run le liya.` : `${String(b.runs)} run — ${bat} ki tez daud.`;
+      return b.runs === 1 ? `${bat} takes a single.` : `${String(b.runs)} runs to ${bat}.`;
   }
 }
 

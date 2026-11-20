@@ -42,7 +42,7 @@ export default function Scoring() {
   if (!match || !state) {
     return (
       <Screen>
-        <Empty emoji="🔎" title="Match nahi mila" text="Shayad delete ho gaya." action={<Button title="Wapas" onPress={() => router.back()} />} />
+        <Empty emoji="🔎" title="Match not found" text="It may have been deleted." action={<Button title="Back" onPress={() => router.back()} />} />
       </Screen>
     );
   }
@@ -67,25 +67,25 @@ export default function Scoring() {
     try {
       if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
         await navigator.clipboard.writeText(url);
-        setNote('Link copy ho gaya — WhatsApp par bhej dein.');
+        setNote('Link copied. Send it on WhatsApp.');
       } else {
         await Share.share({ message: text });
       }
     } catch {
-      setNote(`Share nahi ho saka. Code bata dein: ${match.liveCode}`);
+      setNote(`Could not share. The code is ${match.liveCode}`);
     }
   };
 
   const sheetRows: Array<{ icon: keyof typeof Ionicons.glyphMap; label: string; sub: string; onPress: () => void }> = [
-    { icon: 'create', label: 'Match edit', sub: 'Overs, players ke naam, koi bhi ball badlein', onPress: () => router.push(`/edit/${match.setup.id}` as never) },
-    { icon: 'phone-portrait', label: 'Doosra phone jorein', sub: match.team ? 'Juda hua — code aur camera live' : 'Ek phone live, doosra scoring (ek code se)', onPress: () => setTeamOpen(true) },
-    { icon: 'link', label: 'Live link share karein', sub: 'Log app ya browser mein score dekhein', onPress: () => void share() },
-    { icon: 'qr-code', label: 'QR code', sub: 'Ground par scan karke live dekhein', onPress: () => setQrOpen(true) },
-    { icon: 'desktop', label: 'OBS / Streamlabs', sub: 'Transparent score overlay ka link', onPress: () => setObsOpen(true) },
-    { icon: 'images', label: 'Scorecard tasveerein', sub: 'Khulasa + har team ki batting/bowling, WhatsApp par', onPress: () => setImagesOpen(true) },
-    { icon: 'logo-whatsapp', label: 'Text khulasa', sub: 'Score, chase aur khaas lamhe text mein', onPress: () => void Share.share({ message: summaryText(state, liveUrl(match.liveCode), match.events) }).catch(() => undefined) },
-    { icon: 'star', label: 'Highlights', sub: 'Chauke, chhakke, wickets', onPress: () => router.push({ pathname: '/highlights/[id]' as never, params: { id: match.setup.id } }) },
-    { icon: 'people', label: 'Players ke naam', sub: 'Naam badlein ya jorein', onPress: () => router.push({ pathname: '/players/[id]', params: { id: match.setup.id } }) },
+    { icon: 'create', label: 'Match edit', sub: 'Overs, player names, any ball', onPress: () => router.push(`/edit/${match.setup.id}` as never) },
+    { icon: 'phone-portrait', label: 'Second phone', sub: match.team ? 'On: code and camera' : 'One phone streams, one scores', onPress: () => setTeamOpen(true) },
+    { icon: 'link', label: 'Share live link', sub: 'Anyone can follow the score', onPress: () => void share() },
+    { icon: 'qr-code', label: 'QR code', sub: 'Scan to follow the score', onPress: () => setQrOpen(true) },
+    { icon: 'desktop', label: 'OBS / Streamlabs', sub: 'Score overlay link', onPress: () => setObsOpen(true) },
+    { icon: 'images', label: 'Scorecard images', sub: 'Summary and both innings', onPress: () => setImagesOpen(true) },
+    { icon: 'logo-whatsapp', label: 'Text summary', sub: 'Score and key moments as text', onPress: () => void Share.share({ message: summaryText(state, liveUrl(match.liveCode), match.events) }).catch(() => undefined) },
+    { icon: 'star', label: 'Highlights', sub: 'Fours, sixes, wickets, videos', onPress: () => router.push({ pathname: '/highlights/[id]' as never, params: { id: match.setup.id } }) },
+    { icon: 'people', label: 'Players', sub: 'Rename or add', onPress: () => router.push({ pathname: '/players/[id]', params: { id: match.setup.id } }) },
   ];
 
   return (
@@ -97,8 +97,8 @@ export default function Scoring() {
           headerRight: () => (
             <View style={{ flexDirection: 'row', gap: 4 }}>
               {state.result ? null : <HeaderIcon name="videocam" label="Live camera" onPress={() => router.push(`/camera/${match.setup.id}`)} />}
-              <HeaderIcon name={voice.on ? 'volume-high' : 'volume-mute'} label="Aawaz" active={voice.on} onPress={() => setVoicePrefs({ on: !voice.on })} />
-              <HeaderIcon name="ellipsis-horizontal" label="Aur" onPress={() => setMoreOpen(true)} />
+              <HeaderIcon name={voice.on ? 'volume-high' : 'volume-mute'} label="Commentary" active={voice.on} onPress={() => setVoicePrefs({ on: !voice.on })} />
+              <HeaderIcon name="ellipsis-horizontal" label="More" onPress={() => setMoreOpen(true)} />
             </View>
           ),
         }}
@@ -129,11 +129,11 @@ export default function Scoring() {
       </ScrollView>
       <Modal visible={moreOpen} transparent animationType="slide" onRequestClose={() => setMoreOpen(false)}>
         <View style={{ flex: 1, backgroundColor: 'rgba(10,10,12,0.5)', justifyContent: 'flex-end' }}>
-          <Pressable accessibilityLabel="Band karein" onPress={() => setMoreOpen(false)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+          <Pressable accessibilityLabel="Close" onPress={() => setMoreOpen(false)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
           <View style={{ backgroundColor: c.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28, maxHeight: '85%', maxWidth: 720, width: '100%', alignSelf: 'center' }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: space(5), paddingTop: space(4), paddingBottom: space(2) }}>
-              <Text style={{ fontWeight: '800', fontSize: 18, flex: 1 }}>Match ke options</Text>
-              <Pressable onPress={() => setMoreOpen(false)} hitSlop={10} accessibilityLabel="Band karein">
+              <Text style={{ fontWeight: '800', fontSize: 18, flex: 1 }}>Match options</Text>
+              <Pressable onPress={() => setMoreOpen(false)} hitSlop={10} accessibilityLabel="Close">
                 <Ionicons name="close" size={26} color={c.muted} />
               </Pressable>
             </View>
@@ -158,7 +158,7 @@ export default function Scoring() {
               </Pressable>
             ))}
             <View style={{ height: 1, backgroundColor: c.line, marginVertical: space(3) }} />
-            <Text style={{ fontWeight: '700', marginBottom: space(2) }}>Aawaz wali commentary</Text>
+            <Text style={{ fontWeight: '700', marginBottom: space(2) }}>Voice commentary</Text>
             <VoiceControls />
             </ScrollView>
           </View>
@@ -166,20 +166,20 @@ export default function Scoring() {
       </Modal>
       <Modal visible={obsOpen} transparent animationType="fade" onRequestClose={() => setObsOpen(false)}>
         <View style={{ flex: 1, backgroundColor: 'rgba(10,10,12,0.72)', alignItems: 'center', justifyContent: 'center', padding: space(5) }}>
-          <Pressable accessibilityLabel="Band karein" onPress={() => setObsOpen(false)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+          <Pressable accessibilityLabel="Close" onPress={() => setObsOpen(false)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
           <View style={{ backgroundColor: c.surface, borderRadius: radius.xl, padding: space(6), gap: space(3), maxWidth: 460, width: '100%' }}>
-            <Text style={{ fontWeight: '800', fontSize: 20 }}>OBS / Streamlabs mein score</Text>
-            <Text style={{ color: c.muted }}>Score sirf patti ki shakal mein aayega, baqi sab transparent — camera nahi chhupta. Scoring isi app se hoti rahegi.</Text>
+            <Text style={{ fontWeight: '800', fontSize: 20 }}>Score in OBS / Streamlabs</Text>
+            <Text style={{ color: c.muted }}>Only the score bar shows; the rest is transparent. Keep scoring in this app.</Text>
             <View style={{ backgroundColor: c.surface2, borderRadius: radius.md, padding: space(3) }}>
               <Text selectable style={{ fontWeight: '700', fontSize: 13 }}>{overlayUrl(match.liveCode)}</Text>
             </View>
-            <Button title={obsCopied ? 'Copy ho gaya' : 'Link copy / share karein'} icon={<Ionicons name="copy" size={18} color="#FFFFFF" />} onPress={() => void copyObs()} />
+            <Button title={obsCopied ? 'Copied' : 'Copy / share link'} icon={<Ionicons name="copy" size={18} color="#FFFFFF" />} onPress={() => void copyObs()} />
             <View style={{ gap: 6 }}>
               {[
-                '1. OBS / Streamlabs mein + dabayein → "Browser Source"',
-                '2. URL mein yeh link paste karein',
-                '3. Width 1280, Height 720 rakhein',
-                '4. Score upar chahiye to link ke aakhir mein ?pos=top lagayein',
+                '1. In OBS / Streamlabs press + → "Browser Source"',
+                '2. Paste this link as the URL',
+                '3. Set width 1280, height 720',
+                '4. For the score at the top, add ?pos=top to the link',
               ].map((s) => (
                 <Text key={s} style={{ color: c.text, fontSize: 14 }}>
                   {s}
@@ -187,7 +187,7 @@ export default function Scoring() {
               ))}
             </View>
             <Pressable onPress={() => setObsOpen(false)} style={{ alignSelf: 'center', padding: 6 }}>
-              <Text style={{ color: c.muted, fontWeight: '600' }}>Band karein</Text>
+              <Text style={{ color: c.muted, fontWeight: '600' }}>Close</Text>
             </Pressable>
           </View>
         </View>
@@ -196,15 +196,15 @@ export default function Scoring() {
       <ShareImages visible={imagesOpen} onClose={() => setImagesOpen(false)} state={state} colours={match.teamColours} link={liveUrl(match.liveCode)} />
       <Modal visible={qrOpen} transparent animationType="fade" onRequestClose={() => setQrOpen(false)}>
         <View style={{ flex: 1, backgroundColor: 'rgba(10,10,12,0.72)', alignItems: 'center', justifyContent: 'center', padding: space(5) }}>
-          <Pressable accessibilityLabel="Band karein" onPress={() => setQrOpen(false)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+          <Pressable accessibilityLabel="Close" onPress={() => setQrOpen(false)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
           <View style={{ backgroundColor: c.surface, borderRadius: radius.xl, padding: space(6), alignItems: 'center', gap: space(3), maxWidth: 380, width: '100%' }}>
-            <Text style={{ fontWeight: '800', fontSize: 20 }}>Scan karke live dekhein</Text>
-            <Text style={{ color: c.muted, textAlign: 'center' }}>Phone ka camera QR par rakhein — score khud khul jayega.</Text>
+            <Text style={{ fontWeight: '800', fontSize: 20 }}>Scan to follow live</Text>
+            <Text style={{ color: c.muted, textAlign: 'center' }}>Point a phone camera at the QR to open the score.</Text>
             <QrCode value={liveUrl(match.liveCode)} size={240} />
             <Text style={{ fontWeight: '800', fontSize: 22, letterSpacing: 3 }}>{match.liveCode}</Text>
-            <Button title="Link share karein" icon={<Ionicons name="share-social" size={18} color="#FFFFFF" />} onPress={() => void share()} />
+            <Button title="Share link" icon={<Ionicons name="share-social" size={18} color="#FFFFFF" />} onPress={() => void share()} />
             <Pressable onPress={() => setQrOpen(false)} style={{ padding: 6 }}>
-              <Text style={{ color: c.muted, fontWeight: '600' }}>Band karein</Text>
+              <Text style={{ color: c.muted, fontWeight: '600' }}>Close</Text>
             </Pressable>
           </View>
         </View>

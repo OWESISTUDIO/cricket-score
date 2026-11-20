@@ -32,7 +32,7 @@ describe('commentary feed', () => {
   ]);
 
   it('every ball is there, newest first, with over number and score', () => {
-    const f = feed(setup, first);
+    const f = feed(setup, first, 'ur');
     const balls = f.filter((x) => x.kind === 'ball');
     expect(balls).toHaveLength(12);
     expect(balls[0]).toMatchObject({ over: '1.6', score: '56-0' });
@@ -40,7 +40,7 @@ describe('commentary feed', () => {
   });
 
   it('summarises each over, marks the fifty and the partnership, and the innings break', () => {
-    const f = feed(setup, first);
+    const f = feed(setup, first, 'ur');
     const overs = f.filter((x) => x.kind === 'over');
     expect(overs.map((o) => (o.kind === 'over' ? [o.over, o.runs, o.score] : null))).toEqual([
       [2, 25, '56-0'],
@@ -61,7 +61,7 @@ describe('commentary feed', () => {
       { type: 'bowler', player: 'A2' },
       six, six, ball(0), ball(0), ball(0), ball(0),
     ]);
-    const ur = feed(setup, chase);
+    const ur = feed(setup, chase, 'ur');
     expect(ur[0]).toMatchObject({ kind: 'moment', title: 'NATIJA' });
     const notes = ur.filter((x) => x.kind === 'ball' && x.note).map((x) => (x.kind === 'ball' ? x.note : ''));
     expect(notes.some((n) => /balls par \d+ chahiye/.test(n ?? ''))).toBe(true);
