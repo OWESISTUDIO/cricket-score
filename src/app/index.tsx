@@ -169,8 +169,9 @@ export default function Home() {
       )}
 
       <Modal visible={watchOpen} transparent animationType="fade" onRequestClose={() => setWatchOpen(false)}>
-        <Pressable onPress={() => setWatchOpen(false)} style={{ flex: 1, backgroundColor: 'rgba(10,10,12,0.55)', justifyContent: 'center', padding: space(5) }}>
-          <Pressable onPress={() => undefined} style={{ backgroundColor: c.surface, borderRadius: radius.xl, padding: space(5), gap: space(3), maxWidth: 420, width: '100%', alignSelf: 'center' }}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(10,10,12,0.55)', justifyContent: 'center', padding: space(5) }}>
+          <Pressable accessibilityLabel="Band karein" onPress={() => setWatchOpen(false)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+          <View style={{ backgroundColor: c.surface, borderRadius: radius.xl, padding: space(5), gap: space(3), maxWidth: 420, width: '100%', alignSelf: 'center' }}>
             <Text style={{ fontWeight: '800', fontSize: 20 }}>Live match dekhein</Text>
             <Text style={{ color: c.muted }}>6 harf ka code: score dekhein. Lamba (16 harf) code: team ka doosra phone ban kar judein.</Text>
       <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 }}>
@@ -192,8 +193,8 @@ export default function Home() {
           <Text style={{ color: canGo ? '#FFFFFF' : c.muted, fontWeight: '700' }}>{join ? 'Judein' : 'Dekhein'}</Text>
         </Pressable>
       </Card>
-          </Pressable>
-        </Pressable>
+          </View>
+        </View>
       </Modal>
 
       <View style={{ flexDirection: 'row', gap: space(3), marginBottom: space(2) }}>

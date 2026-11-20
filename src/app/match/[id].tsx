@@ -77,6 +77,7 @@ export default function Scoring() {
   };
 
   const sheetRows: Array<{ icon: keyof typeof Ionicons.glyphMap; label: string; sub: string; onPress: () => void }> = [
+    { icon: 'create', label: 'Match edit', sub: 'Overs, players ke naam, koi bhi ball badlein', onPress: () => router.push(`/edit/${match.setup.id}` as never) },
     { icon: 'phone-portrait', label: 'Doosra phone jorein', sub: match.team ? 'Juda hua — code aur camera live' : 'Ek phone live, doosra scoring (ek code se)', onPress: () => setTeamOpen(true) },
     { icon: 'link', label: 'Live link share karein', sub: 'Log app ya browser mein score dekhein', onPress: () => void share() },
     { icon: 'qr-code', label: 'QR code', sub: 'Ground par scan karke live dekhein', onPress: () => setQrOpen(true) },
@@ -127,8 +128,9 @@ export default function Scoring() {
         </Text>
       </ScrollView>
       <Modal visible={moreOpen} transparent animationType="slide" onRequestClose={() => setMoreOpen(false)}>
-        <Pressable onPress={() => setMoreOpen(false)} style={{ flex: 1, backgroundColor: 'rgba(10,10,12,0.5)', justifyContent: 'flex-end' }}>
-          <Pressable onPress={() => undefined} style={{ backgroundColor: c.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28, maxHeight: '85%', maxWidth: 720, width: '100%', alignSelf: 'center' }}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(10,10,12,0.5)', justifyContent: 'flex-end' }}>
+          <Pressable accessibilityLabel="Band karein" onPress={() => setMoreOpen(false)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+          <View style={{ backgroundColor: c.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28, maxHeight: '85%', maxWidth: 720, width: '100%', alignSelf: 'center' }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: space(5), paddingTop: space(4), paddingBottom: space(2) }}>
               <Text style={{ fontWeight: '800', fontSize: 18, flex: 1 }}>Match ke options</Text>
               <Pressable onPress={() => setMoreOpen(false)} hitSlop={10} accessibilityLabel="Band karein">
@@ -159,12 +161,13 @@ export default function Scoring() {
             <Text style={{ fontWeight: '700', marginBottom: space(2) }}>Aawaz wali commentary</Text>
             <VoiceControls />
             </ScrollView>
-          </Pressable>
-        </Pressable>
+          </View>
+        </View>
       </Modal>
       <Modal visible={obsOpen} transparent animationType="fade" onRequestClose={() => setObsOpen(false)}>
-        <Pressable onPress={() => setObsOpen(false)} style={{ flex: 1, backgroundColor: 'rgba(10,10,12,0.72)', alignItems: 'center', justifyContent: 'center', padding: space(5) }}>
-          <Pressable onPress={() => undefined} style={{ backgroundColor: c.surface, borderRadius: radius.xl, padding: space(6), gap: space(3), maxWidth: 460, width: '100%' }}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(10,10,12,0.72)', alignItems: 'center', justifyContent: 'center', padding: space(5) }}>
+          <Pressable accessibilityLabel="Band karein" onPress={() => setObsOpen(false)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+          <View style={{ backgroundColor: c.surface, borderRadius: radius.xl, padding: space(6), gap: space(3), maxWidth: 460, width: '100%' }}>
             <Text style={{ fontWeight: '800', fontSize: 20 }}>OBS / Streamlabs mein score</Text>
             <Text style={{ color: c.muted }}>Score sirf patti ki shakal mein aayega, baqi sab transparent — camera nahi chhupta. Scoring isi app se hoti rahegi.</Text>
             <View style={{ backgroundColor: c.surface2, borderRadius: radius.md, padding: space(3) }}>
@@ -186,14 +189,15 @@ export default function Scoring() {
             <Pressable onPress={() => setObsOpen(false)} style={{ alignSelf: 'center', padding: 6 }}>
               <Text style={{ color: c.muted, fontWeight: '600' }}>Band karein</Text>
             </Pressable>
-          </Pressable>
-        </Pressable>
+          </View>
+        </View>
       </Modal>
       <TeamSheet match={match} visible={teamOpen} onClose={() => setTeamOpen(false)} />
       <ShareImages visible={imagesOpen} onClose={() => setImagesOpen(false)} state={state} colours={match.teamColours} link={liveUrl(match.liveCode)} />
       <Modal visible={qrOpen} transparent animationType="fade" onRequestClose={() => setQrOpen(false)}>
-        <Pressable onPress={() => setQrOpen(false)} style={{ flex: 1, backgroundColor: 'rgba(10,10,12,0.72)', alignItems: 'center', justifyContent: 'center', padding: space(5) }}>
-          <Pressable onPress={() => undefined} style={{ backgroundColor: c.surface, borderRadius: radius.xl, padding: space(6), alignItems: 'center', gap: space(3), maxWidth: 380, width: '100%' }}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(10,10,12,0.72)', alignItems: 'center', justifyContent: 'center', padding: space(5) }}>
+          <Pressable accessibilityLabel="Band karein" onPress={() => setQrOpen(false)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+          <View style={{ backgroundColor: c.surface, borderRadius: radius.xl, padding: space(6), alignItems: 'center', gap: space(3), maxWidth: 380, width: '100%' }}>
             <Text style={{ fontWeight: '800', fontSize: 20 }}>Scan karke live dekhein</Text>
             <Text style={{ color: c.muted, textAlign: 'center' }}>Phone ka camera QR par rakhein — score khud khul jayega.</Text>
             <QrCode value={liveUrl(match.liveCode)} size={240} />
@@ -202,8 +206,8 @@ export default function Scoring() {
             <Pressable onPress={() => setQrOpen(false)} style={{ padding: 6 }}>
               <Text style={{ color: c.muted, fontWeight: '600' }}>Band karein</Text>
             </Pressable>
-          </Pressable>
-        </Pressable>
+          </View>
+        </View>
       </Modal>
     </View>
   );

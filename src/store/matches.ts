@@ -166,6 +166,54 @@ export async function updateLook(id: string, look: Partial<Pick<StoredMatch, 'de
   await save({ ...m, ...look, updatedAt: Math.max(Date.now(), m.updatedAt + 1) });
 }
 
+/**
+ * The first problem in a whole run of events (each checked against the state before it), or null
+ * when every one is allowed. One replay pass: each step's state checks the next event.
+ */
+export function sequenceProblem(setup: MatchSetup, events: readonly MatchEvent[]): string | null {
+  if (events.length === 0) return null;
+  let problem = problemWith(replay(setup, []), events[0] as MatchEvent);
+  let i = 0;
+  replay(setup, events, (st) => {
+    i++;
+    if (!problem && i < events.length) problem = problemWith(st, events[i] as MatchEvent);
+  });
+  return problem;
+}
+
+/**
+ * Replaces one recorded event (a ball fixed after the fact), or removes it when `next` is null.
+ * Every later ball is checked again; if the change would make any of them wrong, nothing changes
+ * and the reason is returned.
+ */
+export async function editEvent(id: string, index: number, next: MatchEvent | null): Promise<string | null> {
+  const m = matches.get(id);
+  if (!m) return 'Match nahi mila.';
+  if (index < 0 || index >= m.events.length) return 'Yeh ball nahi mili.';
+  const events = [...m.events];
+  if (next) events[index] = next;
+  else events.splice(index, 1);
+  const problem = sequenceProblem(m.setup, events);
+  if (problem) return `Yeh badlaav nahi ho sakta: ${problem}`;
+  await save({ ...m, events, updatedAt: Math.max(Date.now(), m.updatedAt + 1) });
+  return null;
+}
+
+/** Changes the overs of a match already started; never fewer than are already bowled. */
+export async function setOvers(id: string, overs: number): Promise<string | null> {
+  const m = matches.get(id);
+  if (!m) return 'Match nahi mila.';
+  if (!Number.isInteger(overs) || overs < 1 || overs > 100) return 'Overs 1 se 100 tak.';
+  const setup = { ...m.setup, overs };
+  const bpo = setup.rules.ballsPerOver;
+  const most = Math.max(0, ...stateOf(m).innings.map((inn) => inn.legalBalls));
+  if (most > overs * bpo) return `Itne over pehle hi ho chuke hain (${String(Math.ceil(most / bpo))}). Is se kam nahi ho sakte.`;
+  const problem = sequenceProblem(setup, m.events);
+  if (problem) return `Overs nahi badle: ${problem}`;
+  await save({ ...m, setup, updatedAt: Math.max(Date.now(), m.updatedAt + 1) });
+  return null;
+}
+
 /** Turns a second phone on (with this phone's part) or off for a match. */
 export async function setTeam(id: string, team: StoredMatch['team'] | null): Promise<void> {
   const m = matches.get(id);

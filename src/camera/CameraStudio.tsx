@@ -338,8 +338,9 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
       ) : null}
 
       <Modal visible={graphicsOpen} transparent animationType="slide" supportedOrientations={['portrait', 'landscape']} onRequestClose={() => setGraphicsOpen(false)}>
-        <Pressable onPress={() => setGraphicsOpen(false)} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' }}>
-          <Pressable onPress={() => undefined} style={{ backgroundColor: '#FFF', borderTopLeftRadius: 22, borderTopRightRadius: 22, maxHeight: '90%', width: '100%', maxWidth: 640, alignSelf: 'center' }}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' }}>
+          <Pressable accessibilityLabel="Band karein" onPress={() => setGraphicsOpen(false)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+          <View style={{ backgroundColor: '#FFF', borderTopLeftRadius: 22, borderTopRightRadius: 22, maxHeight: '90%', width: '100%', maxWidth: 640, alignSelf: 'center' }}>
             <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: insets.bottom + 24, gap: 14 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                 <Text style={{ fontWeight: '800', fontSize: 20, flex: 1 }}>Live par graphics</Text>
@@ -372,13 +373,14 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
                 />
               </Group>
             </ScrollView>
-          </Pressable>
-        </Pressable>
+          </View>
+        </View>
       </Modal>
 
       <Modal visible={settings} transparent animationType="slide" supportedOrientations={['portrait', 'landscape']} onRequestClose={() => setSettings(false)}>
-        <Pressable onPress={() => setSettings(false)} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' }}>
-          <Pressable onPress={() => undefined} style={{ backgroundColor: '#FFF', borderTopLeftRadius: 22, borderTopRightRadius: 22, maxHeight: '90%', width: '100%', maxWidth: 640, alignSelf: 'center' }}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' }}>
+          <Pressable accessibilityLabel="Band karein" onPress={() => setSettings(false)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+          <View style={{ backgroundColor: '#FFF', borderTopLeftRadius: 22, borderTopRightRadius: 22, maxHeight: '90%', width: '100%', maxWidth: 640, alignSelf: 'center' }}>
             <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: insets.bottom + 24, gap: 18 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                 <Text style={{ fontWeight: '800', fontSize: 20, flex: 1 }}>Live ki settings</Text>
@@ -471,6 +473,12 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
                 </Group>
               )}
 
+              {remote ? null : (
+                <Group title="Match">
+                  <Action icon="create" label="Match edit: overs, players ke naam, koi bhi ball" onPress={() => { setSettings(false); router.push(`/edit/${match.setup.id}` as never); }} />
+                </Group>
+              )}
+
               <Group title="Links share karein" note="Yeh sirf aap ko dikhte hain, live video mein nahi.">
                 {watch[0] ? <Action icon="logo-youtube" label="YouTube live ka link" onPress={() => void Share.share({ message: watch[0] })} /> : null}
                 {watch[1] ? <Action icon="logo-facebook" label="Facebook live ka link" onPress={() => void Share.share({ message: watch[1] })} /> : null}
@@ -482,8 +490,8 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
                 {remote ? <Action icon="key" label={`Juda hua code: ${remote.code}`} onPress={() => void Share.share({ message: remote.code })} /> : null}
               </Group>
             </ScrollView>
-          </Pressable>
-        </Pressable>
+          </View>
+        </View>
       </Modal>
 
       <Modal visible={whereOpen} transparent animationType="fade" supportedOrientations={['portrait', 'landscape']} onRequestClose={() => setWhereOpen(false)}>

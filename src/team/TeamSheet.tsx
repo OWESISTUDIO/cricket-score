@@ -43,8 +43,9 @@ export function TeamSheet({ match, visible, onClose }: { match: StoredMatch; vis
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable onPress={onClose} style={{ flex: 1, backgroundColor: 'rgba(10,10,12,0.55)', justifyContent: 'flex-end' }}>
-        <Pressable onPress={() => undefined} style={{ backgroundColor: c.surface, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, maxHeight: '92%' }}>
+      <View style={{ flex: 1, backgroundColor: 'rgba(10,10,12,0.55)', justifyContent: 'flex-end' }}>
+        <Pressable accessibilityLabel="Band karein" onPress={onClose} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+        <View style={{ backgroundColor: c.surface, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, maxHeight: '92%' }}>
           <ScrollView contentContainerStyle={{ padding: space(5), paddingBottom: insets.bottom + space(10), gap: space(4) }}>
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
               <Text style={{ fontWeight: '800', fontSize: 20, flex: 1 }}>Doosra phone jorein</Text>
@@ -102,8 +103,8 @@ export function TeamSheet({ match, visible, onClose }: { match: StoredMatch; vis
               </Pressable>
             ) : null}
           </ScrollView>
-        </Pressable>
-      </Pressable>
+        </View>
+      </View>
     </Modal>
   );
 }
