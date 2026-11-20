@@ -149,7 +149,7 @@ export function VoiceControls() {
         <>
           {chip(p.lang === 'ur', 'Urdu', () => setVoicePrefs({ lang: 'ur' }))}
           {chip(p.lang === 'en', 'English', () => setVoicePrefs({ lang: 'en' }))}
-          {chip(p.everyBall, 'Har ball', () => setVoicePrefs({ everyBall: !p.everyBall }))}
+          {chip(p.everyBall, 'Every ball', () => setVoicePrefs({ everyBall: !p.everyBall }))}
           {chip(p.crowd, 'Crowd', () => setVoicePrefs({ crowd: !p.crowd }), 'people')}
         </>
       ) : null}

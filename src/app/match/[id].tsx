@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { Choices, Group, Row, Toggle as RowToggle } from '@/ui/SettingsKit';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Modal, Platform, Pressable, ScrollView, Share, View } from 'react-native';
@@ -77,16 +78,16 @@ export default function Scoring() {
     }
   };
 
-  const sheetRows: Array<{ icon: keyof typeof Ionicons.glyphMap; label: string; sub: string; onPress: () => void }> = [
-    { icon: 'create', label: 'Match edit', sub: 'Overs, player names, any ball', onPress: () => router.push(`/edit/${match.setup.id}` as never) },
-    { icon: 'phone-portrait', label: 'Second phone', sub: match.team ? 'On: code and camera' : 'One phone streams, one scores', onPress: () => setTeamOpen(true) },
-    { icon: 'link', label: 'Share live link', sub: 'Anyone can follow the score', onPress: () => void share() },
-    { icon: 'qr-code', label: 'QR code', sub: 'Scan to follow the score', onPress: () => setQrOpen(true) },
-    { icon: 'desktop', label: 'OBS / Streamlabs', sub: 'Score overlay link', onPress: () => setObsOpen(true) },
-    { icon: 'images', label: 'Scorecard images', sub: 'Summary and both innings', onPress: () => setImagesOpen(true) },
-    { icon: 'logo-whatsapp', label: 'Text summary', sub: 'Score and key moments as text', onPress: () => void Share.share({ message: summaryText(state, liveUrl(match.liveCode), match.events) }).catch(() => undefined) },
-    { icon: 'star', label: 'Highlights', sub: 'Fours, sixes, wickets, videos', onPress: () => router.push({ pathname: '/highlights/[id]' as never, params: { id: match.setup.id } }) },
-    { icon: 'people', label: 'Players', sub: 'Rename or add', onPress: () => router.push({ pathname: '/players/[id]', params: { id: match.setup.id } }) },
+  const sheetRows: Array<{ key: string; icon: keyof typeof Ionicons.glyphMap; colour: string; label: string; sub: string; onPress: () => void }> = [
+    { key: 'link', icon: 'link', colour: '#2F6FE4', label: 'Live score link', sub: 'Anyone can follow the score', onPress: () => void share() },
+    { key: 'qr', icon: 'qr-code', colour: '#101B3A', label: 'QR code', sub: 'Scan to follow the score', onPress: () => setQrOpen(true) },
+    { key: 'obs', icon: 'desktop', colour: '#6C4BD8', label: 'OBS / Streamlabs', sub: 'Score overlay for a computer stream', onPress: () => setObsOpen(true) },
+    { key: 'images', icon: 'images', colour: '#E08A1E', label: 'Scorecard images', sub: 'Summary and both innings', onPress: () => setImagesOpen(true) },
+    { key: 'text', icon: 'logo-whatsapp', colour: '#1E7A4C', label: 'Text summary', sub: 'Score and key moments as text', onPress: () => void Share.share({ message: summaryText(state, liveUrl(match.liveCode), match.events) }).catch(() => undefined) },
+    { key: 'highlights', icon: 'star', colour: '#D4A017', label: 'Highlights', sub: 'Fours, sixes, wickets, videos', onPress: () => router.push({ pathname: '/highlights/[id]' as never, params: { id: match.setup.id } }) },
+    { key: 'edit', icon: 'create', colour: c.primary, label: 'Edit match', sub: 'Overs, player names, any ball', onPress: () => router.push(`/edit/${match.setup.id}` as never) },
+    { key: 'players', icon: 'people', colour: '#2F6FE4', label: 'Players', sub: 'Rename or add', onPress: () => router.push({ pathname: '/players/[id]', params: { id: match.setup.id } }) },
+    { key: 'phone', icon: 'phone-portrait', colour: '#101B3A', label: 'Second phone', sub: match.team ? 'On: code and camera' : 'One phone films, one scores', onPress: () => setTeamOpen(true) },
   ];
 
   return (
@@ -134,36 +135,48 @@ export default function Scoring() {
       <Modal visible={moreOpen} transparent animationType="slide" onRequestClose={() => setMoreOpen(false)}>
         <View style={{ flex: 1, backgroundColor: 'rgba(10,10,12,0.5)', justifyContent: 'flex-end' }}>
           <Pressable accessibilityLabel="Close" onPress={() => setMoreOpen(false)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
-          <View style={{ backgroundColor: c.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28, maxHeight: '85%', maxWidth: 720, width: '100%', alignSelf: 'center' }}>
+          <View style={{ backgroundColor: c.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28, maxHeight: '88%', maxWidth: 720, width: '100%', alignSelf: 'center', overflow: 'hidden' }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: space(5), paddingTop: space(4), paddingBottom: space(2) }}>
-              <Text style={{ fontWeight: '800', fontSize: 18, flex: 1 }}>Match options</Text>
+              <Text style={{ fontWeight: '800', fontSize: 19, flex: 1 }}>Match</Text>
               <Pressable onPress={() => setMoreOpen(false)} hitSlop={10} accessibilityLabel="Close">
                 <Ionicons name="close" size={26} color={c.muted} />
               </Pressable>
             </View>
-            <ScrollView contentContainerStyle={{ paddingHorizontal: space(5), paddingBottom: space(10) }}>
-            {sheetRows.map((r) => (
-              <Pressable
-                key={r.label}
-                onPress={() => {
-                  setMoreOpen(false);
-                  r.onPress();
-                }}
-                style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12, opacity: pressed ? 0.6 : 1 })}
-              >
-                <View style={{ width: 42, height: 42, borderRadius: 14, backgroundColor: c.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
-                  <Ionicons name={r.icon} size={20} color={c.primary} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={{ fontWeight: '700', fontSize: 15 }}>{r.label}</Text>
-                  <Text style={{ color: c.muted, fontSize: 12 }}>{r.sub}</Text>
-                </View>
-                <Ionicons name="chevron-forward" size={18} color={c.muted} />
-              </Pressable>
-            ))}
-            <View style={{ height: 1, backgroundColor: c.line, marginVertical: space(3) }} />
-            <Text style={{ fontWeight: '700', marginBottom: space(2) }}>Voice commentary</Text>
-            <VoiceControls />
+            <ScrollView contentContainerStyle={{ paddingHorizontal: space(4), paddingBottom: space(10), paddingTop: space(2) }}>
+              {/* Grouped like Settings: share, pictures and text, the match itself, the voice. */}
+              {SHEET_GROUPS.map((g) => (
+                <Group key={g.title} title={g.title}>
+                  {g.keys.map((k, i) => {
+                    const r = sheetRows.find((x) => x.key === k);
+                    if (!r) return null;
+                    return (
+                      <Row
+                        key={r.key}
+                        first={i === 0}
+                        icon={r.icon}
+                        colour={r.colour}
+                        title={r.label}
+                        sub={r.sub}
+                        onPress={() => {
+                          setMoreOpen(false);
+                          r.onPress();
+                        }}
+                      />
+                    );
+                  })}
+                </Group>
+              ))}
+              <Group title="Voice commentary">
+                <Row first icon="megaphone-outline" colour="#E08A1E" title="Commentary" right={<RowToggle value={voice.on} onChange={(v) => setVoicePrefs({ on: v })} />} />
+                {voice.on ? (
+                  <>
+                    <Row icon="language-outline" colour="#2F6FE4" title="Language" right={<Choices compact value={voice.lang} options={[['ur', 'Urdu'], ['en', 'English']]} onChange={(v) => setVoicePrefs({ lang: v })} />} />
+                    <Row icon="repeat-outline" colour="#6C4BD8" title="Every ball" sub="Off: only 4s, 6s and wickets" right={<RowToggle value={voice.everyBall} onChange={(v) => setVoicePrefs({ everyBall: v })} />} />
+                    <Row icon="people-outline" colour="#1E7A4C" title="Crowd cheer" right={<RowToggle value={voice.crowd} onChange={(v) => setVoicePrefs({ crowd: v })} />} />
+                  </>
+                ) : null}
+                <Row icon="mic-outline" colour={c.primary} title="Record my voice" sub="Your own words for each moment" onPress={() => { setMoreOpen(false); router.push('/voice' as never); }} />
+              </Group>
             </ScrollView>
           </View>
         </View>
@@ -216,6 +229,12 @@ export default function Scoring() {
     </View>
   );
 }
+
+const SHEET_GROUPS = [
+  { title: 'Share', keys: ['link', 'qr', 'obs'] },
+  { title: 'Pictures and text', keys: ['images', 'text', 'highlights'] },
+  { title: 'Match', keys: ['edit', 'players', 'phone'] },
+];
 
 function HeaderIcon({ name, label, onPress, active }: { name: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void; active?: boolean }) {
   const c = useColors();

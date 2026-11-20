@@ -380,59 +380,42 @@ function WicketSheet({
   );
 }
 
-/** "Ali Khan" → "AK"; a numbered default name keeps its number: "Player 10" → "10". */
-const initialsOf = (n: string) => {
-  const number = /^player\s+(\d+)$/i.exec(n.trim())?.[1];
-  if (number) return number;
-  return (
-    n
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((w) => w[0]?.toUpperCase() ?? '')
-      .join('') || '?'
-  );
-};
-
-/** Players as a grid of tiles — round initials and the full name — three to a row on a phone. */
+/** Players as a tidy two-column list: number and name on one line, one tap each. */
 function PlayerGrid({ players, value, onPick, exclude }: { players: Array<{ id: PlayerId; name: string }>; value?: string; onPick: (id: PlayerId) => void; exclude?: string[] }) {
   const c = useColors();
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-      {players
-        .filter((p) => !exclude?.includes(p.id))
-        .map((p) => {
-          const on = p.id === value;
-          return (
-            <Pressable
-              key={p.id}
-              accessibilityRole="button"
-              accessibilityLabel={p.name}
-              onPress={() => onPick(p.id)}
-              style={({ pressed }) => ({
-                flexBasis: '30%',
-                flexGrow: 1,
-                maxWidth: '33%',
-                alignItems: 'center',
-                gap: 6,
-                paddingVertical: 12,
-                paddingHorizontal: 6,
-                borderRadius: radius.lg,
-                backgroundColor: on ? c.primarySoft : c.surface,
-                borderWidth: 1.5,
-                borderColor: on ? c.primary : c.line,
-                transform: [{ scale: pressed ? 0.96 : 1 }],
-              })}
-            >
-              <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: on ? c.primary : c.surface2, alignItems: 'center', justifyContent: 'center' }}>
-                <Text style={{ color: on ? c.onPrimary : c.text, fontWeight: '700', fontSize: 14 }}>{initialsOf(p.name)}</Text>
-              </View>
-              <Text style={{ color: c.text, fontWeight: on ? '700' : '500', fontSize: 13, textAlign: 'center' }} numberOfLines={2}>
-                {p.name}
-              </Text>
-            </Pressable>
-          );
-        })}
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 8 }}>
+      {players.map((p, i) => {
+        if (exclude?.includes(p.id)) return null;
+        const on = p.id === value;
+        return (
+          <Pressable
+            key={p.id}
+            accessibilityRole="button"
+            accessibilityLabel={p.name}
+            onPress={() => onPick(p.id)}
+            style={({ pressed }) => ({
+              width: '48.5%',
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 10,
+              paddingVertical: 10,
+              paddingHorizontal: 10,
+              borderRadius: radius.md,
+              backgroundColor: on ? c.primarySoft : pressed ? c.surface2 : c.bg,
+              borderWidth: 1,
+              borderColor: on ? c.primary : c.line,
+            })}
+          >
+            <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: on ? c.primary : c.surface2, alignItems: 'center', justifyContent: 'center' }}>
+              <Text style={{ color: on ? c.onPrimary : c.muted, fontWeight: '800', fontSize: 12 }}>{i + 1}</Text>
+            </View>
+            <Text style={{ flex: 1, color: c.text, fontWeight: on ? '800' : '600', fontSize: 14 }} numberOfLines={1}>
+              {p.name}
+            </Text>
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
@@ -512,7 +495,10 @@ function PickOpeners({ state, onDone }: { state: MatchState; onDone: (e: MatchEv
       ) : null}
       {step < 3 ? (
         <>
-          <Text style={{ color: c.text, fontSize: 20, fontWeight: '800' }}>{questions[step]}</Text>
+          <View style={{ gap: 2 }}>
+            <Text style={{ color: c.text, fontSize: 20, fontWeight: '800' }}>{questions[step]}</Text>
+            <Text style={{ color: c.muted, fontSize: 13 }}>{step < 2 ? `${state.setup.teams[inn.batting].name} batting` : `${state.setup.teams[inn.batting === 0 ? 1 : 0].name} bowling`}</Text>
+          </View>
           {step === 0 ? <PlayerGrid players={batting} onPick={setStriker} /> : null}
           {step === 1 ? <PlayerGrid players={batting} onPick={setNonStriker} exclude={[striker]} /> : null}
           {step === 2 ? <PlayerGrid players={bowling} onPick={setBowler} /> : null}
