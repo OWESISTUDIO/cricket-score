@@ -58,6 +58,35 @@ export function LiveCard({ m, width, compact }: { m: StoredMatch; width: number 
   const sides: Array<0 | 1> = [m.setup.battingFirst, m.setup.battingFirst === 0 ? 1 : 0];
   const chips = started ? scoreModel(st, m.designId, m.teamColours).chips : [];
 
+  // The short form used in lists: who plays whom, how many overs, the score; a tap opens it.
+  if (compact) {
+    const t0 = m.setup.teams[sides[0]];
+    const t1 = m.setup.teams[sides[1]];
+    return (
+      <Squish onPress={() => router.push(`/match/${m.setup.id}`)} box={{ width }} scaleTo={0.98} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#101B3A', borderRadius: 18, paddingHorizontal: space(4), paddingVertical: 14 }}>
+        <View style={{ width: 4, alignSelf: 'stretch', borderRadius: 2, backgroundColor: m.teamColours[inn.batting] }} />
+        <View style={{ flex: 1, gap: 3 }}>
+          <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 15 }} numberOfLines={1}>
+            {t0.name} <Text style={{ color: 'rgba(255,255,255,0.5)', fontWeight: '600' }}>vs</Text> {t1.name}
+          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <View style={styles.livePill}>
+              <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: '#FFF' }} />
+              <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 10, letterSpacing: 1 }}>LIVE</Text>
+            </View>
+            <Text style={{ color: 'rgba(255,255,255,0.65)', fontSize: 12, fontWeight: '600' }}>{m.setup.overs} overs</Text>
+          </View>
+        </View>
+        {started ? (
+          <Text style={{ color: '#FFF', fontWeight: '900', fontSize: 18 }}>
+            {inn.runs}/{inn.wickets}
+          </Text>
+        ) : null}
+        <Ionicons name="chevron-forward" size={18} color="rgba(255,255,255,0.6)" />
+      </Squish>
+    );
+  }
+
   return (
     <LinearGradient colors={['#14224A', '#0B1226']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ width, borderRadius: 24, overflow: 'hidden' }}>
       <LinearGradient colors={[m.teamColours[sides[0]], m.teamColours[sides[1]]]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ height: 5 }} />
