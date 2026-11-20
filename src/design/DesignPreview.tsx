@@ -146,56 +146,153 @@ const back = (v: number) => {
   return 1 + (c1 + 1) * (v - 1) ** 3 + c1 * (v - 1) ** 2;
 };
 
-/** The live's moment animations, shortened for the preview (drawn in the 1280×720 frame). */
+const eIn = (v: number) => {
+  'worklet';
+  return v * v * v;
+};
+const eInOut = (v: number) => {
+  'worklet';
+  return v < 0.5 ? 4 * v * v * v : 1 - (-2 * v + 2) ** 3 / 2;
+};
+
+// SIX: where the bat meets the ball, and where the ball leaves the screen.
+const HX = 307;
+const HY = 533;
+const OUTX = 1480;
+const OUTY = -200;
+const TRAIL_ANGLE = (Math.atan2(OUTY - HY, OUTX - HX) * 180) / Math.PI;
+const TRAIL_LEN = Math.hypot(OUTX - HX, OUTY - HY);
+// FOUR: the ground line and the rope.
+const GY = 576;
+const ROPE_X = 1010;
+
+/** The live's moment animations, for the preview (drawn in the 1280×720 frame). */
 function Moment({ kind, t, colour }: { kind: Kind; t: SharedValue<number>; colour: string }) {
-  // Covering pieces: SIX closes two slanted halves; FOUR floods a wave; WICKET drops a red veil.
+  const six = kind === 'six';
+  const four = kind === 'four';
+  const wicket = kind === 'wicket';
+
+  // ---- SIX: the bat swings, the ball comes in and flies out up a gold line ----
+  const batS = useAnimatedStyle(() => {
+    const v = t.value;
+    const sw = eInOut(seg(v, 0, 0.4));
+    return { opacity: six ? 1 - seg(v, 0.45, 0.62) : 0, transform: [{ translateY: 140 }, { rotate: `${String(-77 + sw * 109)}deg` }, { translateY: -140 }] };
+  });
+  const ballIn = useAnimatedStyle(() => {
+    const v = t.value;
+    const k = eIn(seg(v, 0, 0.32));
+    const x = 704 + (HX - 704) * k;
+    const y = 302 + (HY - 302) * k;
+    const s = 0.27 + 0.73 * k;
+    return { opacity: six && v < 0.32 ? 1 : 0, transform: [{ translateX: x - 30 }, { translateY: y - 30 }, { scale: s }] };
+  });
+  const ballOut = useAnimatedStyle(() => {
+    const v = t.value;
+    const f = seg(v, 0.32, 0.8);
+    const k = eIn(f);
+    return { opacity: six && f > 0 && f < 1 ? 1 : 0, transform: [{ translateX: HX + (OUTX - HX) * k - 30 }, { translateY: HY + (OUTY - HY) * k - 30 }, { scale: 1 + 5 * k }] };
+  });
+  const trail = useAnimatedStyle(() => {
+    const v = t.value;
+    const f = seg(v, 0.32, 0.8);
+    return { opacity: six && f > 0 && v < 1.0 ? 1 - seg(v, 0.8, 1.0) : 0, transform: [{ rotate: `${String(TRAIL_ANGLE)}deg` }, { scaleX: Math.max(0.001, eIn(f)) }] };
+  });
+  const hitFlash = useAnimatedStyle(() => {
+    const v = t.value;
+    const at = six ? 0.32 : four ? 0.6 : 0.55;
+    return { opacity: v > at ? 0.9 * (1 - seg(v, at, at + 0.25)) : 0, transform: [{ scale: 0.4 + seg(v, at, at + 0.25) * 1.6 }] };
+  });
+  // The screen closes along the ball's line, the 6 stamps in, then it splits open.
   const a = useAnimatedStyle(() => {
-    const close = kind === 'four' ? 0 : eOut(seg(t.value, 0.3, 0.75)) * (1 - eOut(seg(t.value, 1.4, 1.9)));
-    return { opacity: kind === 'six' ? 1 : 0, transform: [{ translateX: -900 * (1 - close) }, { translateY: -500 * (1 - close) }, { rotate: '-29deg' }] };
+    const close = eOut(seg(t.value, 0.5, 0.95)) * (1 - eOut(seg(t.value, 1.4, 1.9)));
+    return { opacity: six ? 1 : 0, transform: [{ translateX: -900 * (1 - close) }, { translateY: -500 * (1 - close) }, { rotate: '-29deg' }] };
   });
   const b = useAnimatedStyle(() => {
-    const close = eOut(seg(t.value, 0.3, 0.75)) * (1 - eOut(seg(t.value, 1.4, 1.9)));
-    return { opacity: kind === 'six' ? 1 : 0, transform: [{ translateX: 900 * (1 - close) }, { translateY: 500 * (1 - close) }, { rotate: '-29deg' }] };
+    const close = eOut(seg(t.value, 0.5, 0.95)) * (1 - eOut(seg(t.value, 1.4, 1.9)));
+    return { opacity: six ? 1 : 0, transform: [{ translateX: 900 * (1 - close) }, { translateY: 500 * (1 - close) }, { rotate: '-29deg' }] };
+  });
+
+  // ---- FOUR: a burning ball races to the rope, the rope lights, a wave floods in ----
+  const roll = useAnimatedStyle(() => {
+    const k = eIn(seg(t.value, 0.05, 0.6));
+    return { opacity: four && t.value < 0.62 ? 1 : 0, transform: [{ translateX: -60 + (ROPE_X + 60) * k - 22 }, { rotate: `${String(t.value * 1400)}deg` }] };
+  });
+  const fire = (lag: number) =>
+    // A fixed five, always in the same order.
+    // eslint-disable-next-line react-hooks/rules-of-hooks
+    useAnimatedStyle(() => {
+      const k = eIn(seg(t.value - lag, 0.05, 0.6));
+      return { opacity: four && t.value < 0.62 && k > 0 ? 0.85 - lag * 3 : 0, transform: [{ translateX: -60 + (ROPE_X + 60) * k - 18 }, { scale: 1 - lag * 4 }] };
+    });
+  const f1 = fire(0.03);
+  const f2 = fire(0.06);
+  const f3 = fire(0.09);
+  const f4 = fire(0.12);
+  const f5 = fire(0.15);
+  const rope = useAnimatedStyle(() => {
+    const g = seg(t.value, 0.6, 0.75) * (1 - seg(t.value, 0.9, 1.3) * 0.6);
+    return { opacity: four ? 1 - seg(t.value, 1.4, 1.7) : 0, borderLeftColor: g > 0.05 ? '#FFC93C' : '#FFFFFF', shadowOpacity: g };
   });
   const wave = useAnimatedStyle(() => {
-    const p = eOut(seg(t.value, 0.2, 0.8)) - eOut(seg(t.value, 1.4, 1.9));
-    return { opacity: kind === 'four' ? 1 : 0, transform: [{ translateX: VW * 1.2 - p * VW * 1.25 }] };
+    const p = eOut(seg(t.value, 0.7, 1.05)) - eOut(seg(t.value, 1.45, 1.9));
+    return { opacity: four ? 1 : 0, transform: [{ translateX: VW * 1.2 - p * VW * 1.25 }] };
   });
-  const veil = useAnimatedStyle(() => ({ opacity: kind === 'wicket' ? 0.82 * seg(t.value, 0.9, 1.2) * (1 - seg(t.value, 1.6, 2.0)) : 0 }));
-  const word = useAnimatedStyle(() => {
-    const v = seg(t.value, 0.55, 0.95);
-    return { opacity: v * (1 - seg(t.value, 1.4, 1.7)), transform: [{ scale: v <= 0 ? 0.3 : back(v) }] };
-  });
-  // Wicket: stumps fall and the bails fly.
+
+  // ---- WICKET: the stumps fall, the bails fly, a red veil ----
+  const veil = useAnimatedStyle(() => ({ opacity: wicket ? 0.82 * seg(t.value, 0.9, 1.2) * (1 - seg(t.value, 1.6, 2.0)) : 0 }));
   const stump = (i: number) =>
     // A fixed three, always in the same order.
     // eslint-disable-next-line react-hooks/rules-of-hooks
     useAnimatedStyle(() => {
       const k = eOut(seg(t.value, 0.35, 0.75));
       const tilt = [-30, 50, 26][i] ?? 0;
-      return { opacity: kind === 'wicket' ? 1 - seg(t.value, 1.4, 1.7) : 0, transform: [{ translateY: 120 }, { rotate: `${String(tilt * k)}deg` }, { translateY: -120 }] };
+      return { opacity: wicket ? 1 - seg(t.value, 1.4, 1.7) : 0, transform: [{ translateY: 120 }, { rotate: `${String(tilt * k)}deg` }, { translateY: -120 }] };
     });
   const s0 = stump(0);
   const s1 = stump(1);
   const s2 = stump(2);
   const bail = useAnimatedStyle(() => {
     const k = seg(t.value, 0.35, 1.1);
-    return { opacity: kind === 'wicket' ? 1 - seg(t.value, 1.0, 1.2) : 0, transform: [{ translateX: 300 * k }, { translateY: -420 * k + 700 * k * k }, { rotate: `${String(720 * k)}deg` }] };
+    return { opacity: wicket ? 1 - seg(t.value, 1.0, 1.2) : 0, transform: [{ translateX: 300 * k }, { translateY: -420 * k + 700 * k * k }, { rotate: `${String(720 * k)}deg` }] };
   });
-  const label = kind === 'six' ? 'SIX' : kind === 'four' ? 'FOUR' : 'OUT!';
+
+  const word = useAnimatedStyle(() => {
+    const from = six ? 0.72 : four ? 0.75 : 0.55;
+    const v = seg(t.value, from, from + 0.35);
+    return { opacity: v * (1 - seg(t.value, 1.4, 1.7)), transform: [{ scale: v <= 0 ? 0.3 : back(v) }] };
+  });
+  const label = six ? '6  SIX' : four ? '4  FOUR' : 'OUT!';
   return (
     <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, width: VW, height: VH, overflow: 'hidden' }}>
+      {/* SIX */}
+      <Animated.View style={[{ position: 'absolute', left: HX, top: HY - 7, width: TRAIL_LEN, height: 14, borderRadius: 7, backgroundColor: '#FFC93C', transformOrigin: 'left center' }, trail]} />
+      <Animated.View style={[{ position: 'absolute', left: 217 - 26, top: 718 - 280, width: 52, height: 280, alignItems: 'center' }, batS]}>
+        <View style={{ width: 52, height: 205, borderRadius: 20, backgroundColor: '#F2D6A0', borderWidth: 4, borderColor: '#C49658' }} />
+        <View style={{ width: 18, height: 78, borderRadius: 9, backgroundColor: '#1E1E22', marginTop: -3 }} />
+      </Animated.View>
+      <Animated.View style={[styles_ball, ballIn]} />
+      <Animated.View style={[styles_ball, ballOut]} />
+      <Animated.View style={[{ position: 'absolute', left: (six ? HX : four ? ROPE_X : VW / 2) - 160, top: (six ? HY : four ? GY : VH * 0.66) - 160, width: 320, height: 320, borderRadius: 160, backgroundColor: '#FFFFFF' }, hitFlash]} />
       <Animated.View style={[{ position: 'absolute', left: -400, top: -600, width: 2200, height: 960, backgroundColor: colour }, a]} />
       <Animated.View style={[{ position: 'absolute', left: -400, top: 360, width: 2200, height: 960, backgroundColor: colour, opacity: 0.85 }, b]} />
+      {/* FOUR */}
+      <Animated.View style={[{ position: 'absolute', left: ROPE_X - 60, top: -100, width: 500, height: VH + 200, borderRadius: 400, borderLeftWidth: 12, shadowColor: '#FFC93C', shadowRadius: 30, shadowOffset: { width: 0, height: 0 } }, rope]} />
+      {[f5, f4, f3, f2, f1].map((st, i) => (
+        <Animated.View key={i} style={[{ position: 'absolute', left: 0, top: GY - 18, width: 36, height: 36, borderRadius: 18, backgroundColor: i < 2 ? '#FF6A00' : '#FFB000' }, st]} />
+      ))}
+      <Animated.View style={[{ position: 'absolute', left: 0, top: GY - 22, width: 44, height: 44, borderRadius: 22, backgroundColor: '#FFFFFF', borderWidth: 4, borderColor: '#D10F25' }, roll]} />
       <Animated.View style={[{ position: 'absolute', top: 0, left: 0, width: VW * 1.3, height: VH, backgroundColor: colour, borderTopLeftRadius: 360, borderBottomLeftRadius: 360 }, wave]} />
+      {/* WICKET */}
       <Animated.View style={[{ position: 'absolute', top: 0, left: 0, width: VW, height: VH, backgroundColor: colour }, veil]} />
       {[s0, s1, s2].map((st, i) => (
         <Animated.View key={i} style={[{ position: 'absolute', left: VW / 2 - 60 + i * 48, top: 210, width: 22, height: 240, borderRadius: 10, backgroundColor: '#F5E6C8' }, st]} />
       ))}
       <Animated.View style={[{ position: 'absolute', left: VW / 2 - 50, top: 200, width: 110, height: 18, borderRadius: 9, backgroundColor: '#FFF6E0' }, bail]} />
       <Animated.View style={[{ position: 'absolute', left: 0, top: 0, width: VW, height: VH, alignItems: 'center', justifyContent: 'center' }, word]}>
-        <Text style={{ color: kind === 'wicket' ? '#FFFFFF' : '#FFC93C', fontWeight: '900', fontStyle: 'italic', fontSize: 220, textShadowColor: 'rgba(0,0,0,0.5)', textShadowOffset: { width: 0, height: 8 }, textShadowRadius: 16 }}>{label}</Text>
+        <Text style={{ color: wicket ? '#FFFFFF' : '#FFC93C', fontWeight: '900', fontStyle: 'italic', fontSize: 200, textShadowColor: 'rgba(0,0,0,0.5)', textShadowOffset: { width: 0, height: 8 }, textShadowRadius: 16 }}>{label}</Text>
       </Animated.View>
     </View>
   );
 }
+
+const styles_ball = { position: 'absolute' as const, left: 0, top: 0, width: 60, height: 60, borderRadius: 30, backgroundColor: '#FFFFFF', borderWidth: 5, borderColor: '#D10F25' };
