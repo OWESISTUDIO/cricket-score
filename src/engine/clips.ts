@@ -1,6 +1,6 @@
 import { feed } from './feed';
 import { replay } from './replay';
-import type { MatchEvent, MatchSetup } from './types';
+import type { DismissalKind, MatchEvent, MatchSetup, PlayerId } from './types';
 
 /** A recorded stretch of the match on this phone: the file and when it ran (ms since 1970). */
 export interface Recording {
@@ -21,6 +21,11 @@ export interface Moment {
   label: string;
   /** The batting side when it happened (0 or 1). */
   team: 0 | 1;
+  /** Who faced the ball and who bowled it; for a wicket, who was out. */
+  batter?: PlayerId | null;
+  bowler?: PlayerId | null;
+  out?: PlayerId | null;
+  how?: DismissalKind | null;
 }
 
 /** Whether a moment falls inside one of the recordings. */
@@ -31,7 +36,12 @@ export function moments(setup: MatchSetup, events: readonly MatchEvent[], times:
   if (!times?.length) return [];
   // Who was batting at each event, for both teams' moments.
   const batting: Array<0 | 1> = [];
-  replay(setup, events, (st) => batting.push(st.current.batting));
+  // The state after each event; who faced ball i is the striker after event i - 1.
+  const after: Array<{ striker: PlayerId | null; bowler: PlayerId | null }> = [];
+  replay(setup, events, (st) => {
+    batting.push(st.current.batting);
+    after.push({ striker: st.current.striker, bowler: st.current.bowler });
+  });
   const out: Moment[] = [];
   for (const it of feed(setup, events, 'en')) {
     if (it.kind !== 'ball') continue;
@@ -40,7 +50,11 @@ export function moments(setup: MatchSetup, events: readonly MatchEvent[], times:
     if (!kinds.includes(kind)) continue;
     const index = Number(it.id.split('-')[1]) - 1;
     const at = times[index] ?? 0;
-    if (at > 0) out.push({ index, kind, at, over: it.over, label: it.mark.label, team: batting[index] ?? 0 });
+    const before = after[index - 1];
+    const e = events[index];
+    const outId = e?.type === 'ball' ? (e.wicket?.out ?? null) : null;
+    const how = e?.type === 'ball' ? (e.wicket?.kind ?? null) : null;
+    if (at > 0) out.push({ index, kind, at, over: it.over, label: it.mark.label, team: batting[index] ?? 0, batter: before?.striker ?? null, bowler: before?.bowler ?? null, out: outId, how });
   }
   // The feed lists the newest first; moments go in match order.
   return out.sort((a, b) => a.index - b.index);
@@ -78,4 +92,36 @@ export function reelPick(list: readonly Moment[], count = 5): Moment[] {
   const rank: Record<MomentKind, number> = { six: 0, wicket: 1, four: 2 };
   const chosen = [...list].sort((a, b) => rank[a.kind] - rank[b.kind] || a.at - b.at).slice(0, count);
   return chosen.sort((a, b) => a.at - b.at);
+}
+
+/** One player's moments across matches: batting (their 4s, 6s and how they got out) or bowling (wickets they took). */
+export interface PlayerClip {
+  matchId: string;
+  title: string;
+  moment: Moment;
+}
+
+/** Dismissals credited to the bowler. */
+const BOWLERS_WICKET: readonly DismissalKind[] = ['bowled', 'caught', 'lbw', 'stumped', 'hitwicket'];
+
+const sameName = (a: string, b: string) => a.trim().replace(/\s+/g, ' ').toLowerCase() === b.trim().replace(/\s+/g, ' ').toLowerCase();
+
+export function playerClips(
+  matches: ReadonlyArray<{ setup: MatchSetup; events: readonly MatchEvent[]; times?: readonly number[] }>,
+  name: string,
+  side: 'bat' | 'bowl',
+): PlayerClip[] {
+  const out: PlayerClip[] = [];
+  for (const m of matches) {
+    const names = new Map(m.setup.teams.flatMap((t) => t.players.map((p) => [p.id, p.name] as const)));
+    const is = (id?: PlayerId | null) => !!id && sameName(names.get(id) ?? '', name);
+    for (const mo of moments(m.setup, m.events, m.times)) {
+      const mine =
+        side === 'bat'
+          ? (mo.kind !== 'wicket' && is(mo.batter)) || (mo.kind === 'wicket' && is(mo.out))
+          : mo.kind === 'wicket' && BOWLERS_WICKET.includes(mo.how ?? 'bowled') && is(mo.bowler);
+      if (mine) out.push({ matchId: m.setup.id, title: m.setup.title, moment: mo });
+    }
+  }
+  return out.sort((a, b) => a.moment.at - b.moment.at);
 }

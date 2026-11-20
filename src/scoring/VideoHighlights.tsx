@@ -54,7 +54,7 @@ export function VideoHighlights({ match }: { match: StoredMatch }) {
       <Card style={{ gap: 6, marginBottom: space(4) }}>
         <Text style={{ fontWeight: '800', fontSize: 16 }}>Highlights video</Text>
         <Text style={{ color: c.muted, fontSize: 13 }}>
-          Is match ki recording is phone par nahi. Camera mein ⏺ Record dabayein (ya Live karein) — phir yahan se chauke, chhakke aur wickets ki video aur reel ban jayegi.
+          This match was not recorded on this phone. In the camera, tap ⏺ Record (or go live) and the 4s, 6s and wickets become a video and a reel here.
         </Text>
       </Card>
     );

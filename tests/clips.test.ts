@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cutPlan, moments, reelPick, type Moment } from '../src/engine/clips';
+import { cutPlan, moments, playerClips, reelPick, type Moment } from '../src/engine/clips';
 import { DEFAULT_RULES, type MatchEvent, type MatchSetup } from '../src/engine/types';
 
 const team = (p: string) => ({ name: p, short: p, players: Array.from({ length: 6 }, (_, i) => ({ id: `${p}${String(i + 1)}`, name: `${p}${String(i + 1)}` })) });
@@ -58,5 +58,20 @@ describe('what to cut', () => {
       { index: 4, kind: 'four', at: 4, over: '', label: '', team: 1 },
     ];
     expect(reelPick(many, 2).map((m) => m.kind)).toEqual(['six', 'wicket']);
+  });
+});
+
+describe("a player's own clips", () => {
+  const ms = [{ setup, events, times }];
+  const kinds = (name: string, side: 'bat' | 'bowl') => playerClips(ms, name, side).map((x) => x.moment.kind);
+
+  it('gives a batter the boundaries they hit and the ball they were out', () => {
+    expect(kinds('A1', 'bat')).toEqual(['four']);
+    expect(kinds('a2 ', 'bat')).toEqual(['six', 'wicket']);
+  });
+
+  it('gives a bowler the wickets they took', () => {
+    expect(kinds('B1', 'bowl')).toEqual(['wicket']);
+    expect(kinds('B2', 'bowl')).toEqual([]);
   });
 });
