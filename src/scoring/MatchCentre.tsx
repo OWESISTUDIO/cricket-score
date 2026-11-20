@@ -34,13 +34,13 @@ export function MatchCentre({
         {played.map((inn, i) => (
           <InningsCard key={i} state={state} inn={inn} colour={colours[inn.batting]} />
         ))}
-        {played.length === 0 ? <EmptyNote text="Abhi koi ball nahi hui." /> : null}
+        {played.length === 0 ? <EmptyNote text="No balls yet." /> : null}
         <Manhattan state={state} colours={colours} />
       </View>
     );
   }
   if (tab === 'commentary') {
-    return events.length ? <CommentaryFeed setup={state.setup} events={events} /> : <EmptyNote text="Pehli ball ke saath commentary shuru hogi." />;
+    return events.length ? <CommentaryFeed setup={state.setup} events={events} /> : <EmptyNote text="Commentary starts with the first ball." />;
   }
   return (
     <View>

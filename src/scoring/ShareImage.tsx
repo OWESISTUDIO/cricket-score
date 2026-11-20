@@ -136,7 +136,7 @@ export function InningsImage({ state, index, colour }: { state: MatchState; inde
         <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 14, letterSpacing: 0.5, flex: 1 }} numberOfLines={1}>
           {state.setup.title}
         </Text>
-        <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 12, opacity: 0.9 }}>{index === 0 ? 'Pehli innings' : 'Doosri innings'}</Text>
+        <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 12, opacity: 0.9 }}>{index === 0 ? 'First innings' : 'Second innings'}</Text>
       </LinearGradient>
       <View style={{ padding: 12, paddingBottom: 2 }}>{inn ? <InningsCard state={state} inn={inn} colour={colour} /> : null}</View>
       <Text style={{ textAlign: 'center', color: '#8A8A90', fontSize: 11, paddingBottom: 10 }}>Cricket with Moosa</Text>

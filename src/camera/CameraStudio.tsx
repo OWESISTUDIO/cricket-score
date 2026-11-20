@@ -280,7 +280,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
 
   const Status = ({ vertical }: { vertical?: boolean }) => (
     <View style={{ alignItems: 'center', gap: 6, flexDirection: vertical ? 'column' : 'row', backgroundColor: streaming && anyLive ? RED : 'rgba(255,255,255,0.12)', paddingHorizontal: vertical ? 8 : 12, paddingVertical: vertical ? 8 : 0, height: vertical ? undefined : 36, borderRadius: 18 }}>
-      <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 12 }}>{streaming ? (anyLive ? '● LIVE' : '…') : finished ? 'Khatam' : 'Tayyar'}</Text>
+      <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 12 }}>{streaming ? (anyLive ? '● LIVE' : '…') : finished ? 'Over' : 'Ready'}</Text>
       {recording ? <Text style={{ color: '#FF5A5A', fontWeight: '900', fontSize: 11 }}>● REC</Text> : null}
       {on('youtube') ? <Ionicons name="logo-youtube" size={15} color={dot('youtube')} /> : null}
       {on('facebook') ? <Ionicons name="logo-facebook" size={15} color={dot('facebook')} /> : null}
@@ -393,7 +393,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
       {upright ? (
         <>
           <View style={{ position: 'absolute', top: insets.top + 6, left: insets.left + 10, right: insets.right + 10, height: 48, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Round icon="chevron-back" label="Wapas" onPress={() => router.back()} />
+            <Round icon="chevron-back" label="Back" onPress={() => router.back()} />
             <Status />
             <View style={{ flex: 1 }} />
             <ZoomChip />
@@ -414,7 +414,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
       ) : (
         <>
           <View style={{ position: 'absolute', left: insets.left + 8, top: insets.top + 10, bottom: insets.bottom + 10, width: Math.max(58, video.x - insets.left - 12), alignItems: 'center', justifyContent: 'space-between' }}>
-            <Round icon="chevron-back" label="Wapas" onPress={() => router.back()} />
+            <Round icon="chevron-back" label="Back" onPress={() => router.back()} />
             <Status vertical />
             <Round icon={mic ? 'mic' : 'mic-off'} label={mic ? 'Mute microphone' : 'Unmute microphone'} tone={mic ? undefined : RED} onPress={() => changePlan({ mic: !mic })} />
             <Round icon="camera-reverse" label="Camera badlein" onPress={() => setFacing((f) => (f === 'back' ? 'front' : 'back'))} />

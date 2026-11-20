@@ -61,10 +61,10 @@ export default function RootLayout() {
       >
         <Stack.Screen name="index" options={{ title: 'Cricket with Moosa', headerShown: false }} />
         <Stack.Screen name="new" options={{ title: 'Naya match' }} />
-        <Stack.Screen name="voice" options={{ title: 'Apni aawaz' }} />
+        <Stack.Screen name="voice" options={{ title: 'My voice' }} />
         <Stack.Screen name="privacy" options={{ title: 'Privacy policy' }} />
         <Stack.Screen name="settings" options={{ title: 'Settings' }} />
-        <Stack.Screen name="join" options={{ title: 'Code se judein' }} />
+        <Stack.Screen name="join" options={{ title: 'Join' }} />
         <Stack.Screen name="authorize" options={{ headerShown: false, animation: 'none' }} />
         <Stack.Screen name="stats" options={{ title: 'Players', headerShown: false }} />
         <Stack.Screen name="tournaments/index" options={{ title: 'Tournaments', headerShown: false }} />
@@ -86,15 +86,15 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   return (
     <View style={{ flex: 1, backgroundColor: c.bg, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 }}>
       <MaterialCommunityIcons name="cricket" size={48} color={c.primary} />
-      <Text style={{ color: c.text, fontSize: 20, fontWeight: '800', textAlign: 'center' }}>Kuch ghalat ho gaya</Text>
+      <Text style={{ color: c.text, fontSize: 20, fontWeight: '800', textAlign: 'center' }}>Something went wrong</Text>
       <Text style={{ color: c.muted, textAlign: 'center', maxWidth: 360 }}>
         Fikar na karein — aap ka score phone mein mehfooz hai. Har ball usi waqt save hoti hai.
       </Text>
       <Pressable onPress={() => void retry()} style={{ backgroundColor: c.primary, paddingHorizontal: 22, paddingVertical: 12, borderRadius: 999, marginTop: 8 }}>
-        <Text style={{ color: c.onPrimary, fontWeight: '800' }}>Dobara koshish karein</Text>
+        <Text style={{ color: c.onPrimary, fontWeight: '800' }}>Try again</Text>
       </Pressable>
       <Pressable onPress={() => router.replace('/')} style={{ paddingHorizontal: 22, paddingVertical: 10 }}>
-        <Text style={{ color: c.primary, fontWeight: '700' }}>Shuru ki screen par jayein</Text>
+        <Text style={{ color: c.primary, fontWeight: '700' }}>Go to Home</Text>
       </Pressable>
     </View>
   );

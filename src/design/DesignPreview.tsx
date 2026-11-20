@@ -83,7 +83,7 @@ export function DesignPreview({ designId, names, shorts, colours }: { designId: 
         style={({ pressed }) => ({ flexDirection: 'row', alignSelf: 'center', alignItems: 'center', gap: 6, marginTop: space(3), paddingVertical: 9, paddingHorizontal: 16, borderRadius: radius.pill, backgroundColor: c.primarySoft, transform: [{ scale: pressed ? 0.96 : 1 }] })}
       >
         <Ionicons name="play" size={16} color={c.primary} />
-        <Text style={{ color: c.primary, fontWeight: '700' }}>Animation dekhein</Text>
+        <Text style={{ color: c.primary, fontWeight: '700' }}>Play animation</Text>
       </Pressable>
     </View>
   );

@@ -19,7 +19,7 @@ export default function TournamentPage() {
   const t = useTournament(id);
   const matches = useMatches();
   const byId = useMemo(() => new Map(matches.map((m) => [m.setup.id, m])), [matches]);
-  if (!t) return <Screen><Empty emoji="🔎" title="Tournament nahi mila" text="Shayad delete ho gaya." /></Screen>;
+  if (!t) return <Screen><Empty emoji="🔎" title="Tournament not found" text="It may have been deleted." /></Screen>;
 
   const table = pointsTable(t, (mid) => {
     const m = byId.get(mid);
@@ -97,7 +97,7 @@ export default function TournamentPage() {
             {t.fixtures.filter((f) => f.round === round).map((f) => {
               const m = f.matchId ? byId.get(f.matchId) : undefined;
               const st = m ? stateOf(m) : undefined;
-              const status = !m ? 'Shuru karein ›' : st?.result ? (st.result.kind === 'won' ? `${st.setup.teams[st.result.winner].short} jeeta` : 'Tie') : '● LIVE';
+              const status = !m ? 'Start ›' : st?.result ? (st.result.kind === 'won' ? `${st.setup.teams[st.result.winner].short} won` : 'Tie') : '● LIVE';
               return (
                 <Pressable key={f.id} onPress={() => void openFixture(t, f, m?.setup.id)}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, borderRadius: radius.md, padding: space(3) }}>

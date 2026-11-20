@@ -8,6 +8,6 @@ export type { Prepared } from './prepare';
 export function prepareLive(plan: LivePlan, keys: StreamKeys): Promise<Prepared> {
   const keyed = ingestUrls(keys);
   const problems: string[] = [];
-  if (plan.youtube === 'account' || plan.facebook === 'account') problems.push('Account se live sirf phone ki app mein hota hai. Browser mein stream key istemal karein.');
+  if (plan.youtube === 'account' || plan.facebook === 'account') problems.push('Account live works only in the phone app. In a browser, use a stream key.');
   return Promise.resolve({ urls: [plan.youtube === 'key' ? keyed[0] : '', plan.facebook === 'key' ? keyed[1] : ''], sessions: [], problems, watch: ['', ''] });
 }

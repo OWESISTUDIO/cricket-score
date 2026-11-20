@@ -27,7 +27,7 @@ export default function Overlay() {
         />
       ) : (
         <Text style={{ color: '#FFFFFF', opacity: 0.6, textAlign: 'center' }}>
-          {live.status === 'waiting' ? `Match ${code ?? ''} ka intezar…` : 'Jor raha hai…'}
+          {live.status === 'waiting' ? `Waiting for ${code ?? ''}…` : 'Connecting…'}
         </Text>
       )}
     </View>

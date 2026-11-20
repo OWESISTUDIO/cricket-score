@@ -4,7 +4,7 @@ import { Text } from '@/ui/Text';
 import { chipFor } from '@/design/scoreModel';
 import { readableOn } from '@/design/themes';
 import { CONDENSED, TABULAR } from '@/design/type';
-import { feed, type FeedItem, type Lang } from '@/engine/feed';
+import { feed, type FeedItem } from '@/engine/feed';
 import type { MatchEvent, MatchSetup } from '@/engine/types';
 import { radius, space, useColors, type Colors } from '@/ui/tokens';
 
@@ -14,40 +14,25 @@ const PAGE = 30;
  * Ball-by-ball commentary laid out like an international match centre: over number and a
  * coloured ball chip on the left, the line and the score on the right; an end-of-over summary
  * band after every over; gold cards for fifties, partnerships, the innings break and the result.
- * Roman Urdu or English, newest first, thirty at a time.
+ * Newest first, thirty at a time.
  */
 export function CommentaryFeed({ setup, events }: { setup: MatchSetup; events: readonly MatchEvent[] }) {
   const c = useColors();
-  const [lang, setLang] = useState<Lang>('ur');
   const [shown, setShown] = useState(PAGE);
-  const items = useMemo(() => feed(setup, events, lang), [setup, events, lang]);
+  const items = useMemo(() => feed(setup, events, 'en'), [setup, events]);
   if (!items.length) return null;
 
   return (
     <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: c.line, overflow: 'hidden', marginBottom: space(4) }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: space(4), paddingVertical: space(3), gap: 8 }}>
         <Text style={{ fontFamily: CONDENSED, color: c.text, fontWeight: '900', fontSize: 16, letterSpacing: 1, flex: 1 }}>COMMENTARY</Text>
-        {(['ur', 'en'] as const).map((l) => {
-          const on = lang === l;
-          return (
-            <Pressable
-              key={l}
-              accessibilityRole="radio"
-              accessibilityState={{ selected: on }}
-              onPress={() => setLang(l)}
-              style={{ paddingHorizontal: 12, paddingVertical: 5, borderRadius: radius.pill, backgroundColor: on ? c.primary : c.surface2 }}
-            >
-              <Text style={{ color: on ? c.onPrimary : c.muted, fontWeight: '800', fontSize: 12 }}>{l === 'ur' ? 'Urdu' : 'English'}</Text>
-            </Pressable>
-          );
-        })}
       </View>
       {items.slice(0, shown).map((it) => (
         <Row key={it.id} it={it} c={c} />
       ))}
       {items.length > shown ? (
         <Pressable onPress={() => setShown((n) => n + PAGE)} style={{ padding: space(4), alignItems: 'center', borderTopWidth: 1, borderTopColor: c.line }}>
-          <Text style={{ color: c.primary, fontWeight: '800' }}>Aur dekhein ({items.length - shown})</Text>
+          <Text style={{ color: c.primary, fontWeight: '800' }}>Show more ({items.length - shown})</Text>
         </Pressable>
       ) : null}
     </View>

@@ -11,15 +11,15 @@ import { Button, Empty, Screen, Title } from '@/ui/kit';
 export default function HighlightsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const match = useMatch(id);
-  if (!match) return <Screen><Empty emoji="🔎" title="Match nahi mila" text="Shayad delete ho gaya." /></Screen>;
+  if (!match) return <Screen><Empty emoji="🔎" title="Match not found" text="It may have been deleted." /></Screen>;
   const send = () =>
     void Share.share({ message: highlightsText(match.setup, highlights(match.setup, match.events)) }).catch(() => undefined);
   return (
     <Screen>
       <Stack.Screen options={{ title: 'Highlights' }} />
-      <Title sub="Chauke, chhakke, wickets aur khaas lamhe">{match.setup.title}</Title>
+      <Title sub="Fours, sixes, wickets and key moments">{match.setup.title}</Title>
       <VideoHighlights match={match} />
-      <Button title="WhatsApp par bhejein" icon={<Ionicons name="logo-whatsapp" size={20} color="#FFFFFF" />} onPress={send} />
+      <Button title="Send on WhatsApp" icon={<Ionicons name="logo-whatsapp" size={20} color="#FFFFFF" />} onPress={send} />
       <HighlightsList setup={match.setup} events={match.events} />
     </Screen>
   );

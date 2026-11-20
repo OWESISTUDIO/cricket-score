@@ -144,7 +144,7 @@ export function VoiceControls() {
   );
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
-      {chip(p.on, p.on ? 'Aawaz on' : 'Aawaz off', () => setVoicePrefs({ on: !p.on }), p.on ? 'volume-high' : 'volume-mute')}
+      {chip(p.on, p.on ? 'Voice on' : 'Voice off', () => setVoicePrefs({ on: !p.on }), p.on ? 'volume-high' : 'volume-mute')}
       {p.on ? (
         <>
           {chip(p.lang === 'ur', 'Urdu', () => setVoicePrefs({ lang: 'ur' }))}
@@ -153,7 +153,7 @@ export function VoiceControls() {
           {chip(p.crowd, 'Crowd', () => setVoicePrefs({ crowd: !p.crowd }), 'people')}
         </>
       ) : null}
-      {chip(false, 'Apni aawaz record karein', () => router.push('/voice' as never), 'mic')}
+      {chip(false, 'Record my voice', () => router.push('/voice' as never), 'mic')}
     </View>
   );
 }

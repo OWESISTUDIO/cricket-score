@@ -9,7 +9,7 @@ export default function Camera() {
   if (!match) {
     return (
       <Screen>
-        <Empty emoji="🔎" title="Match nahi mila" text="Pehle match banayein, phir live camera kholein." />
+        <Empty emoji="🔎" title="Match not found" text="Create a match first, then open the camera." />
       </Screen>
     );
   }

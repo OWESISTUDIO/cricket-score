@@ -27,30 +27,30 @@ export function OwnerLivePanel({ matchId }: { matchId: string }) {
     });
   }, []);
 
-  const where = plan ? [plan.youtube !== 'off' ? 'YouTube' : '', plan.facebook !== 'off' ? 'Facebook' : ''].filter(Boolean).join(' + ') || 'kahin nahi' : '…';
+  const where = plan ? [plan.youtube !== 'off' ? 'YouTube' : '', plan.facebook !== 'off' ? 'Facebook' : ''].filter(Boolean).join(' + ') || 'nowhere yet' : '…';
 
   return (
     <View style={{ borderWidth: 1, borderColor: c.line, borderRadius: radius.lg, padding: space(4), gap: space(3) }}>
-      <Text style={{ fontWeight: '800', fontSize: 16 }}>Camera phone ka live</Text>
+      <Text style={{ fontWeight: '800', fontSize: 16 }}>Camera phone live</Text>
       <Text style={{ color: c.muted, fontSize: 13 }}>Live aap ke account par jayega: {where}</Text>
-      {cam.asked === 'request' && !cam.live ? <Text style={{ color: c.primary, fontWeight: '700' }}>Camera phone live maang raha hai…</Text> : null}
+      {cam.asked === 'request' && !cam.live ? <Text style={{ color: c.primary, fontWeight: '700' }}>The camera phone wants to go live…</Text> : null}
       {cam.problems?.length ? <Text style={{ color: c.danger }}>{cam.problems.join('\n')}</Text> : null}
       <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
         <Pressable onPress={() => setEdit(true)} style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: radius.pill, backgroundColor: c.surface2 }}>
-          <Text style={{ fontWeight: '700' }}>Live ki jagah</Text>
+          <Text style={{ fontWeight: '700' }}>Go live to</Text>
         </Pressable>
         {cam.live ? (
           <Pressable onPress={() => stopCameraLive(matchId)} style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: radius.pill, backgroundColor: c.danger }}>
-            <Text style={{ color: '#FFFFFF', fontWeight: '800' }}>■ Live band</Text>
+            <Text style={{ color: '#FFFFFF', fontWeight: '800' }}>■ Stop live</Text>
           </Pressable>
         ) : (
           <Pressable disabled={cam.preparing} onPress={() => void startCameraLive(matchId)} style={{ flexDirection: 'row', gap: 6, alignItems: 'center', paddingHorizontal: 14, paddingVertical: 10, borderRadius: radius.pill, backgroundColor: c.good, opacity: cam.preparing ? 0.7 : 1 }}>
             {cam.preparing ? <ActivityIndicator color="#FFFFFF" size="small" /> : null}
-            <Text style={{ color: '#FFFFFF', fontWeight: '800' }}>{cam.preparing ? 'Tayyari…' : '● Camera phone ko live karein'}</Text>
+            <Text style={{ color: '#FFFFFF', fontWeight: '800' }}>{cam.preparing ? 'Getting ready…' : '● Start camera phone live'}</Text>
           </Pressable>
         )}
       </View>
-      {cam.live ? <Text style={{ color: c.good, fontWeight: '700' }}>Camera phone ko live ka hukm chala gaya.</Text> : null}
+      {cam.live ? <Text style={{ color: c.good, fontWeight: '700' }}>The camera phone has been told to go live.</Text> : null}
       <Modal visible={edit} transparent animationType="fade" onRequestClose={() => setEdit(false)}>
         {keys && plan ? (
           <LiveSetup

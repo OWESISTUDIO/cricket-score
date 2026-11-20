@@ -103,7 +103,7 @@ export function SideRail({ active }: { active: Tab }) {
         style={({ pressed }) => ({ marginTop: space(6), marginBottom: space(4), flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: c.primary, borderRadius: radius.pill, paddingVertical: 12, paddingHorizontal: 18, opacity: pressed ? 0.9 : 1 })}
       >
         <Ionicons name="add-circle" size={20} color={c.onPrimary} />
-        <Text style={{ color: c.onPrimary, fontWeight: '700' }}>Naya match</Text>
+        <Text style={{ color: c.onPrimary, fontWeight: '700' }}>New match</Text>
       </Pressable>
       {TABS.map((t) => {
         const on = t.id === active;

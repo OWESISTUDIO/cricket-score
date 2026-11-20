@@ -97,7 +97,7 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
           void video.current.play().catch(() => undefined);
         }
       })
-      .catch(() => setCameraError('Camera nahi khula. Browser ko camera aur mic ki ijazat dein (address bar ke tale ka nishan).'));
+      .catch(() => setCameraError('Camera did not open. Allow camera and microphone for this site (the lock icon in the address bar).'));
     return () => {
       cancelled = true;
     };
@@ -190,7 +190,7 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
       if (socket.current === ws) socket.current = null;
       if (e.code === 4001) {
         wantLive.current = false;
-        setStatus({ kind: 'error', message: 'Live code ghalat hai. Laptop par Start-Live wala naya code daalein.' });
+        setStatus({ kind: 'error', message: 'Wrong live code. Enter the new code from Start-Live on the laptop.' });
         return;
       }
       if (wantLive.current) {
@@ -253,18 +253,18 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(0,0,0,0.55)', paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999 }}>
           <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: status.kind === 'live' ? '#FF3B30' : status.kind === 'connecting' ? '#FFCC00' : '#8E8E93' }} />
           <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 13 }}>
-            {status.kind === 'live' ? `LIVE ${status.time}` : status.kind === 'connecting' ? 'Jor raha hai…' : status.kind === 'error' ? 'Ruka hua' : 'Live band'}
+            {status.kind === 'live' ? `LIVE ${status.time}` : status.kind === 'connecting' ? 'Connecting…' : status.kind === 'error' ? 'Stopped' : 'Not live'}
           </Text>
         </View>
         <View style={{ flex: 1 }} />
         <Ctl label="⟲ Camera" onPress={() => setFacing((f) => (f === 'environment' ? 'user' : 'environment'))} />
-        {live ? <Ctl label="■ Live band" tone="#FF3B30" onPress={stopLive} /> : <Ctl label="● Live shuru" tone="#1E7A4C" onPress={startLive} />}
+        {live ? <Ctl label="■ Stop live" tone="#FF3B30" onPress={stopLive} /> : <Ctl label="● Go live" tone="#1E7A4C" onPress={startLive} />}
       </View>
 
       {!landscape && !cameraError && status.kind !== 'error' ? (
         <View style={{ position: 'absolute', top: 64, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(0,0,0,0.6)', paddingVertical: 8, paddingHorizontal: 14, borderRadius: 999 }}>
           <Ionicons name="phone-landscape-outline" size={18} color="#FFF" />
-          <Text style={{ color: '#FFF', fontWeight: '600', fontSize: 13 }}>Behtar video ke liye phone leta kar lein</Text>
+          <Text style={{ color: '#FFF', fontWeight: '600', fontSize: 13 }}>Turn the phone sideways for a better video</Text>
         </View>
       ) : null}
       {cameraError || status.kind === 'error' ? (
@@ -279,7 +279,7 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
           <ScrollView contentContainerStyle={{ padding: 14, gap: 10 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
               <Text style={{ color: '#ECF3EE', fontWeight: '900', fontSize: 18, flex: 1 }}>Scoring</Text>
-              <Ctl label="Chhupayein ▾" onPress={() => setScoring(false)} />
+              <Ctl label="Hide ▾" onPress={() => setScoring(false)} />
             </View>
             <ScoringPanel match={match} state={state} compact />
           </ScrollView>
@@ -294,7 +294,7 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
         <View style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,0,0,0.7)', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
           <View style={{ backgroundColor: '#FFF', borderRadius: 18, padding: 18, width: '100%', maxWidth: 460, gap: 10 }}>
             <Text style={{ fontWeight: '900', fontSize: 18 }}>Live code daalein</Text>
-            <Text style={{ color: '#56645C' }}>Laptop par Start-Live chalayein. Woh jo code (wss://…) deta hai, yahan paste karein. Ek dafa kaafi hai.</Text>
+            <Text style={{ color: '#56645C' }}>Run Start-Live on the laptop and paste the code it shows (wss://…). Once is enough.</Text>
             <RelayInput
               onSave={(v) => {
                 saveRelay(v);
@@ -344,14 +344,14 @@ function RelayInput({ onSave, onCancel }: { onSave: (v: string) => void; onCance
       />
       <View style={{ flexDirection: 'row', gap: 10, justifyContent: 'flex-end' }}>
         <Pressable onPress={onCancel} style={{ padding: 12 }}>
-          <Text style={{ fontWeight: '700' }}>Rehne dein</Text>
+          <Text style={{ fontWeight: '700' }}>Cancel</Text>
         </Pressable>
         <Pressable
           disabled={!valid}
           onPress={() => onSave(value.trim())}
           style={{ backgroundColor: '#1E7A4C', opacity: valid ? 1 : 0.4, paddingHorizontal: 18, paddingVertical: 12, borderRadius: 12 }}
         >
-          <Text style={{ color: '#FFF', fontWeight: '800' }}>Live shuru</Text>
+          <Text style={{ color: '#FFF', fontWeight: '800' }}>Go live</Text>
         </Pressable>
       </View>
     </>

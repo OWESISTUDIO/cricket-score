@@ -5,7 +5,7 @@ import { Text } from '@/ui/Text';
 export function QrScanner(_props: { onCode: (text: string) => void; onClose: () => void }) {
   return (
     <View style={{ padding: 16 }}>
-      <Text style={{ textAlign: 'center' }}>Browser mein QR scan nahi hota. Code likhein, ya phone ke camera se QR scan karein (link khul jayega).</Text>
+      <Text style={{ textAlign: 'center' }}>A browser cannot scan. Type the code, or scan the QR with a phone camera.</Text>
     </View>
   );
 }

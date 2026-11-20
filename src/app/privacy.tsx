@@ -36,7 +36,7 @@ const SECTIONS: Array<{ h: string; p: string[] }> = [
   {
     h: 'Deleting your data',
     p: [
-      'In the app: camera, then "Jagah", then "Hatayein" next to YouTube or Facebook removes the connection from your phone. Uninstalling the app deletes everything it saved.',
+      'In the app: Settings, then Remove next to YouTube or Facebook removes the connection from your phone. Uninstalling the app deletes everything it saved.',
       'You can also remove the app\'s access at any time: Google Account, then Security, then Third-party connections; Facebook, then Settings, then Apps and websites.',
       'We keep no copy of your data on any server, so there is nothing else to delete.',
       ...(CONTACT ? [`Questions: ${CONTACT}`] : []),

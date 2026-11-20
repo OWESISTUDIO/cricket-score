@@ -19,21 +19,21 @@ export default function Tournaments() {
   const teamNames = teams.split('\n').map((t) => t.trim()).filter(Boolean);
   const create = async () => {
     const n = Number(overs);
-    if (!name.trim()) return setError('Tournament ka naam likhein.');
-    if (!Number.isInteger(n) || n < 1 || n > 50) return setError('1 se 50 over likhein.');
-    if (teamNames.length < 2) return setError('Kam az kam 2 teams likhein (har line par ek).');
-    if (new Set(teamNames.map((t) => t.toLowerCase())).size !== teamNames.length) return setError('Do teams ka ek hi naam hai.');
+    if (!name.trim()) return setError('Enter a tournament name.');
+    if (!Number.isInteger(n) || n < 1 || n > 50) return setError('Overs must be 1 to 50.');
+    if (teamNames.length < 2) return setError('Add at least 2 teams (one per line).');
+    if (new Set(teamNames.map((t) => t.toLowerCase())).size !== teamNames.length) return setError('Two teams have the same name.');
     const t = await createTournament(name, n, teamNames);
     router.push({ pathname: '/tournaments/[id]', params: { id: t.id } });
   };
 
   return (
     <Screen nav="tournaments">
-      <Title sub="Fixtures khud banenge, points table khud bharegi.">Tournaments</Title>
+      <Title sub="Fixtures and the points table are made for you">Tournaments</Title>
       {creating ? (
         <Card style={{ marginBottom: space(5) }}>
-          <Field label="Tournament ka naam" placeholder="Maslan: Ramzan Cup" value={name} onChangeText={setName} />
-          <Field label="Kitne over" keyboardType="number-pad" value={overs} onChangeText={(t) => setOvers(t.replace(/[^\d]/g, ''))} />
+          <Field label="Tournament name" placeholder="e.g. Ramzan Cup" value={name} onChangeText={setName} />
+          <Field label="Overs" keyboardType="number-pad" value={overs} onChangeText={(t) => setOvers(t.replace(/[^\d]/g, ''))} />
           <Field
             label={`Teams (har line par ek) — ${String(teamNames.length)} teams`}
             placeholder={'Gurmani Lions\nCity Strikers\nRiver Kings'}
@@ -43,19 +43,19 @@ export default function Tournaments() {
             onChangeText={setTeams}
           />
           {error ? <Text style={{ color: c.danger, marginBottom: space(3) }}>{error}</Text> : null}
-          <Button title="Tournament banayein" onPress={create} />
-          <Button title="Band karein" tone="ghost" onPress={() => setCreating(false)} style={{ marginTop: space(2) }} />
+          <Button title="Create tournament" onPress={create} />
+          <Button title="Cancel" tone="ghost" onPress={() => setCreating(false)} style={{ marginTop: space(2) }} />
         </Card>
       ) : all.length ? (
-        <Button title="+ Naya tournament" onPress={() => setCreating(true)} style={{ marginBottom: space(5) }} />
+        <Button title="+ New tournament" onPress={() => setCreating(true)} style={{ marginBottom: space(5) }} />
       ) : null}
       {creating ? null : all.length === 0 ? (
         <Card>
           <Empty
             emoji="🏆"
-            title="Abhi koi tournament nahi"
-            text="Teams likhein — har team ka har team se match aur points table khud ban jayenge."
-            action={<Button title="Pehla tournament banayein" onPress={() => setCreating(true)} />}
+            title="No tournaments yet"
+            text="Add teams: every match and the points table are made for you."
+            action={<Button title="Create your first tournament" onPress={() => setCreating(true)} />}
           />
         </Card>
       ) : (

@@ -21,7 +21,7 @@ export default function Scorecard() {
   if (!match || !state) {
     return (
       <Screen>
-        <Empty emoji="🔎" title="Match nahi mila" text="Shayad delete ho gaya." />
+        <Empty emoji="🔎" title="Match not found" text="It may have been deleted." />
       </Screen>
     );
   }
@@ -31,8 +31,8 @@ export default function Scorecard() {
       ? `${state.setup.teams[r.winner].name} jeet gaye — ${String(r.margin)} ${r.by === 'runs' ? 'run' : 'wicket'} se`
       : r.kind === 'tie'
         ? 'Match tie'
-        : 'Match roka gaya'
-    : 'Match jaari hai';
+        : 'No result'
+    : 'Match in progress';
 
   return (
     <Screen>
@@ -55,7 +55,7 @@ export default function Scorecard() {
       <View style={{ gap: space(3), marginTop: space(2) }}>
         <ShareImageButton state={state} colours={match.teamColours} link={liveUrl(match.liveCode)} />
         <Button
-          title="Text mein bhejein"
+          title="Send as text"
           tone="secondary"
           icon={<Ionicons name="logo-whatsapp" size={20} color={c.text} />}
           onPress={() => void Share.share({ message: summaryText(state) }).catch(() => undefined)}

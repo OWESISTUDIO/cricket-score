@@ -25,7 +25,7 @@ export default function LiveViewer() {
   if (live.status === 'connecting') {
     return (
       <Screen>
-        <Loading title="Live se jor raha hai…" text={`Match ${code ?? ''} ka score aa raha hai`} />
+        <Loading title="Connecting…" text={`Getting the score for ${code ?? ''}`} />
       </Screen>
     );
   }
@@ -37,8 +37,8 @@ export default function LiveViewer() {
           title={`Match ${code ?? ''} abhi shuru nahi hua`}
           text={
             slow
-              ? 'Kaafi der se kuch nahi aaya. Code dobara dekh lein (6 harf), ya scorer se poochein ke scoring shuru hui hai aur unka internet chal raha hai.'
-              : 'Scorer ke pehli ball likhte hi score yahan khud aa jayega.'
+              ? 'Nothing for a while. Check the 6-letter code, or ask the scorer if scoring has started and they are online.'
+              : 'The score appears here as soon as the first ball is scored.'
           }
         />
       </Screen>
@@ -57,7 +57,7 @@ export default function LiveViewer() {
           ) : live.connected ? (
             <LiveBadge small />
           ) : (
-            <Text style={{ color: c.accent, fontWeight: '700', fontSize: 12 }}>Dobara jor raha hai…</Text>
+            <Text style={{ color: c.accent, fontWeight: '700', fontSize: 12 }}>Reconnecting…</Text>
           )}
           <Text style={{ color: c.muted, fontSize: 12 }}>{snapshot.setup.overs} overs</Text>
         </View>

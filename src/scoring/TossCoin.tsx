@@ -116,7 +116,7 @@ export function TossCoin({
               style={({ pressed }) => ({ marginTop: space(5), alignSelf: 'stretch', borderRadius: radius.pill, overflow: 'hidden', opacity: flying ? 0.6 : 1, transform: [{ scale: pressed ? 0.97 : 1 }] })}
             >
               <LinearGradient colors={[c.primaryTop, c.primaryBottom]} style={{ paddingVertical: 15, alignItems: 'center' }}>
-                <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 16 }}>{flying ? 'Hawa mein…' : 'Sikka uchhalein'}</Text>
+                <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 16 }}>{flying ? 'Flipping…' : 'Flip the coin'}</Text>
               </LinearGradient>
             </Pressable>
           ) : (
@@ -137,7 +137,7 @@ export function TossCoin({
             </View>
           )}
           <Pressable onPress={onClose} style={{ marginTop: space(4), padding: 6 }}>
-            <Text style={{ color: c.muted, fontWeight: '600' }}>Band karein</Text>
+            <Text style={{ color: c.muted, fontWeight: '600' }}>Close</Text>
           </Pressable>
         </View>
       </View>

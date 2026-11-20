@@ -10,7 +10,7 @@ import { Text } from '@/ui/Text';
 import { radius, space, useColors } from '@/ui/tokens';
 import { makeHighlightsMany } from '../../modules/live-studio';
 
-const KIND: Record<Moment['kind'], string> = { six: 'Chhakka', four: 'Chauka', wicket: 'Wicket' };
+const KIND: Record<Moment['kind'], string> = { six: 'Six', four: 'Four', wicket: 'Wicket' };
 
 /**
  * Videos from the match recorded on this phone while live: all the 4s, 6s and wickets in one
@@ -30,7 +30,7 @@ export function VideoHighlights({ match }: { match: StoredMatch }) {
     try {
       const plan = cutPlan(chosen, recordings);
       if (!plan.length) {
-        setNote('In lamhon ki recording nahi mili (live ke dauran recording on honi chahiye).');
+        setNote('No recording for these moments (recording must be on).');
         return;
       }
       // All pieces of the recording (the match is recorded in pieces) into one video.
@@ -40,10 +40,10 @@ export function VideoHighlights({ match }: { match: StoredMatch }) {
       const perm = await MediaLibrary.requestPermissionsAsync(true).catch(() => null);
       if (perm?.granted) for (const f of made) await MediaLibrary.saveToLibraryAsync(`file://${f}`).catch(() => undefined);
       const video = made[0];
-      if (video && (await Sharing.isAvailableAsync())) await Sharing.shareAsync(`file://${video}`, { mimeType: 'video/mp4', dialogTitle: 'Video bhejein' });
-      setNote(perm?.granted ? 'Video gallery mein save ho gayi.' : 'Video ban gayi.');
+      if (video && (await Sharing.isAvailableAsync())) await Sharing.shareAsync(`file://${video}`, { mimeType: 'video/mp4', dialogTitle: 'Share video' });
+      setNote(perm?.granted ? 'Video saved to the gallery.' : 'Video ready.');
     } catch {
-      setNote('Video nahi ban saki. Recording poori hone dein (Live band karke) aur dobara koshish karein.');
+      setNote('Could not make the video. Stop recording first, then try again.');
     } finally {
       setBusy(null);
     }

@@ -12,9 +12,9 @@ export function QrScanner({ onCode, onClose }: { onCode: (text: string) => void;
   if (!permission.granted) {
     return (
       <View style={{ padding: 20, gap: 12, alignItems: 'center' }}>
-        <Text style={{ textAlign: 'center' }}>QR scan ke liye camera ki ijazat chahiye.</Text>
+        <Text style={{ textAlign: 'center' }}>Camera permission is needed to scan.</Text>
         <Pressable onPress={() => void ask()} style={{ backgroundColor: '#D10F25', paddingHorizontal: 20, paddingVertical: 12, borderRadius: 999 }}>
-          <Text style={{ color: '#FFF', fontWeight: '800' }}>Ijazat dein</Text>
+          <Text style={{ color: '#FFF', fontWeight: '800' }}>Allow</Text>
         </Pressable>
       </View>
     );
@@ -32,7 +32,7 @@ export function QrScanner({ onCode, onClose }: { onCode: (text: string) => void;
         }}
       />
       <Pressable onPress={onClose} style={{ position: 'absolute', top: 10, right: 10, backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999 }}>
-        <Text style={{ color: '#FFF', fontWeight: '700' }}>Band karein</Text>
+        <Text style={{ color: '#FFF', fontWeight: '700' }}>Close</Text>
       </Pressable>
     </View>
   );

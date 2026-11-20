@@ -28,7 +28,7 @@ export default function Stats() {
 
   return (
     <Screen nav="players">
-      <Title sub="Is phone ke saare matches mila kar">Players</Title>
+      <Title sub="All matches on this phone">Players</Title>
       <Segmented
         value={tab}
         onChange={setTab}
@@ -39,7 +39,7 @@ export default function Stats() {
       />
       {!lead ? (
         <Card>
-          <Empty emoji="📊" title="Abhi koi record nahi" text="Match score karte hi har player ke runs aur wickets yahan jama hote jayenge." />
+          <Empty emoji="📊" title="No records yet" text="Runs and wickets add up here as you score matches." />
         </Card>
       ) : (
         <View style={{ gap: space(4) }}>
