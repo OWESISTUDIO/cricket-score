@@ -98,9 +98,9 @@ export default function Home() {
 
   // Tools that are not in the bottom bar: each lives in one place only.
   const tools: Array<{ icon: keyof typeof Ionicons.glyphMap; label: string; colours: [string, string]; go: () => void }> = [
-    { icon: 'eye', label: 'Watch', colours: ['#24407E', '#101B3A'], go: () => setWatchOpen(true) },
-    { icon: 'qr-code-outline', label: 'Join', colours: ['#3A3F4B', '#1C1F26'], go: () => router.push('/join' as never) },
-    { icon: 'film', label: 'Highlights', colours: ['#FFD666', '#E0A800'], go: () => router.push(done[0] ? (`/highlights/${done[0].setup.id}` as never) : ('/matches' as never)) },
+    { icon: 'eye', label: 'Watch score', colours: ['#24407E', '#101B3A'], go: () => setWatchOpen(true) },
+    { icon: 'qr-code-outline', label: '2nd phone', colours: ['#3A3F4B', '#1C1F26'], go: () => router.push('/join' as never) },
+    { icon: 'film', label: 'Highlights', colours: ['#FFD666', '#E0A800'], go: () => router.push('/highlights' as never) },
     { icon: 'videocam', label: 'Go live', colours: ['#EC2A45', '#B00D23'], go: () => router.push(live[0] ? (`/camera/${live[0].setup.id}` as never) : '/new') },
   ];
 
@@ -128,7 +128,7 @@ export default function Home() {
             <LinearGradient colors={s.colours} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.tile}>
               <Ionicons name={s.icon} size={26} color="#FFF" />
             </LinearGradient>
-            <Text style={{ fontSize: 12, fontWeight: '700', color: c.text }} numberOfLines={1}>
+            <Text style={{ fontSize: 12, fontWeight: '700', color: c.text }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
               {s.label}
             </Text>
           </Squish>

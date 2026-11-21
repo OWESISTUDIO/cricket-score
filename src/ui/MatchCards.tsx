@@ -40,7 +40,7 @@ export function resultLine(m: StoredMatch, st: MatchState): string {
 }
 
 /** A live match, broadcast style: the batting side's colour, the score big, this over, actions. */
-export function LiveCard({ m, width, compact }: { m: StoredMatch; width: number | '100%'; compact?: boolean }) {
+export function LiveCard({ m, width, compact, onLongPress, selected }: { m: StoredMatch; width: number | '100%'; compact?: boolean; onLongPress?: () => void; selected?: boolean }) {
   const st = stateOf(m);
   const inn = st.current;
   const started = inn.order.length > 0;
@@ -63,7 +63,7 @@ export function LiveCard({ m, width, compact }: { m: StoredMatch; width: number 
     const t0 = m.setup.teams[sides[0]];
     const t1 = m.setup.teams[sides[1]];
     return (
-      <Squish onPress={() => router.push(`/match/${m.setup.id}`)} box={{ width }} scaleTo={0.98} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#101B3A', borderRadius: 18, paddingHorizontal: space(4), paddingVertical: 14 }}>
+      <Squish onPress={() => router.push(`/match/${m.setup.id}`)} {...(onLongPress ? { onLongPress } : {})} box={{ width }} scaleTo={0.98} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#101B3A', borderWidth: 2, borderColor: selected ? '#FFC93C' : 'transparent', borderRadius: 18, paddingHorizontal: space(4), paddingVertical: 14 }}>
         <View style={{ width: 4, alignSelf: 'stretch', borderRadius: 2, backgroundColor: m.teamColours[inn.batting] }} />
         <View style={{ flex: 1, gap: 3 }}>
           <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 15 }} numberOfLines={1}>
@@ -166,7 +166,7 @@ export function LiveCard({ m, width, compact }: { m: StoredMatch; width: number 
 }
 
 /** A finished match as a card in the results row: team colours on top, the winner in gold. */
-export function ResultCard({ m, wide }: { m: StoredMatch; wide?: boolean }) {
+export function ResultCard({ m, wide, onLongPress, selected }: { m: StoredMatch; wide?: boolean; onLongPress?: () => void; selected?: boolean }) {
   const c = useColors();
   const st = stateOf(m);
   const r = st.result;
@@ -174,7 +174,7 @@ export function ResultCard({ m, wide }: { m: StoredMatch; wide?: boolean }) {
   const sides: Array<0 | 1> = [m.setup.battingFirst, m.setup.battingFirst === 0 ? 1 : 0];
   const when = new Date(m.updatedAt);
   return (
-    <Squish onPress={() => router.push(`/match/${m.setup.id}`)} scaleTo={0.97} style={[styles.result, wide ? { width: '100%' } : null, { backgroundColor: c.surface, borderColor: c.line }]}>
+    <Squish onPress={() => router.push(`/match/${m.setup.id}`)} {...(onLongPress ? { onLongPress } : {})} scaleTo={0.97} style={[styles.result, wide ? { width: '100%' } : null, { backgroundColor: c.surface, borderColor: selected ? c.primary : c.line, borderWidth: selected ? 2 : 1 }]}>
       <LinearGradient colors={[m.teamColours[sides[0]], m.teamColours[sides[1]]]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ height: 5 }} />
       <View style={{ padding: space(4), gap: space(2) }}>
         {sides.map((side) => {

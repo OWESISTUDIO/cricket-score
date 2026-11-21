@@ -94,6 +94,7 @@ export default function RootLayout() {
         <Stack.Screen name="matches" options={{ title: 'Matches', headerShown: false, animation: 'fade' }} />
         <Stack.Screen name="player/[name]" options={{ title: 'Player' }} />
         <Stack.Screen name="pro" options={{ title: 'Pro' }} />
+        <Stack.Screen name="highlights/index" options={{ title: 'Highlights' }} />
         <Stack.Screen name="tournaments/index" options={{ title: 'Tournaments', headerShown: false, animation: 'fade' }} />
         <Stack.Screen name="match/[id]" options={{ title: 'Scoring' }} />
         <Stack.Screen name="live/[code]" options={{ title: 'Live' }} />

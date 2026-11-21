@@ -242,24 +242,15 @@ function Keypad({
 function BottomSheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {
   const c = useColors();
   return (
-    <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible={open} transparent animationType="slide" onRequestClose={onClose} supportedOrientations={['portrait', 'landscape']}>
       <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)' }} onPress={onClose} />
-      <View
-        style={{
-          backgroundColor: c.surface,
-          borderTopLeftRadius: 24,
-          borderTopRightRadius: 24,
-          padding: space(5),
-          paddingBottom: space(8),
-          gap: space(3),
-          maxWidth: 720,
-          width: '100%',
-          alignSelf: 'center',
-        }}
-      >
-        <View style={{ alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: c.line, marginBottom: 4 }} />
-        <Text style={{ color: c.text, fontSize: 20, fontWeight: '800' }}>{title}</Text>
-        {children}
+      {/* At most most of the screen tall, and scrolling inside, so the last choices are reachable. */}
+      <View style={{ backgroundColor: c.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: '88%', maxWidth: 720, width: '100%', alignSelf: 'center' }}>
+        <ScrollView contentContainerStyle={{ padding: space(5), paddingBottom: space(8), gap: space(3) }} keyboardShouldPersistTaps="handled">
+          <View style={{ alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: c.line, marginBottom: 4 }} />
+          <Text style={{ color: c.text, fontSize: 20, fontWeight: '800' }}>{title}</Text>
+          {children}
+        </ScrollView>
       </View>
     </Modal>
   );

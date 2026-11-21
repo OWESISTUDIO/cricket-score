@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Choices, Group, Row, Toggle as RowToggle } from '@/ui/SettingsKit';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Modal, Platform, Pressable, ScrollView, Share, View } from 'react-native';
+import { Alert, Modal, Platform, Pressable, ScrollView, Share, View } from 'react-native';
 import { Text } from '@/ui/Text';
 import { summaryText, tossText } from '@/engine/summary';
 import { liveUrl, overlayUrl } from '@/live/links';
@@ -11,7 +11,7 @@ import { ScoreHeader } from '@/scoring/ScoreHeader';
 import { ScoringPanel } from '@/scoring/ScoringPanel';
 import { ShareImages } from '@/scoring/ShareImage';
 import { TeamSheet } from '@/team/TeamSheet';
-import { stateOf, useMatch } from '@/store/matches';
+import { record, stateOf, useMatch } from '@/store/matches';
 import { MatchCentre } from '@/scoring/MatchCentre';
 import { MatchPlayers } from '@/scoring/MatchPlayers';
 import { setVoicePrefs, useVoiceCommentary, useVoicePrefs, VoiceControls } from '@/scoring/Voice';
@@ -78,6 +78,16 @@ export default function Scoring() {
     }
   };
 
+  const endMatch = () => {
+    if (state.result) return;
+    const go = () => void record(match.setup.id, { type: 'end-innings', reason: 'abandoned' });
+    if (Platform.OS === 'web') {
+      if (typeof window !== 'undefined' && window.confirm('End this match now with no result?')) go();
+      return;
+    }
+    Alert.alert('End match?', 'The match stops now with no result.', [{ text: 'Cancel', style: 'cancel' }, { text: 'End match', style: 'destructive', onPress: go }]);
+  };
+
   const sheetRows: Array<{ key: string; icon: keyof typeof Ionicons.glyphMap; colour: string; label: string; sub: string; onPress: () => void }> = [
     { key: 'link', icon: 'link', colour: '#2F6FE4', label: 'Live score link', sub: 'Anyone can follow the score', onPress: () => void share() },
     { key: 'qr', icon: 'qr-code', colour: '#101B3A', label: 'QR code', sub: 'Scan to follow the score', onPress: () => setQrOpen(true) },
@@ -87,6 +97,7 @@ export default function Scoring() {
     { key: 'highlights', icon: 'star', colour: '#D4A017', label: 'Highlights', sub: 'Fours, sixes, wickets, videos', onPress: () => router.push({ pathname: '/highlights/[id]' as never, params: { id: match.setup.id } }) },
     { key: 'edit', icon: 'create', colour: c.primary, label: 'Edit match', sub: 'Overs, player names, any ball', onPress: () => router.push(`/edit/${match.setup.id}` as never) },
     { key: 'players', icon: 'people', colour: '#2F6FE4', label: 'Players', sub: 'Rename or add', onPress: () => router.push({ pathname: '/players/[id]', params: { id: match.setup.id } }) },
+    { key: 'end', icon: 'stop-circle', colour: '#8A8A93', label: 'End match', sub: 'Stop it with no result (started by mistake)', onPress: () => endMatch() },
     { key: 'phone', icon: 'phone-portrait', colour: '#101B3A', label: 'Second phone', sub: match.team ? 'On: code and camera' : 'One phone films, one scores', onPress: () => setTeamOpen(true) },
   ];
 
@@ -233,7 +244,7 @@ export default function Scoring() {
 const SHEET_GROUPS = [
   { title: 'Share', keys: ['link', 'qr', 'obs'] },
   { title: 'Pictures and text', keys: ['images', 'text', 'highlights'] },
-  { title: 'Match', keys: ['edit', 'players', 'phone'] },
+  { title: 'Match', keys: ['edit', 'players', 'phone', 'end'] },
 ];
 
 function HeaderIcon({ name, label, onPress, active }: { name: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void; active?: boolean }) {

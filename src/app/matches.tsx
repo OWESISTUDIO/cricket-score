@@ -1,10 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, View, useWindowDimensions } from 'react-native';
+import { Alert, Platform, Pressable, View, useWindowDimensions } from 'react-native';
 import { useDirectory } from '@/live/useDirectory';
 import type { PublicCard } from '@/live/sync';
-import { stateOf, useMatches } from '@/store/matches';
+import { deleteMatch, stateOf, useMatches } from '@/store/matches';
 import { Empty, Screen, Segmented, Title } from '@/ui/kit';
 import { LiveCard, ResultCard } from '@/ui/MatchCards';
 import { Rise } from '@/ui/Motion';
@@ -31,6 +31,30 @@ export default function Matches() {
   const live = shown.filter((m) => !stateOf(m).result);
   const done = shown.filter((m) => !!stateOf(m).result);
   const cardW = wide ? 640 : width - space(10);
+  // Long press: choose matches (one, several or all) and delete them together.
+  const [picked, setPicked] = useState<Set<string> | null>(null);
+  const toggle = (id: string) => setPicked((s) => {
+    const n = new Set(s ?? []);
+    if (n.has(id)) n.delete(id);
+    else n.add(id);
+    return n;
+  });
+  const visible = [...(show !== 'done' ? live : []), ...(show !== 'live' ? done : [])];
+  const removePicked = () => {
+    const ids = [...(picked ?? [])];
+    if (!ids.length) return;
+    const go = () => {
+      for (const id of ids) void deleteMatch(id);
+      setPicked(null);
+    };
+    const text = `Delete ${String(ids.length)} match${ids.length === 1 ? '' : 'es'}? This cannot be undone.`;
+    if (Platform.OS === 'web') {
+      if (typeof window !== 'undefined' && window.confirm(text)) go();
+      return;
+    }
+    Alert.alert('Delete?', text, [{ text: 'Cancel', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: go }]);
+  };
+  const tap = (id: string) => (picked ? () => toggle(id) : undefined);
 
   return (
     <Screen nav="matches">
@@ -49,6 +73,20 @@ export default function Matches() {
         <Ionicons name="search" size={18} color={c.muted} />
         <TextInput placeholder="Search a team" placeholderTextColor={c.muted} value={q} onChangeText={setQ} style={{ flex: 1, paddingVertical: 12, color: c.text, fontSize: 15 }} />
       </View>
+      {picked && whose === 'mine' ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: space(3), backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 8 }}>
+          <Text style={{ flex: 1, fontWeight: '800' }}>{picked.size} selected</Text>
+          <Pressable hitSlop={8} onPress={() => setPicked(new Set(visible.map((m) => m.setup.id)))}>
+            <Text style={{ color: c.primary, fontWeight: '700' }}>All</Text>
+          </Pressable>
+          <Pressable hitSlop={8} onPress={removePicked} style={{ backgroundColor: c.primary, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999 }}>
+            <Text style={{ color: '#FFF', fontWeight: '800' }}>Delete</Text>
+          </Pressable>
+          <Pressable hitSlop={8} onPress={() => setPicked(null)}>
+            <Ionicons name="close" size={20} color={c.muted} />
+          </Pressable>
+        </View>
+      ) : null}
       {whose === 'everyone' ? (
         <EveryoneList cards={everyone.cards.filter((x) => hit(x.title, x.teams[0].name, x.teams[1].name))} connected={everyone.connected} />
       ) : (
@@ -64,11 +102,17 @@ export default function Matches() {
       />
       <View style={{ gap: space(3), marginTop: space(4) }}>
         {show !== 'done' &&
-          live.map((m) => <LiveCard key={m.setup.id} m={m} width={cardW} compact />)}
+          live.map((m) => (
+            <SelectWrap key={m.setup.id} on={picked?.has(m.setup.id)} onTap={tap(m.setup.id)}>
+              <LiveCard m={m} width={cardW} compact selected={picked?.has(m.setup.id)} onLongPress={() => toggle(m.setup.id)} />
+            </SelectWrap>
+          ))}
         {show !== 'live' &&
           done.map((m, i) => (
             <Rise key={m.setup.id} i={i + live.length}>
-              <ResultCard m={m} wide />
+              <SelectWrap on={picked?.has(m.setup.id)} onTap={tap(m.setup.id)}>
+                <ResultCard m={m} wide selected={picked?.has(m.setup.id)} onLongPress={() => toggle(m.setup.id)} />
+              </SelectWrap>
             </Rise>
           ))}
         {(show === 'live' ? live : show === 'done' ? done : shown).length === 0 ? <Empty emoji={needle ? '🔍' : '🏏'} title={needle ? 'No match found' : 'No matches yet'} text={needle ? 'Try another team name.' : 'Tap + to start one.'} /> : null}
@@ -116,6 +160,21 @@ function EveryoneList({ cards, connected }: { cards: PublicCard[]; connected: bo
           <Ionicons name="chevron-forward" size={18} color={c.muted} />
         </Pressable>
       ))}
+    </View>
+  );
+}
+
+/** While choosing, a tap toggles the match instead of opening it; a tick shows it is chosen. */
+function SelectWrap({ on, onTap, children }: { on: boolean | undefined; onTap: (() => void) | undefined; children: React.ReactNode }) {
+  return (
+    <View>
+      {children}
+      {onTap ? <Pressable accessibilityLabel={on ? 'Unselect' : 'Select'} onPress={onTap} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} /> : null}
+      {on ? (
+        <View pointerEvents="none" style={{ position: 'absolute', top: 8, right: 8, width: 24, height: 24, borderRadius: 12, backgroundColor: '#FFC93C', alignItems: 'center', justifyContent: 'center' }}>
+          <Ionicons name="checkmark" size={16} color="#3A2A00" />
+        </View>
+      ) : null}
     </View>
   );
 }
