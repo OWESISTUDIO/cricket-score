@@ -38,6 +38,7 @@ import org.json.JSONObject
 class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(context, appContext), SurfaceHolder.Callback {
   private val onStatus by EventDispatcher<Map<String, Any?>>()
   private val onZoom by EventDispatcher<Map<String, Any?>>()
+  private val onExposure by EventDispatcher<Map<String, Any?>>()
   private val onRecord by EventDispatcher<Map<String, Any?>>()
 
   private val onReplay by EventDispatcher<Map<String, Any?>>()
@@ -280,36 +281,48 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     onReplay(mapOf("state" to "ended"))
   }
   private var brightnessFilter = BrightnessFilterRender()
-  private var brightnessLevel = 1.0f
+  private var brightnessOffset = 0f
   private val onAdVideo by EventDispatcher<Map<String, Any?>>()
   private var adVideoPlayer: MediaPlayer? = null
   private var adVideoFilter: SurfaceFilterRender? = null
+  private var adVideoGeneration = 0
   private var lastAdVideoId = ""
 
   private fun startAdVideo(uri: String) {
     endAdVideo(notify = false)
+    val generation = adVideoGeneration
     try {
       val path = uri.removePrefix("file://")
       val filter = SurfaceFilterRender(object : SurfaceFilterRender.SurfaceReadyCallback {
         override fun surfaceReady(texture: SurfaceTexture) {
           main.post {
+            if (generation != adVideoGeneration) return@post
             try {
               val player = MediaPlayer()
               adVideoPlayer = player
-              player.setSurface(Surface(texture))
+              val surface = Surface(texture)
+              player.setSurface(surface)
+              surface.release()
               player.setDataSource(path)
-              player.setVolume(0.85f, 0.85f)
+              // The encoder is fed by the mic. Keep local playback from bleeding into it.
+              player.setVolume(0f, 0f)
+              player.setOnPreparedListener {
+                if (player === adVideoPlayer) {
+                  player.start()
+                  onAdVideo(mapOf("state" to "playing"))
+                }
+              }
               player.setOnCompletionListener {
-                endAdVideo(notify = true)
+                if (player === adVideoPlayer) endAdVideo(notify = true)
               }
               player.setOnErrorListener { _, _, _ ->
-                endAdVideo(notify = false)
-                onAdVideo(mapOf("state" to "failed", "message" to "Could not play video ad"))
+                if (player === adVideoPlayer) {
+                  endAdVideo(notify = false)
+                  onAdVideo(mapOf("state" to "failed", "message" to "Could not play video ad"))
+                }
                 true
               }
-              player.prepare()
-              player.start()
-              onAdVideo(mapOf("state" to "playing"))
+              player.prepareAsync()
             } catch (e: Exception) {
               endAdVideo(notify = false)
               onAdVideo(mapOf("state" to "failed", "message" to (e.message ?: "")))
@@ -318,7 +331,7 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
         }
       })
       adVideoFilter = filter
-      camera.getGlInterface().addFilter(0, filter)
+      camera.getGlInterface().addFilter(1, filter)
       filter.setScale(100f, 100f)
       filter.setPosition(0f, 0f)
     } catch (e: Exception) {
@@ -328,6 +341,7 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   }
 
   private fun endAdVideo(notify: Boolean = true) {
+    adVideoGeneration++
     try {
       adVideoPlayer?.release()
     } catch (_: Exception) {
@@ -344,40 +358,44 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   }
 
   fun setBrightness(level: Float) {
-    brightnessLevel = level.coerceIn(0.4f, 1.8f)
-    try {
-      brightnessFilter.setBrightness(brightnessLevel)
-    } catch (_: Exception) {
-    }
-    if (!exposureLocked) {
-      try {
-        val min = camera.minExposure
-        val max = camera.maxExposure
-        if (max > min) {
-          val norm = ((brightnessLevel - 0.7f) / 0.9f).coerceIn(0f, 1f)
-          val exp = (min + norm * (max - min)).toInt().coerceIn(min, max)
-          camera.exposure = exp
-        }
-      } catch (_: Exception) {
-      }
-    }
+    // RootEncoder adds this offset to each color channel. Its neutral value is zero.
+    brightnessOffset = (level - 1f).coerceIn(-0.5f, 0.5f)
+    brightnessFilter.setBrightness(brightnessOffset)
   }
 
+  private var exposureCompensation = 0
   private var exposureLocked = false
   private var focusAsk = ""
 
+  fun setExposureCompensation(value: Int) {
+    exposureCompensation = value
+    applyExposure()
+  }
+
   fun setExposureLock(locked: Boolean) {
     exposureLocked = locked
-    try {
-      if (locked) {
-        // Keep current exposure fixed by re-applying it; hardware AE stays at current compensation.
-        val cur = camera.exposure
-        camera.exposure = cur
-      } else {
-        camera.exposure = 0
-      }
-    } catch (_: Exception) {
+    applyExposure()
+  }
+
+  private fun applyExposure() {
+    if (!camera.isOnPreview) return
+    val min = camera.minExposure
+    val max = camera.maxExposure
+    if (!exposureLocked && camera.isExposureLockEnabled) camera.disableExposureLock()
+    if (min < max && !camera.isExposureLockEnabled) {
+      camera.exposure = exposureCompensation.coerceIn(min, max)
     }
+    val locked = exposureLocked && (camera.isExposureLockEnabled || camera.enableExposureLock())
+    onExposure(mapOf("min" to min, "max" to max, "locked" to locked))
+  }
+
+  private fun applyCameraControls() {
+    try {
+      if (!camera.enableVideoStabilization()) camera.enableOpticalVideoStabilization()
+    } catch (_: Exception) {
+      // Some cameras support neither stabilization mode.
+    }
+    applyExposure()
   }
 
   fun setFocusAt(value: String) {
@@ -590,6 +608,7 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     if (camera.isOnPreview) {
       try {
         camera.switchCamera()
+        applyCameraControls()
         reportZoom()
       } catch (e: Exception) {
         emit("failed", 0, "Camera did not switch: ${e.message}")
@@ -763,10 +782,7 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     if (!prepare()) return
     try {
       camera.startPreview(facing, size.first, size.second, CameraHelper.getCameraOrientation(context))
-      try {
-        camera.enableVideoStabilization()
-      } catch (_: Exception) {
-      }
+      applyCameraControls()
       attachOverlay()
       reportZoom()
       emit("preview", 0, null)
@@ -778,7 +794,7 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
 
   /** Puts the brightness filter and score overlay on whatever the camera is drawing into now. */
   private fun attachOverlay() {
-    brightnessFilter = BrightnessFilterRender().apply { setBrightness(brightnessLevel) }
+    brightnessFilter = BrightnessFilterRender().apply { setBrightness(brightnessOffset) }
     overlayFilter = ImageObjectFilterRender()
     // setFilter replaces every filter: re-attaching after a restart, a turn of the screen or a
     // screen-off/on used to add a second scoreboard (the old filter kept its old picture).

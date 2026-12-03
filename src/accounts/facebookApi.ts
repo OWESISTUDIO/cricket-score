@@ -59,7 +59,17 @@ async function facebookWatchUrl(f: Fetch, liveId: string, target: FbTarget): Pro
   } catch {
     // Fall through to the page or profile itself, where the live shows at the top.
   }
-  return `https://www.facebook.com/${target.id}`;
+  return `https://www.facebook.com/watch/?v=${encodeURIComponent(liveId)}`;
+}
+
+export async function checkFacebookResume(id: string, target: FbTarget, f: Fetch = fetch): Promise<void> {
+  const result = await graph<{ status?: string }>(f, 'GET', `/${encodeURIComponent(id)}`, {
+    fields: 'status',
+    access_token: target.token,
+  });
+  if (!result.status || ['LIVE_STOPPED', 'PROCESSING', 'VOD', 'LIVE_DELETED'].includes(result.status)) {
+    throw new AccountError('broadcast-ended');
+  }
 }
 
 /** Starts a live video on the chosen profile or Page and returns its RTMPS address. */

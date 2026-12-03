@@ -4,6 +4,7 @@ import { ActivityIndicator, Modal, Pressable, View } from 'react-native';
 import { loadPlan, savePlan, type LivePlan } from '@/accounts/plan';
 import { LiveSetup } from '@/camera/LiveSetup';
 import { usePro } from '@/pro/license';
+import { loadBroadcastAds, useBroadcastAds } from '@/store/broadcastAds';
 import { getMatch } from '@/store/matches';
 import { loadStreamKeys, saveStreamKeys, type StreamKeys } from '@/store/streamKeys';
 import { Text, TextInput } from '@/ui/Text';
@@ -24,10 +25,15 @@ export function OwnerLivePanel({ matchId }: { matchId: string }) {
   const [graphic, setGraphic] = useState<string | null>(null);
   const [breakSlate, setBreakSlate] = useState(false);
   const [tickerOn, setTickerOn] = useState(false);
-  const [tickerText, setTickerText] = useState('Live cricket match kelye rabta karen: 03214929041');
+  const ads = useBroadcastAds();
+  const [tickerDraft, setTickerDraft] = useState<string | null>(null);
+  const [tickerPosition, setTickerPosition] = useState<'top' | 'bottom' | null>(null);
+  const tickerText = tickerDraft ?? ads.tickerText;
+  const tickerPos = tickerPosition ?? ads.tickerPos;
   const m = getMatch(matchId);
 
   useEffect(() => {
+    void loadBroadcastAds();
     void loadStreamKeys().then(async (k) => {
       setKeys(k);
       setPlan(await loadPlan({ youtube: !!k.youtube.trim(), facebook: !!k.facebook.trim() }));
@@ -47,15 +53,25 @@ export function OwnerLivePanel({ matchId }: { matchId: string }) {
           <Text style={{ fontWeight: '700' }}>Go live to</Text>
         </Pressable>
         {cam.live ? (
-          <Pressable onPress={() => stopCameraLive(matchId)} style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: radius.pill, backgroundColor: c.danger }}>
-            <Text style={{ color: '#FFFFFF', fontWeight: '800' }}>■ Stop live</Text>
+          <Pressable onPress={() => void stopCameraLive(matchId)} style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: radius.pill, backgroundColor: c.danger }}>
+            <Text style={{ color: '#FFFFFF', fontWeight: '800' }}>■ End live</Text>
           </Pressable>
         ) : (
           <Pressable disabled={cam.preparing} onPress={() => (pro.active ? void startCameraLive(matchId) : router.push('/pro' as never))} style={{ flexDirection: 'row', gap: 6, alignItems: 'center', paddingHorizontal: 14, paddingVertical: 10, borderRadius: radius.pill, backgroundColor: c.good, opacity: cam.preparing ? 0.7 : 1 }}>
             {cam.preparing ? <ActivityIndicator color="#FFFFFF" size="small" /> : null}
-            <Text style={{ color: '#FFFFFF', fontWeight: '800' }}>{cam.preparing ? 'Getting ready…' : '● Start camera phone live'}</Text>
+            <Text style={{ color: '#FFFFFF', fontWeight: '800' }}>{cam.preparing ? 'Getting ready…' : m?.liveSession ? 'Resume camera phone live' : '● Start camera phone live'}</Text>
           </Pressable>
         )}
+        {cam.live ? (
+          <Pressable disabled={cam.preparing} onPress={() => (pro.active ? void startCameraLive(matchId) : router.push('/pro' as never))} style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: radius.pill, backgroundColor: c.surface2 }}>
+            <Text style={{ fontWeight: '700' }}>{cam.preparing ? 'Checking live…' : 'Reconnect same live'}</Text>
+          </Pressable>
+        ) : null}
+        {!cam.live && !cam.preparing && m?.liveSession && cam.problems?.length ? (
+          <Pressable onPress={() => (pro.active ? void startCameraLive(matchId, true) : router.push('/pro' as never))} style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: radius.pill, backgroundColor: c.surface2 }}>
+            <Text style={{ fontWeight: '700' }}>Start a new broadcast</Text>
+          </Pressable>
+        ) : null}
       </View>
       {cam.live ? <Text style={{ color: c.good, fontWeight: '700' }}>The camera phone has been told to go live.</Text> : null}
 
@@ -104,7 +120,7 @@ export function OwnerLivePanel({ matchId }: { matchId: string }) {
             onPress={() => {
               const next = !tickerOn;
               setTickerOn(next);
-              sendCameraControl(matchId, { ticker: { on: next, text: tickerText, pos: 'bottom' } });
+              sendCameraControl(matchId, { ticker: { on: next, text: tickerText, pos: tickerPos } });
             }}
             style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: tickerOn ? c.good : c.surface2 }}
           >
@@ -117,18 +133,27 @@ export function OwnerLivePanel({ matchId }: { matchId: string }) {
           <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
             <TextInput
               value={tickerText}
-              onChangeText={setTickerText}
+              onChangeText={setTickerDraft}
               placeholder="Ticker text..."
               placeholderTextColor={c.muted}
               style={{ flex: 1, borderWidth: 1, borderColor: c.line, borderRadius: radius.md, paddingHorizontal: 10, paddingVertical: 7, fontSize: 12, color: c.text, backgroundColor: c.surface2 }}
             />
             <Pressable
-              onPress={() => sendCameraControl(matchId, { ticker: { on: true, text: tickerText, pos: 'bottom' } })}
+              onPress={() => sendCameraControl(matchId, { ticker: { on: true, text: tickerText, pos: tickerPos } })}
               style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: c.primary }}
             >
               <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 12 }}>Update</Text>
             </Pressable>
           </View>
+        ) : null}
+        {tickerOn ? (
+          <Pressable onPress={() => {
+            const pos = tickerPos === 'top' ? 'bottom' : 'top';
+            setTickerPosition(pos);
+            sendCameraControl(matchId, { ticker: { on: true, text: tickerText, pos } });
+          }}>
+            <Text style={{ color: c.primary, fontWeight: '700' }}>Ticker position · {tickerPos === 'top' ? 'Top' : 'Bottom'}</Text>
+          </Pressable>
         ) : null}
       </View>
 

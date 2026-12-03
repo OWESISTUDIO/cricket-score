@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AccountError, accountText } from '../src/accounts/errors';
-import { facebookTargets, startFacebook, type FbTarget } from '../src/accounts/facebookApi';
-import { startYouTube } from '../src/accounts/youtubeApi';
+import { checkFacebookResume, facebookTargets, resumeFacebook, startFacebook, type FbTarget } from '../src/accounts/facebookApi';
+import { checkYouTubeResume, resumeYouTube, startYouTube } from '../src/accounts/youtubeApi';
 
 interface Call {
   url: string;
@@ -107,6 +107,33 @@ describe('Facebook live through the account', () => {
     expect(((await startFacebook(page, 't', a.f).catch((x: unknown) => x)) as AccountError).reason).toBe('expired');
     const b = fakeFetch([['/P1/live_videos', 403, { error: { code: 200, message: 'Permissions error' } }]]);
     expect(((await startFacebook(page, 't', b.f).catch((x: unknown) => x)) as AccountError).reason).toBe('denied');
+  });
+});
+
+describe('resuming a live broadcast', () => {
+  it('checks YouTube by its saved ID, preserves its link, and rejects a completed broadcast', async () => {
+    const { f, calls } = fakeFetch([
+      ['/liveBroadcasts?part=status&id=B1', 200, { items: [{ status: { lifeCycleStatus: 'live' } }] }],
+      ['/liveBroadcasts?part=status&id=B1', 200, { items: [{ status: { lifeCycleStatus: 'complete' } }] }],
+    ]);
+    await checkYouTubeResume('B1', 'tok', f);
+    const session = resumeYouTube('B1', 'rtmp://youtube/ingest', 'https://youtu.be/B1', async () => 'tok', f);
+    expect(session).toMatchObject({ id: 'B1', url: 'rtmp://youtube/ingest', watchUrl: 'https://youtu.be/B1' });
+    await expect(checkYouTubeResume('B1', 'tok', f)).rejects.toMatchObject({ reason: 'broadcast-ended' });
+    expect(calls.map((c) => c.method)).toEqual(['GET', 'GET']);
+  });
+
+  it('checks Facebook by its saved ID without creating a new live video', async () => {
+    const page: FbTarget = { id: 'P1', name: 'Club', kind: 'page', token: 'ptok' };
+    const { f, calls } = fakeFetch([
+      ['/L1?fields=status', 200, { status: 'LIVE' }],
+      ['/L1?fields=status', 200, { status: 'VOD' }],
+    ]);
+    await checkFacebookResume('L1', page, f);
+    const session = resumeFacebook('L1', 'rtmps://facebook/ingest', 'https://www.facebook.com/watch/?v=L1', page, f);
+    expect(session).toMatchObject({ id: 'L1', url: 'rtmps://facebook/ingest', watchUrl: 'https://www.facebook.com/watch/?v=L1' });
+    await expect(checkFacebookResume('L1', page, f)).rejects.toMatchObject({ reason: 'broadcast-ended' });
+    expect(calls.map((c) => c.method)).toEqual(['GET', 'GET']);
   });
 });
 

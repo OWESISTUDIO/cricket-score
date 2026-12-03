@@ -42,10 +42,12 @@ export interface LiveStudioViewProps extends ViewProps {
   zoomTo?: string;
   /** The camera's zoom now and its most, after a pinch, a button or a camera start. */
   onZoom?: (event: { nativeEvent: { zoom: number; max: number } }) => void;
-  /** Camera brightness multiplier (0.5 = darker, 1.0 = normal, 1.6 = brighter). */
+  /** Picture brightness with 1.0 as neutral. */
   brightness?: number;
-  /** Lock current brightness/exposure level. */
+  exposureCompensation?: number;
+  /** Lock the camera's automatic exposure. */
   exposureLock?: boolean;
+  onExposure?: (event: { nativeEvent: { min: number; max: number; locked: boolean } }) => void;
   /** "normX,normY|id" to trigger tap-to-focus on the camera feed. */
   focusAt?: string;
   /** JSON {id, uri} to play a sponsor video ad on stream, or "" to stop. */

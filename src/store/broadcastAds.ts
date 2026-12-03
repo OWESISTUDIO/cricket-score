@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Directory, File, Paths } from 'expo-file-system';
 import { useSyncExternalStore } from 'react';
 
 export interface BroadcastAd {
@@ -74,15 +75,29 @@ export function setTicker(patch: Partial<Pick<BroadcastAdsState, 'tickerOn' | 't
   persist();
 }
 
-export function addBroadcastAd(ad: Omit<BroadcastAd, 'id'>): BroadcastAd {
-  const created: BroadcastAd = { ...ad, id: `${String(Date.now())}-${Math.random().toString(36).slice(2, 6)}` };
+export async function addBroadcastAd(ad: Omit<BroadcastAd, 'id'>): Promise<void> {
+  await loadBroadcastAds();
+  const id = `${String(Date.now())}-${Math.random().toString(36).slice(2, 6)}`;
+  const directory = new Directory(Paths.document, 'broadcast-ads');
+  directory.create({ idempotent: true, intermediates: true });
+  const ext = /\.[a-z\d]{1,8}$/i.exec(ad.name)?.[0] ?? '';
+  const file = new File(directory, id + ext);
+  new File(ad.uri).copy(file);
+  const created: BroadcastAd = { ...ad, id, uri: file.uri };
   state = { ...state, ads: [created, ...state.ads] };
   emit();
   persist();
-  return created;
 }
 
 export function removeBroadcastAd(id: string): void {
+  const ad = state.ads.find((entry) => entry.id === id);
+  if (ad?.uri.startsWith(new Directory(Paths.document, 'broadcast-ads').uri)) {
+    try {
+      new File(ad.uri).delete();
+    } catch {
+      // The file may have already been removed.
+    }
+  }
   state = {
     ...state,
     ads: state.ads.filter((a) => a.id !== id),

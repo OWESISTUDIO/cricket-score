@@ -7,7 +7,7 @@ import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming, type Sh
  * The opening, like a broadcast title: a dark stadium whose floodlights flicker on, a red ball
  * bowled in with a trail, the bat smashing it (flash, shake, shockwaves, sparks), the ball flying
  * at the viewer until it fills the screen red, then a gold medallion with the emblem spins in,
- * CRICKET drops in letter by letter, "with Moosa" and a pulsing LIVE follow, gold dust drifts, and
+ * CRICKET drops in as one word, "with Moosa" and a pulsing LIVE follow, gold dust drifts, and
  * the whole thing zooms through into the app. One clock drives everything on the UI thread, so
  * it runs at the screen's own refresh rate. A tap skips it; the OBS overlay page never shows it.
  */
@@ -16,7 +16,6 @@ const TOTAL = 3.95;
 const RED = '#C8102E';
 const GOLD = '#FFC93C';
 const HIT = 1.1;
-const LETTERS = 'CRICKET'.split('');
 const EMBLEM = require('../../assets/images/intro-emblem.png') as number;
 
 function wanted(): boolean {
@@ -99,6 +98,7 @@ export function LaunchIntro({ ready = true }: { ready?: boolean }) {
   if (!show) return null;
   const cx = W / 2;
   const cy = H / 2;
+  const titleY = Math.min(cy + 92, H - 142);
 
   return (
     <Animated.View style={[StyleSheet.absoluteFill, styles.root, stage]}>
@@ -130,14 +130,10 @@ export function LaunchIntro({ ready = true }: { ready?: boolean }) {
         <Ball p={p} cx={cx} cy={cy} lag={0} />
 
         {/* The title. */}
-        <Medallion p={p} cx={cx} cy={cy} />
-        <View style={[styles.titleRow, { top: cy + 92, width: W }]}>
-          {LETTERS.map((ch, i) => (
-            <Letter key={i} p={p} ch={ch} i={i} />
-          ))}
-        </View>
-        <Sub p={p} cx={cx} cy={cy} W={W} />
-        <Live p={p} cx={cx} cy={cy} />
+        <Medallion p={p} cx={cx} cy={titleY - 22} diameter={Math.min(176, titleY * 0.86)} />
+        <Title p={p} top={titleY} fontSize={Math.min(50, W * 0.12)} />
+        <Sub p={p} cx={cx} top={titleY + 56} />
+        <Live p={p} cx={cx} top={titleY + 100} />
 
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#FFF' }, flash]} />
       </Pressable>
@@ -271,8 +267,7 @@ function Dust({ p, cx, cy, x, y, s: size, d, sp }: { p: P; cx: number; cy: numbe
   return <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: cx + x, top: cy + y, width: size, height: size, borderRadius: size, backgroundColor: GOLD }, st]} />;
 }
 
-function Medallion({ p, cx, cy }: { p: P; cx: number; cy: number }) {
-  const D = 176;
+function Medallion({ p, cx, cy, diameter: D }: { p: P; cx: number; cy: number; diameter: number }) {
   const s = useAnimatedStyle(() => {
     const k = seg(p.value, 1.5, 1.95);
     return { opacity: k > 0 ? 1 : 0, transform: [{ scale: k <= 0 ? 0 : back(k) }, { rotate: `${String(-160 * (1 - eOut(k)))}deg` }] };
@@ -294,19 +289,19 @@ function Medallion({ p, cx, cy }: { p: P; cx: number; cy: number }) {
   );
 }
 
-function Letter({ p, ch, i }: { p: P; ch: string; i: number }) {
+function Title({ p, top, fontSize }: { p: P; top: number; fontSize: number }) {
   const s = useAnimatedStyle(() => {
-    const k = seg(p.value, 1.85 + i * 0.055, 2.2 + i * 0.055);
-    return { opacity: Math.min(1, k * 3), transform: [{ translateY: -70 * (1 - eOut(k)) }, { scale: 2 - back(k) }] };
+    const k = seg(p.value, 1.85, 2.2);
+    return { opacity: k, transform: [{ translateY: 18 * (1 - eOut(k)) }] };
   });
   return (
-    <Animated.View style={s}>
-      <Text allowFontScaling={false} style={styles.letter}>{ch}</Text>
+    <Animated.View style={[styles.titleRow, { top }, s]}>
+      <Text allowFontScaling={false} numberOfLines={1} style={[styles.letter, { fontSize }]}>{'CRICKET'}</Text>
     </Animated.View>
   );
 }
 
-function Sub({ p, cx, cy }: { p: P; cx: number; cy: number; W: number }) {
+function Sub({ p, cx, top }: { p: P; cx: number; top: number }) {
   const s = useAnimatedStyle(() => {
     const k = seg(p.value, 2.15, 2.5);
     return { opacity: k, transform: [{ translateY: 16 * (1 - eOut(k)) }] };
@@ -314,15 +309,15 @@ function Sub({ p, cx, cy }: { p: P; cx: number; cy: number; W: number }) {
   const bar = useAnimatedStyle(() => ({ transform: [{ scaleX: eOut(seg(p.value, 2.1, 2.45)) }] }));
   return (
     <>
-      <Animated.View style={[{ position: 'absolute', left: cx - 80, top: cy + 160, width: 160, height: 4, borderRadius: 2, backgroundColor: GOLD }, bar]} />
-      <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: cy + 168, alignItems: 'center' }, s]}>
+      <Animated.View style={[{ position: 'absolute', left: cx - 80, top, width: 160, height: 4, borderRadius: 2, backgroundColor: GOLD }, bar]} />
+      <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: top + 7, alignItems: 'center' }, s]}>
         <Text allowFontScaling={false} numberOfLines={1} style={styles.sub}>with Moosa</Text>
       </Animated.View>
     </>
   );
 }
 
-function Live({ p, cx, cy }: { p: P; cx: number; cy: number }) {
+function Live({ p, cx, top }: { p: P; cx: number; top: number }) {
   const s = useAnimatedStyle(() => {
     const k = seg(p.value, 2.5, 2.8);
     return { opacity: k, transform: [{ scale: k <= 0 ? 0.3 : back(k) }] };
@@ -333,11 +328,11 @@ function Live({ p, cx, cy }: { p: P; cx: number; cy: number }) {
     return { opacity: p.value < 2.6 ? 0 : 1 - k, transform: [{ scaleX: 1 + k * 0.5 }, { scaleY: 1 + k * 0.9 }] };
   });
   return (
-    <Animated.View style={[{ position: 'absolute', left: cx - 52, top: cy + 222, width: 104, height: 36, alignItems: 'center', justifyContent: 'center' }, s]}>
+    <Animated.View style={[{ position: 'absolute', left: cx - 52, top, width: 104, height: 36, alignItems: 'center', justifyContent: 'center' }, s]}>
       <Animated.View style={[styles.liveRipple, ripple]} />
       <View style={styles.live}>
         <Animated.View style={[styles.liveDot, dot]} />
-        <Text style={styles.liveText}>LIVE</Text>
+        <Text allowFontScaling={false} numberOfLines={1} style={styles.liveText}>LIVE</Text>
       </View>
     </Animated.View>
   );
@@ -357,7 +352,7 @@ const styles = StyleSheet.create({
   grip: { width: 22, height: 3, backgroundColor: '#45454D', transform: [{ rotate: '-20deg' }] },
   medal: { position: 'absolute', overflow: 'hidden', alignItems: 'center', justifyContent: 'center', borderWidth: 5, borderColor: GOLD },
   shine: { position: 'absolute', width: 34, backgroundColor: 'rgba(255,255,255,0.45)' },
-  titleRow: { position: 'absolute', left: 0, flexDirection: 'row', justifyContent: 'center' },
+  titleRow: { position: 'absolute', left: 12, right: 12, alignItems: 'center' },
   letter: { color: '#FFF', fontFamily: 'Poppins_800ExtraBold', fontSize: 50, letterSpacing: 3, textShadowColor: 'rgba(0,0,0,0.35)', textShadowOffset: { width: 0, height: 4 }, textShadowRadius: 10 },
   sub: { color: GOLD, fontFamily: 'Poppins_700Bold', fontSize: 24, lineHeight: 32 },
   live: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: '#FFF', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 5 },

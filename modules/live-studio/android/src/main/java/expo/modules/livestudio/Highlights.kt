@@ -17,6 +17,16 @@ object Highlights {
   /** segments: [startMs, endMs] from the start of the recording, in order. Returns the output path. */
   fun make(input: String, segments: List<Pair<Long, Long>>, output: String): String = makeMany(listOf(Pair(input, segments)), output)
 
+  private fun integer(format: MediaFormat, key: String, fallback: Int = 0): Int =
+    if (format.containsKey(key)) format.getInteger(key) else fallback
+
+  private fun compatible(a: MediaFormat, b: MediaFormat): Boolean {
+    if (a.getString(MediaFormat.KEY_MIME) != b.getString(MediaFormat.KEY_MIME)) return false
+    val keys = listOf(MediaFormat.KEY_WIDTH, MediaFormat.KEY_HEIGHT, MediaFormat.KEY_SAMPLE_RATE, MediaFormat.KEY_CHANNEL_COUNT, MediaFormat.KEY_ROTATION)
+    return keys.all { integer(a, it) == integer(b, it) } &&
+      (0..2).all { a.getByteBuffer("csd-$it") == b.getByteBuffer("csd-$it") }
+  }
+
   /**
    * Pieces from several recordings of the same match (same camera settings) joined in order into
    * one video. The tracks are set up from the first recording.
@@ -27,6 +37,7 @@ object Highlights {
     val muxer = MediaMuxer(output, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
     var videoOut = -1
     var audioOut = -1
+    val formats = HashMap<Int, MediaFormat>()
     var maxInput = 4 * 1024 * 1024
     run {
       val first = MediaExtractor()
@@ -34,8 +45,15 @@ object Highlights {
       for (i in 0 until first.trackCount) {
         val f = first.getTrackFormat(i)
         val mime = f.getString(MediaFormat.KEY_MIME) ?: continue
-        if (mime.startsWith("video/") && videoOut < 0) videoOut = muxer.addTrack(f)
-        if (mime.startsWith("audio/") && audioOut < 0) audioOut = muxer.addTrack(f)
+        if (mime.startsWith("video/") && videoOut < 0) {
+          videoOut = muxer.addTrack(f)
+          formats[videoOut] = f
+          muxer.setOrientationHint(integer(f, MediaFormat.KEY_ROTATION))
+        }
+        if (mime.startsWith("audio/") && audioOut < 0) {
+          audioOut = muxer.addTrack(f)
+          formats[audioOut] = f
+        }
         if (f.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) maxInput = maxOf(maxInput, f.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE))
       }
       first.release()
@@ -46,27 +64,36 @@ object Highlights {
     val info = MediaCodec.BufferInfo()
     var outBase = 0L
     val lastPts = HashMap<Int, Long>()
+    val frameDurationUs = 1_000_000L / integer(formats.getValue(videoOut), MediaFormat.KEY_FRAME_RATE, 30).coerceAtLeast(1)
     var wrote = false
     try {
       for ((input, segments) in usable) {
         val ex = MediaExtractor()
-        ex.setDataSource(input)
-        val map = HashMap<Int, Int>()
-        for (i in 0 until ex.trackCount) {
-          val mime = ex.getTrackFormat(i).getString(MediaFormat.KEY_MIME) ?: continue
-          if (mime.startsWith("video/")) map[i] = videoOut
-          if (mime.startsWith("audio/") && audioOut >= 0) map[i] = audioOut
-          if (map.containsKey(i)) ex.selectTrack(i)
-        }
         try {
+          ex.setDataSource(input)
+          val map = HashMap<Int, Int>()
+          for (i in 0 until ex.trackCount) {
+            val format = ex.getTrackFormat(i)
+            val mime = format.getString(MediaFormat.KEY_MIME) ?: continue
+            val dest = when {
+              mime.startsWith("video/") -> videoOut
+              mime.startsWith("audio/") && audioOut >= 0 -> audioOut
+              else -> continue
+            }
+            if (map.containsValue(dest)) continue
+            require(compatible(formats.getValue(dest), format)) { "Recordings use different video or audio settings" }
+            map[i] = dest
+            ex.selectTrack(i)
+          }
+          require(map.containsValue(videoOut)) { "Recording has no video track" }
           for ((startMs, endMs) in segments) {
             if (endMs <= startMs) continue
             val endUs = endMs * 1000
             ex.seekTo(maxOf(0L, startMs) * 1000, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
             var segStart = -1L
-            var segDuration = 0L
+            var segDuration = -1L
             var videoDone = false
-            var audioDone = audioOut < 0
+            var audioDone = !map.containsValue(audioOut)
             while (true) {
               val track = ex.sampleTrackIndex
               if (track < 0) break
@@ -109,8 +136,8 @@ object Highlights {
               }
               if (!ex.advance()) break
             }
-            if (segDuration > 0L) {
-              outBase += segDuration + 33_333L
+            if (segDuration >= 0L) {
+              outBase += segDuration + frameDurationUs
             }
           }
         } finally {

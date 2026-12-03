@@ -3,34 +3,15 @@ import * as ed from '@noble/ed25519';
 import { useSyncExternalStore } from 'react';
 import { MqttClient } from '@/live/mqtt';
 import { BROKERS, randomId } from '@/live/sync';
-import { PRO_PUBLIC_KEY, refreshPro, registerRevokeCheck } from './license';
+import { refreshPro, registerRevokeCheck } from './license';
+import { DEFAULT_CONFIG, PRO_CONFIG_TOPIC, PRO_PUBLIC_KEY, type ProConfig } from './publicConfig';
 
 /**
  * Prices and how to pay, set by the owner from the Admin page whenever they like. The page
  * signs it with the owner's private key and leaves it on the relays; the app takes it only if
  * the signature is the owner's, so nobody else can change a price or a payment number.
  */
-export interface ProConfig {
-  v: 1;
-  issued: number;
-  plans: Array<{ days: number; price: string; label: string }>;
-  pay: { jazzcash?: string; easypaisa?: string; name?: string; whatsapp?: string };
-  note?: string;
-  /** Optional list of phone codes whose Pro access is remotely revoked by the owner. */
-  revoked?: string[];
-}
-
-export const DEFAULT_CONFIG: ProConfig = {
-  v: 1,
-  issued: 0,
-  plans: [
-    { days: 30, price: 'Rs 500', label: '1 month' },
-    { days: 365, price: 'Rs 4,000', label: '1 year' },
-  ],
-  pay: {},
-};
-
-const TOPIC = 'cricketwithmoosa/v1/pro-config';
+export { DEFAULT_CONFIG, type ProConfig } from './publicConfig';
 const KEY = 'cwm:pro-config';
 
 const fromHex = (s: string) => Uint8Array.from(s.match(/../g) ?? [], (h) => parseInt(h, 16));
@@ -47,7 +28,7 @@ export function readSigned(payload: string, publicKey = PRO_PUBLIC_KEY): ProConf
     if (typeof c !== 'string' || typeof s !== 'string') return null;
     if (!ed.verify(fromB64url(s), new TextEncoder().encode(c), fromHex(publicKey))) return null;
     const cfg = JSON.parse(c) as ProConfig;
-    return cfg.v === 1 && Array.isArray(cfg.plans) ? cfg : null;
+    return cfg.v === 1 && Number.isSafeInteger(cfg.issued) && Array.isArray(cfg.plans) ? cfg : null;
   } catch {
     return null;
   }
@@ -92,7 +73,7 @@ export async function startProConfig(): Promise<void> {
         }
       },
     });
-    client.subscribe(TOPIC);
+    client.subscribe(PRO_CONFIG_TOPIC);
   }
 }
 

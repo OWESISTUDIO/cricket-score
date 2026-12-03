@@ -13,7 +13,7 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Stack, router, type ErrorBoundaryProps } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { Pressable, View } from 'react-native';
+import { AppState, Pressable, View } from 'react-native';
 import { Text } from '@/ui/Text';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { loadMatches } from '@/store/matches';
@@ -51,6 +51,10 @@ export default function RootLayout() {
     refreshPro().catch(() => undefined);
     startProConfig().catch(() => undefined);
     loadThemePref().catch(() => undefined);
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') refreshPro().catch(() => undefined);
+    });
+    return () => subscription.remove();
   }, []);
 
   // The intro starts at once (same dark as the splash) while the fonts load underneath; the

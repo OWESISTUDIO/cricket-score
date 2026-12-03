@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from 'react';
 import { loadPlan } from '@/accounts/plan';
-import { prepareLive } from '@/accounts/prepare';
+import { prepareLive, resumePrepared, serializeSessions } from '@/accounts/prepare';
 import type { LiveSession } from '@/accounts/youtubeApi';
-import { allMatches, getMatch, record, subscribeMatches, undo } from '@/store/matches';
+import { allMatches, getMatch, record, setLiveSession, setWatch, subscribeMatches, undo } from '@/store/matches';
 import { loadStreamKeys } from '@/store/streamKeys';
 import { applyCommand } from './apply';
 import { TeamHost } from './link';
@@ -52,7 +52,7 @@ export function sendCameraControl(
 }
 
 /** Owner side of "Sirf scoring": make the live with this phone's accounts, send it to the camera. */
-export async function startCameraLive(id: string): Promise<void> {
+export async function startCameraLive(id: string, startNew = false): Promise<void> {
   const m = getMatch(id);
   if (!m || cams.get(id)?.preparing) return;
   setCam(id, { preparing: true, problems: [] });
@@ -60,21 +60,38 @@ export async function startCameraLive(id: string): Promise<void> {
     const keys = await loadStreamKeys();
     const plan = await loadPlan({ youtube: !!keys.youtube.trim(), facebook: !!keys.facebook.trim() });
     const title = `${m.setup.teams[0].name} vs ${m.setup.teams[1].name}`;
-    const p = await prepareLive(plan, keys, title);
-    sessions.set(id, p.sessions);
+    const p = m.liveSession && !startNew ? await resumePrepared(m.liveSession, plan, keys) : await prepareLive(plan, keys, title);
     const any = !!(p.urls[0] || p.urls[1]);
+    if (any) {
+      sessions.set(id, p.sessions);
+      const saved = serializeSessions(p.sessions);
+      if (saved || startNew) await setLiveSession(id, startNew ? saved ?? null : { ...m.liveSession, ...saved });
+      await setWatch(id, p.watch);
+    }
     const note = p.problems.join('\n') || (any ? undefined : 'Choose where to go live (YouTube / Facebook) in Settings first.');
-    order(id, { urls: p.urls, live: any, watch: p.watch, ...(note ? { note } : {}) });
+    const previous = lastOrders.get(id);
+    order(id, { ...previous, urls: p.urls, live: any, watch: p.watch, note });
+  } catch {
+    setCam(id, { problems: ['Could not prepare the camera phone live. Try again.'] });
   } finally {
     setCam(id, { preparing: false, asked: undefined });
   }
 }
 
-export function stopCameraLive(id: string): void {
-  const ending = sessions.get(id) ?? [];
+export async function stopCameraLive(id: string): Promise<void> {
+  let ending = sessions.get(id);
   sessions.delete(id);
-  for (const s of ending) void s.end();
-  order(id, { urls: ['', ''], live: false });
+  order(id, { ...lastOrders.get(id), urls: ['', ''], live: false, watch: ['', ''], breakSlate: false, note: undefined });
+  const saved = getMatch(id)?.liveSession;
+  if (!ending && saved) {
+    const keys = await loadStreamKeys();
+    const plan = await loadPlan({ youtube: !!keys.youtube.trim(), facebook: !!keys.facebook.trim() });
+    const prepared = await resumePrepared(saved, plan, keys);
+    ending = prepared.sessions;
+  }
+  await Promise.allSettled((ending ?? []).map((session) => session.end()));
+  await setLiveSession(id, null);
+  await setWatch(id, ['', '']);
   setCam(id, { asked: undefined });
 }
 
@@ -89,7 +106,7 @@ function hostFor(id: string, liveCode: string, secret: string): TeamHost {
         setCam(id, { asked: ask });
         // The camera phone asks; this phone (which has the accounts) makes the live and answers.
         if (ask === 'request') void startCameraLive(id);
-        else stopCameraLive(id);
+        else void stopCameraLive(id);
       },
     });
   });

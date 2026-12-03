@@ -4,6 +4,7 @@ import { sha256, sha512 } from '@noble/hashes/sha2';
 import * as Application from 'expo-application';
 import { Platform } from 'react-native';
 import { useSyncExternalStore } from 'react';
+import { PRO_PUBLIC_KEY } from './publicConfig';
 
 /*
  * Pro, and why it cannot be had for free:
@@ -17,8 +18,7 @@ import { useSyncExternalStore } from 'react';
 
 ed.etc.sha512Sync = (...m) => sha512(ed.etc.concatBytes(...m));
 
-/** The owner's public key (the private one stays on the owner's laptop). */
-export const PRO_PUBLIC_KEY = '02707dc1c85bd5cf5352ef15449dc51b7287830e30d8c648fade82a64519dc1a';
+export { PRO_PUBLIC_KEY } from './publicConfig';
 
 const KEY = 'cwm:pro';
 const SEEN = 'cwm:pro-seen';
@@ -85,19 +85,25 @@ export function checkCode(code: string, device: string, publicKey = PRO_PUBLIC_K
 }
 
 let state: ProState = { active: false, until: null, device: '' };
+let latestSeen = 0;
 const listeners = new Set<() => void>();
 const emit = () => {
   for (const l of listeners) l();
 };
+
+async function checkedTime(): Promise<number> {
+  const stored = Number(await AsyncStorage.getItem(SEEN));
+  latestSeen = Math.max(Date.now(), latestSeen, Number.isFinite(stored) ? stored : 0);
+  await AsyncStorage.setItem(SEEN, String(latestSeen));
+  return latestSeen;
+}
 
 /** Reads the saved code and decides; call at start and after activating. */
 export async function refreshPro(): Promise<ProState> {
   const device = await deviceCode();
   const code = (await AsyncStorage.getItem(KEY)) ?? '';
   // The latest time ever seen: a clock set back does not bring an old code back to life.
-  const seen = Number((await AsyncStorage.getItem(SEEN)) ?? '0');
-  const now = Math.max(Date.now(), seen);
-  await AsyncStorage.setItem(SEEN, String(now));
+  const now = await checkedTime();
   const until = code ? checkCode(code, device) : null;
   const revoked = revokeCheck(device);
   state = { active: !revoked && !!until && until > now, until, device, revoked };
@@ -111,9 +117,8 @@ export async function activate(code: string): Promise<string | null> {
   if (revokeCheck(device)) return 'This phone access has been paused by the owner. Contact support.';
   const until = checkCode(code, device);
   if (!until) return 'This code is not for this phone. Check it, or send your phone code to get one.';
-  const seen = Number((await AsyncStorage.getItem(SEEN)) ?? '0');
-  const now = Math.max(Date.now(), seen);
-  if (until < now) return 'This code has ended. Get a new one to continue.';
+  const now = await checkedTime();
+  if (until <= now) return 'This code has ended. Get a new one to continue.';
   await AsyncStorage.setItem(KEY, code.trim());
   await refreshPro();
   return null;

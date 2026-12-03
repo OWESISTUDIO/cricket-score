@@ -2,8 +2,8 @@ import { ingestUrls, type StreamKeys } from '@/store/streamKeys';
 import { facebookSaved, youTubeToken } from './auth';
 import type { LivePlan } from './plan';
 import { AccountError, accountText } from './errors';
-import { resumeFacebook, startFacebook } from './facebookApi';
-import { resumeYouTube, startYouTube, type LiveSession } from './youtubeApi';
+import { checkFacebookResume, resumeFacebook, startFacebook } from './facebookApi';
+import { checkYouTubeResume, resumeYouTube, startYouTube, type LiveSession } from './youtubeApi';
 import type { StoredMatch } from '@/store/matches';
 
 export interface Prepared {
@@ -67,15 +67,21 @@ export async function resumePrepared(
   const keyed = ingestUrls(keys);
   if (plan.youtube === 'key') urls[0] = keyed[0];
   else if (plan.youtube === 'account' && saved.yt) {
-    sessions.push(resumeYouTube(saved.yt.id, saved.yt.url, saved.yt.watchUrl, youTubeToken));
-    urls[0] = saved.yt.url;
-    watch[0] = saved.yt.watchUrl;
+    try {
+      await checkYouTubeResume(saved.yt.id, await youTubeToken());
+      sessions.push(resumeYouTube(saved.yt.id, saved.yt.url, saved.yt.watchUrl, youTubeToken));
+      urls[0] = saved.yt.url;
+      watch[0] = saved.yt.watchUrl;
+    } catch (e) {
+      problems.push(accountText('YouTube', e));
+    }
   }
   if (plan.facebook === 'key') urls[1] = keyed[1];
   else if (plan.facebook === 'account' && saved.fb) {
     try {
       const target = (await facebookSaved()).find((t) => t.id === saved.fb?.targetId);
       if (target) {
+        await checkFacebookResume(saved.fb.id, target);
         sessions.push(resumeFacebook(saved.fb.id, saved.fb.url, saved.fb.watchUrl, target));
         urls[1] = saved.fb.url;
         watch[1] = saved.fb.watchUrl;

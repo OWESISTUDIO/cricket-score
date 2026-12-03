@@ -37,6 +37,7 @@ export function InningsCard({ state, inn, colour, part = 'all' }: { state: Match
   const bowlTeam = state.setup.teams[inn.batting === 0 ? 1 : 0];
   const activeTeam = part === 'bowling' ? bowlTeam : batTeam;
   const maxOvers = state.setup.overs;
+  const chase = state.innings[1]?.batting === inn.batting ? state.target : null;
 
   return (
     <View
@@ -94,6 +95,17 @@ export function InningsCard({ state, inn, colour, part = 'all' }: { state: Match
           </View>
         )}
       </View>
+
+      {chase !== null && part !== 'bowling' ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: space(4), paddingVertical: 8, backgroundColor: c.surface2 }}>
+          <Text style={[head, { color: c.text }]}>TARGET {chase}</Text>
+          {!state.result ? (
+            <Text style={{ color: c.muted, flex: 1, fontSize: 12 }}>
+              {Math.max(0, chase - inn.runs)} needed from {Math.max(0, maxOvers * bpo - inn.legalBalls)} balls
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
 
       <View style={{ paddingHorizontal: space(3), paddingTop: space(3), paddingBottom: space(4) }}>
         {part !== 'bowling' ? (

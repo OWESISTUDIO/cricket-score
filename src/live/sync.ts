@@ -1,5 +1,8 @@
 import type { MatchEvent, MatchSetup } from '@/engine/types';
+import { BROKERS } from './brokers';
 import { MqttClient } from './mqtt';
+
+export { BROKERS } from './brokers';
 
 /**
  * What a live link carries: everything a viewer needs to rebuild the scoreboard itself. The
@@ -86,7 +89,6 @@ export function watchDirectory(onCards: (cards: PublicCard[]) => void, onConnect
 }
 
 /** Two free public brokers; the scorer publishes to both, viewers read whichever is newer. */
-export const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
 
 const topicFor = (code: string) => `cricketwithmoosa/v1/${code.toUpperCase()}/state`;
 

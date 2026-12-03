@@ -29,6 +29,7 @@ export function OverlayCapture({
   badge,
   ticker,
   adImageUri,
+  onAdImageError,
   breakSlate,
 }: {
   state: MatchState;
@@ -49,6 +50,7 @@ export function OverlayCapture({
   ticker?: { text: string; pos: 'top' | 'bottom' } | null;
   /** Optional full-frame sponsor image ad URI. */
   adImageUri?: string | null;
+  onAdImageError?: () => void;
   /** Optional "Match will be continued shortly" slate. */
   breakSlate?: { title: string; score: string } | null;
 }) {
@@ -64,11 +66,13 @@ export function OverlayCapture({
 
   // A graphic is laid out at its natural size, then scaled to fit the frame (and grown if small).
   const [measured, setMeasured] = useState<{ g: Graphic; w: number; h: number } | null>(null);
+  const [loadedImage, setLoadedImage] = useState<string | null>(null);
   const natural = measured && measured.g === graphic ? measured : null;
   const fit = natural ? Math.min((w - 60) / natural.w, (h - 60) / natural.h, 2.2) : 1;
 
   useEffect(() => {
     if (graphic && !natural) return; // wait until the graphic has been measured
+    if (adImageUri && loadedImage !== adImageUri) return;
     const mine = ++turn.current;
     const t = setTimeout(() => {
       snapshot(frame.current, { width: w, height: h }, scale)
@@ -79,8 +83,11 @@ export function OverlayCapture({
           if (mine === turn.current) onImage(null);
         });
     }, 150);
-    return () => clearTimeout(t);
-  }, [state, designId, teamColours, upright, w, h, onImage, scale, graphic, natural, hideBar, badge, ticker?.text, ticker?.pos, adImageUri, breakSlate?.title, breakSlate?.score]);
+    return () => {
+      turn.current += 1;
+      clearTimeout(t);
+    };
+  }, [state, designId, teamColours, upright, w, h, onImage, scale, graphic, natural, hideBar, badge, ticker?.text, ticker?.pos, adImageUri, loadedImage, breakSlate?.title, breakSlate?.score]);
 
   const tickerNode = ticker?.text ? (
     <View
@@ -128,7 +135,7 @@ export function OverlayCapture({
           </View>
         ) : adImageUri ? (
           <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: '#05070F', alignItems: 'center', justifyContent: 'center' }}>
-            <Image source={{ uri: adImageUri }} style={{ width: '100%', height: '100%' }} resizeMode="contain" />
+            <Image key={adImageUri} source={{ uri: adImageUri }} onLoad={() => setLoadedImage(adImageUri)} onError={onAdImageError} style={{ width: '100%', height: '100%' }} resizeMode="contain" />
             <View style={{ position: 'absolute', top: 20, right: 20, backgroundColor: 'rgba(16,27,58,0.88)', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 8, borderWidth: 1, borderColor: '#FFC93C' }}>
               <Text style={{ color: '#FFC93C', fontWeight: '900', fontSize: 13, letterSpacing: 1.5 }}>SPONSOR</Text>
             </View>

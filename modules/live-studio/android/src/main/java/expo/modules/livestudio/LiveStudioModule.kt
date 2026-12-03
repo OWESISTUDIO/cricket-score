@@ -25,7 +25,7 @@ class LiveStudioModule : Module() {
     }
 
     View(LiveStudioView::class) {
-      Events("onStatus", "onZoom", "onRecord", "onReplay", "onAdVideo")
+      Events("onStatus", "onZoom", "onExposure", "onRecord", "onReplay", "onAdVideo")
 
       Prop("urls") { view: LiveStudioView, urls: List<String>? -> view.setUrls(urls ?: emptyList()) }
       Prop("streaming") { view: LiveStudioView, on: Boolean? -> view.setStreaming(on == true) }
@@ -40,6 +40,7 @@ class LiveStudioModule : Module() {
       Prop("record") { view: LiveStudioView, on: Boolean? -> view.setRecord(on != false) }
       Prop("zoomTo") { view: LiveStudioView, z: String? -> view.setZoomTo(z ?: "") }
       Prop("brightness") { view: LiveStudioView, b: Double? -> view.setBrightness((b ?: 1.0).toFloat()) }
+      Prop("exposureCompensation") { view: LiveStudioView, value: Int? -> view.setExposureCompensation(value ?: 0) }
       Prop("exposureLock") { view: LiveStudioView, locked: Boolean? -> view.setExposureLock(locked == true) }
       Prop("focusAt") { view: LiveStudioView, f: String? -> view.setFocusAt(f ?: "") }
       Prop("adVideo") { view: LiveStudioView, v: String? -> view.setAdVideo(v ?: "") }

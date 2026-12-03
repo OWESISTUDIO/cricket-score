@@ -36,7 +36,7 @@ async function call<T>(f: Fetch, token: string, method: string, path: string, bo
 
 /**
  * Makes a broadcast on the signed-in channel, a stream for it, binds the two and returns the
- * RTMP address. The broadcast starts by itself when video arrives and ends when it stops.
+ * RTMP address. The broadcast starts when video arrives and is ended explicitly.
  */
 export async function startYouTube(token: string, opts: { title: string; privacy: Privacy }, f: Fetch = fetch): Promise<LiveSession> {
   const title = opts.title.trim().slice(0, 100) || 'Cricket live';
@@ -66,6 +66,16 @@ export async function startYouTube(token: string, opts: { title: string; privacy
       await call(f, token, 'POST', `/liveBroadcasts/transition?broadcastStatus=complete&id=${encodeURIComponent(broadcast.id)}&part=status`).catch(() => undefined);
     },
   };
+}
+
+export async function checkYouTubeResume(id: string, token: string, f: Fetch = fetch): Promise<void> {
+  const result = await call<{ items?: { status?: { lifeCycleStatus?: string } }[] }>(
+    f, token, 'GET', `/liveBroadcasts?part=status&id=${encodeURIComponent(id)}`,
+  );
+  const status = result.items?.[0]?.status?.lifeCycleStatus;
+  if (!status || status === 'complete' || status === 'revoked') {
+    throw new AccountError('broadcast-ended');
+  }
 }
 
 /** Re-wraps a saved YouTube broadcast so a paused/dropped live can resume on the exact same link. */
