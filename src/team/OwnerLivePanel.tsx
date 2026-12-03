@@ -6,9 +6,9 @@ import { LiveSetup } from '@/camera/LiveSetup';
 import { usePro } from '@/pro/license';
 import { getMatch } from '@/store/matches';
 import { loadStreamKeys, saveStreamKeys, type StreamKeys } from '@/store/streamKeys';
-import { Text } from '@/ui/Text';
+import { Text, TextInput } from '@/ui/Text';
 import { radius, space, useColors } from '@/ui/tokens';
-import { startCameraLive, stopCameraLive, useCamState } from './host';
+import { sendCameraControl, startCameraLive, stopCameraLive, useCamState } from './host';
 
 /**
  * "Sirf scoring" on the owner's phone: where the camera phone's live goes (this phone's YouTube /
@@ -21,6 +21,10 @@ export function OwnerLivePanel({ matchId }: { matchId: string }) {
   const [keys, setKeys] = useState<StreamKeys | null>(null);
   const [plan, setPlan] = useState<LivePlan | null>(null);
   const [edit, setEdit] = useState(false);
+  const [graphic, setGraphic] = useState<string | null>(null);
+  const [breakSlate, setBreakSlate] = useState(false);
+  const [tickerOn, setTickerOn] = useState(false);
+  const [tickerText, setTickerText] = useState('Live cricket match kelye rabta karen: 03214929041');
   const m = getMatch(matchId);
 
   useEffect(() => {
@@ -54,6 +58,80 @@ export function OwnerLivePanel({ matchId }: { matchId: string }) {
         )}
       </View>
       {cam.live ? <Text style={{ color: c.good, fontWeight: '700' }}>The camera phone has been told to go live.</Text> : null}
+
+      <View style={{ borderTopWidth: 1, borderTopColor: c.line, paddingTop: space(3), gap: 8 }}>
+        <Text style={{ fontWeight: '800', fontSize: 13, color: c.muted }}>Remote camera controls (Stream overlays)</Text>
+        <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
+          <Pressable
+            onPress={() => sendCameraControl(matchId, { replayAt: Date.now() })}
+            style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: '#6A1FB0' }}
+          >
+            <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 12 }}>▶ Replay</Text>
+          </Pressable>
+          {[
+            ['scorecard', 'Scorecard'],
+            ['summary', 'Summary'],
+            ['top', 'Top players'],
+          ].map(([id, label]) => {
+            const on = graphic === id;
+            return (
+              <Pressable
+                key={id}
+                onPress={() => {
+                  const next = on ? null : id;
+                  setGraphic(next);
+                  sendCameraControl(matchId, { graphic: next });
+                }}
+                style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: on ? c.primary : c.surface2 }}
+              >
+                <Text style={{ color: on ? '#FFF' : c.text, fontWeight: '700', fontSize: 12 }}>{on ? `${label} ✕` : label}</Text>
+              </Pressable>
+            );
+          })}
+          <Pressable
+            onPress={() => {
+              const next = !breakSlate;
+              setBreakSlate(next);
+              sendCameraControl(matchId, { breakSlate: next });
+            }}
+            style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: breakSlate ? '#101B3A' : c.surface2 }}
+          >
+            <Text style={{ color: breakSlate ? '#FFC93C' : c.text, fontWeight: '700', fontSize: 12 }}>
+              {breakSlate ? 'Break slate ON ✕' : 'Break slate'}
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => {
+              const next = !tickerOn;
+              setTickerOn(next);
+              sendCameraControl(matchId, { ticker: { on: next, text: tickerText, pos: 'bottom' } });
+            }}
+            style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: tickerOn ? c.good : c.surface2 }}
+          >
+            <Text style={{ color: tickerOn ? '#FFF' : c.text, fontWeight: '700', fontSize: 12 }}>
+              {tickerOn ? 'Ticker ON' : 'Ticker OFF'}
+            </Text>
+          </Pressable>
+        </View>
+        {tickerOn ? (
+          <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+            <TextInput
+              value={tickerText}
+              onChangeText={setTickerText}
+              placeholder="Ticker text..."
+              placeholderTextColor={c.muted}
+              style={{ flex: 1, borderWidth: 1, borderColor: c.line, borderRadius: radius.md, paddingHorizontal: 10, paddingVertical: 7, fontSize: 12, color: c.text, backgroundColor: c.surface2 }}
+            />
+            <Pressable
+              onPress={() => sendCameraControl(matchId, { ticker: { on: true, text: tickerText, pos: 'bottom' } })}
+              style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: c.primary }}
+            >
+              <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 12 }}>Update</Text>
+            </Pressable>
+          </View>
+        ) : null}
+      </View>
+
       <Modal visible={edit} transparent animationType="fade" onRequestClose={() => setEdit(false)}>
         {keys && plan ? (
           <LiveSetup

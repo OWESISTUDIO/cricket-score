@@ -58,6 +58,15 @@ export interface ProState {
   /** End of Pro (ms), when active. */
   until: number | null;
   device: string;
+  /** True when the owner has remotely revoked this device's Pro access. */
+  revoked?: boolean;
+}
+
+let revokeCheck: (device: string) => boolean = () => false;
+
+/** Registers the signed remote revocation check from pro/config without creating an import cycle. */
+export function registerRevokeCheck(fn: (device: string) => boolean): void {
+  revokeCheck = fn;
 }
 
 /** Checks a code ("CWM1.<yyyymmdd>.<signature>") against this phone; returns the end date or null. */
@@ -90,7 +99,8 @@ export async function refreshPro(): Promise<ProState> {
   const now = Math.max(Date.now(), seen);
   await AsyncStorage.setItem(SEEN, String(now));
   const until = code ? checkCode(code, device) : null;
-  state = { active: !!until && until > now, until, device };
+  const revoked = revokeCheck(device);
+  state = { active: !revoked && !!until && until > now, until, device, revoked };
   emit();
   return state;
 }
@@ -98,9 +108,12 @@ export async function refreshPro(): Promise<ProState> {
 /** Saves a code if it is valid for this phone and not past its date; returns why not otherwise. */
 export async function activate(code: string): Promise<string | null> {
   const device = await deviceCode();
+  if (revokeCheck(device)) return 'This phone access has been paused by the owner. Contact support.';
   const until = checkCode(code, device);
   if (!until) return 'This code is not for this phone. Check it, or send your phone code to get one.';
-  if (until < Date.now()) return 'This code has ended. Get a new one to continue.';
+  const seen = Number((await AsyncStorage.getItem(SEEN)) ?? '0');
+  const now = Math.max(Date.now(), seen);
+  if (until < now) return 'This code has ended. Get a new one to continue.';
   await AsyncStorage.setItem(KEY, code.trim());
   await refreshPro();
   return null;

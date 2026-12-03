@@ -12,7 +12,7 @@ import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming, type Sh
  * it runs at the screen's own refresh rate. A tap skips it; the OBS overlay page never shows it.
  */
 
-const TOTAL = 3.6;
+const TOTAL = 3.95;
 const RED = '#C8102E';
 const GOLD = '#FFC93C';
 const HIT = 1.1;
@@ -62,17 +62,17 @@ type P = SharedValue<number>;
 const HX = -36;
 const HY = -40;
 
-export function LaunchIntro() {
+export function LaunchIntro({ ready = true }: { ready?: boolean }) {
   const [show, setShow] = useState(wanted);
   const p = useSharedValue(0);
   const { width: W, height: H } = useWindowDimensions();
 
   useEffect(() => {
-    if (!show) return;
+    if (!show || !ready) return;
     p.value = withTiming(TOTAL, { duration: TOTAL * 1000, easing: Easing.linear });
     const done = setTimeout(() => setShow(false), TOTAL * 1000 + 60);
     return () => clearTimeout(done);
-  }, [show, p]);
+  }, [show, ready, p]);
 
   const sparks = useMemo(() => {
     const r = rng(7);
@@ -301,22 +301,22 @@ function Letter({ p, ch, i }: { p: P; ch: string; i: number }) {
   });
   return (
     <Animated.View style={s}>
-      <Text style={styles.letter}>{ch}</Text>
+      <Text allowFontScaling={false} style={styles.letter}>{ch}</Text>
     </Animated.View>
   );
 }
 
-function Sub({ p, cx, cy, W }: { p: P; cx: number; cy: number; W: number }) {
+function Sub({ p, cx, cy }: { p: P; cx: number; cy: number; W: number }) {
   const s = useAnimatedStyle(() => {
-    const k = seg(p.value, 2.35, 2.7);
+    const k = seg(p.value, 2.15, 2.5);
     return { opacity: k, transform: [{ translateY: 16 * (1 - eOut(k)) }] };
   });
-  const bar = useAnimatedStyle(() => ({ transform: [{ scaleX: eOut(seg(p.value, 2.3, 2.65)) }] }));
+  const bar = useAnimatedStyle(() => ({ transform: [{ scaleX: eOut(seg(p.value, 2.1, 2.45)) }] }));
   return (
     <>
       <Animated.View style={[{ position: 'absolute', left: cx - 80, top: cy + 160, width: 160, height: 4, borderRadius: 2, backgroundColor: GOLD }, bar]} />
-      <Animated.View style={[{ position: 'absolute', top: cy + 168, width: W, alignItems: 'center' }, s]}>
-        <Text style={styles.sub}>with Moosa</Text>
+      <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: cy + 168, alignItems: 'center' }, s]}>
+        <Text allowFontScaling={false} numberOfLines={1} style={styles.sub}>with Moosa</Text>
       </Animated.View>
     </>
   );
@@ -359,7 +359,7 @@ const styles = StyleSheet.create({
   shine: { position: 'absolute', width: 34, backgroundColor: 'rgba(255,255,255,0.45)' },
   titleRow: { position: 'absolute', left: 0, flexDirection: 'row', justifyContent: 'center' },
   letter: { color: '#FFF', fontFamily: 'Poppins_800ExtraBold', fontSize: 50, letterSpacing: 3, textShadowColor: 'rgba(0,0,0,0.35)', textShadowOffset: { width: 0, height: 4 }, textShadowRadius: 10 },
-  sub: { color: GOLD, fontFamily: 'Poppins_700Bold', fontSize: 24 },
+  sub: { color: GOLD, fontFamily: 'Poppins_700Bold', fontSize: 24, lineHeight: 32 },
   live: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: '#FFF', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 5 },
   liveRipple: { position: 'absolute', width: 96, height: 32, borderRadius: 999, borderWidth: 2, borderColor: '#FFF' },
   liveDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#E5383B' },

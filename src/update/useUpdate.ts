@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 
 /** This build's number; each released APK has a higher one (android versionCode matches). */
-export const APP_BUILD = 16;
-export const APP_VERSION = '1.0.16';
+export const APP_BUILD = 17;
+export const APP_VERSION = '1.0.17';
 
 const VERSION_URL = 'https://owesistudio.github.io/cricket-live/version.json';
 

@@ -19,13 +19,14 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { loadMatches } from '@/store/matches';
 import { startTeamHosts } from '@/team/host';
 import { loadTournaments } from '@/store/tournaments';
-import { useColors } from '@/ui/tokens';
+import { loadThemePref, useColors, useIsDark } from '@/ui/tokens';
 import { LaunchIntro } from '@/ui/LaunchIntro';
 import { startProConfig } from '@/pro/config';
 import { refreshPro } from '@/pro/license';
 
 export default function RootLayout() {
   const c = useColors();
+  const isDark = useIsDark();
   // The app's face. If loading fails the system font is used rather than a blank screen.
   const [fontsLoaded, fontError] = useFonts({
     Poppins_400Regular,
@@ -49,6 +50,7 @@ export default function RootLayout() {
     // Pro: this phone's licence, and the owner's latest prices.
     refreshPro().catch(() => undefined);
     startProConfig().catch(() => undefined);
+    loadThemePref().catch(() => undefined);
   }, []);
 
   // The intro starts at once (same dark as the splash) while the fonts load underneath; the
@@ -57,7 +59,7 @@ export default function RootLayout() {
 
   return (
     <SafeAreaProvider>
-      <StatusBar style="dark" />
+      <StatusBar style={isDark ? 'light' : 'dark'} />
       {ready ? (
       <Stack
         screenOptions={{
@@ -103,7 +105,7 @@ export default function RootLayout() {
       ) : (
         <View style={{ flex: 1, backgroundColor: '#05070F' }} />
       )}
-      <LaunchIntro />
+      <LaunchIntro ready={ready} />
     </SafeAreaProvider>
   );
 }

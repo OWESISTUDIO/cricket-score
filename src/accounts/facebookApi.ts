@@ -75,10 +75,27 @@ export async function startFacebook(target: FbTarget, title: string, f: Fetch = 
   const url = live.secure_stream_url ?? live.stream_url ?? '';
   if (!url) throw new AccountError('other', 'no stream url');
   return {
+    platform: 'facebook',
+    id: live.id,
+    targetId: target.id,
     url,
     watchUrl: await facebookWatchUrl(f, live.id, target),
     end: async () => {
       await graph(f, 'POST', `/${live.id}`, { end_live_video: 'true', access_token: target.token }).catch(() => undefined);
+    },
+  };
+}
+
+/** Re-wraps a saved Facebook live video so a paused/dropped live can resume on the same link. */
+export function resumeFacebook(id: string, url: string, watchUrl: string, target: FbTarget, f: Fetch = fetch): LiveSession {
+  return {
+    platform: 'facebook',
+    id,
+    targetId: target.id,
+    url,
+    watchUrl,
+    end: async () => {
+      await graph(f, 'POST', `/${id}`, { end_live_video: 'true', access_token: target.token }).catch(() => undefined);
     },
   };
 }

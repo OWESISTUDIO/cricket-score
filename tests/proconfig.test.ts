@@ -5,7 +5,7 @@ vi.mock('@react-native-async-storage/async-storage', () => ({ default: { getItem
 vi.mock('expo-application', () => ({ getAndroidId: () => 'test' }));
 vi.mock('react-native', () => ({ Platform: { OS: 'android' } }));
 
-const { readSigned } = await import('../src/pro/config');
+const { readSigned, isDeviceRevoked } = await import('../src/pro/config');
 
 const b64url = (b: Uint8Array) => Buffer.from(b).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const priv = ed.utils.randomPrivateKey();
@@ -25,5 +25,14 @@ describe('prices from the owner', () => {
     expect(readSigned(JSON.stringify(tampered), pub)).toBeNull();
     expect(readSigned(signed(cfg))).toBeNull();
     expect(readSigned('nonsense', pub)).toBeNull();
+  });
+
+  it('detects revoked device codes case-insensitively', () => {
+    const withRevoke = readSigned(
+      signed(JSON.stringify({ v: 1, issued: 6, plans: [], pay: {}, revoked: ['K7PQ-2MXR-9D'] })),
+      pub,
+    )!;
+    expect(isDeviceRevoked('k7pq-2mxr-9d', withRevoke)).toBe(true);
+    expect(isDeviceRevoked('AAAA-BBBB-CC', withRevoke)).toBe(false);
   });
 });

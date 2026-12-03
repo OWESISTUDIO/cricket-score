@@ -10,13 +10,16 @@ import { radius, space, useColors } from '@/ui/tokens';
 const sr = (runs: number, balls: number) => (balls > 0 ? ((runs * 100) / balls).toFixed(1) : '-');
 
 /**
- * One innings, laid out like an international scorecard: a team band with the total, the batting
- * table (R B 4s 6s SR) with the top scorer marked, extras and total, fall of wickets, who did not
- * bat, and the bowling table (O M R W ECON) with the best bowler marked.
+ * One innings, laid out like an international ICC broadcast scorecard:
+ * - Broadcast team header with team badge, total, overs and CRR pill
+ * - Zebra-striped batting table (R B 4s 6s SR) with not-out indicator & top-scorer highlight
+ * - Extras & Total summary bar, Yet to Bat, and Fall of Wickets timeline chips
+ * - Broadcast bowling table (O M R W ECON) with best-bowler highlight
  */
 export function InningsCard({ state, inn, colour, part = 'all' }: { state: MatchState; inn: InningsState; colour?: string; part?: 'all' | 'batting' | 'bowling' }) {
   const c = useColors();
   const band = colour ?? c.primary;
+  const bandText = readableOn(band);
   const names = new Map(state.setup.teams.flatMap((t) => t.players.map((p) => [p.id, p.name] as const)));
   const bpo = state.setup.rules.ballsPerOver;
   const name = (id: string | undefined) => names.get(id ?? '') ?? '?';
@@ -28,132 +31,216 @@ export function InningsCard({ state, inn, colour, part = 'all' }: { state: Match
 
   const cond: TextStyle = { fontFamily: CONDENSED };
   const head: TextStyle = { ...cond, color: c.muted, fontSize: 11, fontWeight: '800', letterSpacing: 1 };
-  const num = (w = 38): TextStyle => ({ ...cond, ...TABULAR, width: w, textAlign: 'right', color: c.text, fontSize: 14 });
-  const rule = { borderTopWidth: 1, borderTopColor: c.line };
+  const num = (w = 34): TextStyle => ({ ...cond, ...TABULAR, width: w, textAlign: 'right', color: c.text, fontSize: 13.5 });
+
+  const batTeam = state.setup.teams[inn.batting];
+  const bowlTeam = state.setup.teams[inn.batting === 0 ? 1 : 0];
+  const activeTeam = part === 'bowling' ? bowlTeam : batTeam;
+  const maxOvers = state.setup.overs;
 
   return (
-    <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: c.line, overflow: 'hidden', marginBottom: space(4) }}>
-      {/* Team band */}
-      <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: band, paddingHorizontal: space(4), paddingVertical: 10 }}>
-        <Text style={[cond, { color: readableOn(band), fontWeight: '900', fontSize: 17, letterSpacing: 1, flex: 1 }]} numberOfLines={1}>
-          {part === 'bowling' ? `${state.setup.teams[inn.batting === 0 ? 1 : 0].name.toUpperCase()} · BOWLING` : part === 'batting' ? `${state.setup.teams[inn.batting].name.toUpperCase()} · BATTING` : state.setup.teams[inn.batting].name.toUpperCase()}
-        </Text>
-        {part === 'bowling' ? (
-          <Text style={[cond, TABULAR, { color: readableOn(band), fontWeight: '700', fontSize: 13, opacity: 0.9 }]}>
-            {state.setup.teams[inn.batting].short} {inn.runs}-{inn.wickets} ({oversText(inn.legalBalls, bpo)})
+    <View
+      style={{
+        backgroundColor: c.surface,
+        borderRadius: radius.lg,
+        borderWidth: 1,
+        borderColor: c.line,
+        overflow: 'hidden',
+        marginBottom: space(4),
+        shadowColor: '#000',
+        shadowOpacity: 0.06,
+        shadowRadius: 10,
+        shadowOffset: { width: 0, height: 4 },
+        elevation: 2,
+      }}
+    >
+      {/* ICC-style top accent strip */}
+      <View style={{ height: 4, backgroundColor: band }} />
+
+      {/* Broadcast team header */}
+      <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#101B3A', paddingHorizontal: space(4), paddingVertical: 12, gap: 10 }}>
+        <View style={{ backgroundColor: band, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 }}>
+          <Text style={[cond, { color: bandText, fontWeight: '900', fontSize: 12, letterSpacing: 1 }]}>
+            {activeTeam.short.toUpperCase()}
           </Text>
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={[cond, { color: '#FFFFFF', fontWeight: '900', fontSize: 17, letterSpacing: 0.8 }]} numberOfLines={1}>
+            {activeTeam.name.toUpperCase()}
+          </Text>
+          <Text style={[cond, { color: 'rgba(255,255,255,0.68)', fontSize: 11, fontWeight: '700', letterSpacing: 1 }]}>
+            {part === 'bowling' ? 'BOWLING CARD' : part === 'batting' ? 'BATTING CARD' : `INNINGS · CRR ${rr}`}
+          </Text>
+        </View>
+        {part === 'bowling' ? (
+          <View style={{ alignItems: 'flex-end' }}>
+            <Text style={[cond, TABULAR, { color: '#FFFFFF', fontWeight: '800', fontSize: 15 }]}>
+              {batTeam.short} {inn.runs}/{inn.wickets}
+            </Text>
+            <Text style={[cond, TABULAR, { color: 'rgba(255,255,255,0.68)', fontWeight: '700', fontSize: 11 }]}>
+              {oversText(inn.legalBalls, bpo)} / {maxOvers} OV
+            </Text>
+          </View>
         ) : (
-          <>
-            <Text style={[cond, TABULAR, { color: readableOn(band), fontWeight: '900', fontSize: 22 }]}>
-              {inn.runs}-{inn.wickets}
-            </Text>
-            <Text style={[cond, TABULAR, { color: readableOn(band), fontWeight: '700', fontSize: 13, marginLeft: 6, opacity: 0.85 }]}>
-              ({oversText(inn.legalBalls, bpo)} OV)
-            </Text>
-          </>
+          <View style={{ alignItems: 'flex-end' }}>
+            <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
+              <Text style={[cond, TABULAR, { color: '#FFC93C', fontWeight: '900', fontSize: 24 }]}>
+                {inn.runs}/{inn.wickets}
+              </Text>
+              <Text style={[cond, TABULAR, { color: 'rgba(255,255,255,0.8)', fontWeight: '700', fontSize: 13 }]}>
+                ({oversText(inn.legalBalls, bpo)}/{maxOvers})
+              </Text>
+            </View>
+          </View>
         )}
       </View>
 
-      <View style={{ paddingHorizontal: space(4), paddingTop: space(3), paddingBottom: space(4) }}>
+      <View style={{ paddingHorizontal: space(3), paddingTop: space(3), paddingBottom: space(4) }}>
         {part !== 'bowling' ? (
-        <>
-        {/* Batting */}
-        <View style={{ flexDirection: 'row', paddingBottom: 6 }}>
-          <Text style={[head, { flex: 1 }]}>BATTING</Text>
-          {['R', 'B', '4s', '6s', 'SR'].map((h) => (
-            <Text key={h} style={[head, { width: h === 'SR' ? 50 : 38, textAlign: 'right' }]}>
-              {h}
-            </Text>
-          ))}
-        </View>
-        {inn.batters.map((b) => {
-          const star = b.runs === top && top > 0;
-          return (
-            <View key={b.player} style={[rule, { flexDirection: 'row', paddingVertical: 7, alignItems: 'center' }]}>
-              <View style={{ flex: 1, paddingRight: 6 }}>
-                <Text style={[cond, { color: c.text, fontWeight: b.out ? '600' : '900', fontSize: 15, letterSpacing: 0.3 }]} numberOfLines={1}>
-                  {name(b.player).toUpperCase()}
-                  {b.out ? '' : '*'}
+          <>
+            {/* Batting table header */}
+            <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: c.surface2, paddingHorizontal: 10, paddingVertical: 7, borderRadius: radius.sm, marginBottom: 4 }}>
+              <Text style={[head, { flex: 1 }]}>BATTER</Text>
+              {['R', 'B', '4s', '6s', 'SR'].map((h) => (
+                <Text key={h} style={[head, { width: h === 'SR' ? 48 : 34, textAlign: 'right' }]}>
+                  {h}
                 </Text>
-                <Text style={{ color: c.muted, fontSize: 12 }} numberOfLines={1}>
-                  {b.out ? dismissalText(b.out, name) : 'not out'}
-                </Text>
-              </View>
-              <Text style={[num(), { fontWeight: '900', fontSize: 16, color: star ? c.primary : c.text }]}>{b.runs}</Text>
-              <Text style={[num(), { color: c.muted }]}>{b.balls}</Text>
-              <Text style={[num(), { color: c.muted }]}>{b.fours}</Text>
-              <Text style={[num(), { color: c.muted }]}>{b.sixes}</Text>
-              <Text style={[num(50), { color: c.muted }]}>{sr(b.runs, b.balls)}</Text>
-            </View>
-          );
-        })}
-        <View style={[rule, { flexDirection: 'row', paddingVertical: 7 }]}>
-          <Text style={[cond, { color: c.text, flex: 1, fontWeight: '700' }]}>EXTRAS</Text>
-          <Text style={{ color: c.muted, fontSize: 12, marginRight: 8 }}>
-            wd {inn.extras.wide}, nb {inn.extras.noball}, b {inn.extras.bye}, lb {inn.extras.legbye}
-          </Text>
-          <Text style={[num(), { fontWeight: '800' }]}>{extras}</Text>
-        </View>
-        <View style={[rule, { flexDirection: 'row', paddingVertical: 8, alignItems: 'baseline' }]}>
-          <Text style={[cond, { color: c.text, flex: 1, fontWeight: '900', fontSize: 16, letterSpacing: 1 }]}>TOTAL</Text>
-          <Text style={{ color: c.muted, fontSize: 12, marginRight: 8 }}>
-            {inn.wickets} wkts · {oversText(inn.legalBalls, bpo)} ov · RR {rr}
-          </Text>
-          <Text style={[cond, TABULAR, { color: c.text, fontWeight: '900', fontSize: 20 }]}>{inn.runs}</Text>
-        </View>
-
-        {inn.order.length > 0 && waiting.length > 0 ? (
-          <Text style={{ color: c.muted, fontSize: 12, marginTop: 2 }}>
-            <Text style={[cond, { fontWeight: '800', letterSpacing: 0.5 }]}>{inn.closed ? 'DID NOT BAT  ' : 'YET TO BAT  '}</Text>
-            {waiting.map((id) => name(id)).join(', ')}
-          </Text>
-        ) : null}
-
-        {inn.fallOfWickets.length ? (
-          <View style={{ marginTop: space(3) }}>
-            <Text style={[head, { marginBottom: 6 }]}>FALL OF WICKETS</Text>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-              {inn.fallOfWickets.map((f) => (
-                <View key={f.wicket} style={{ backgroundColor: c.surface2, borderRadius: radius.sm, paddingHorizontal: 8, paddingVertical: 4 }}>
-                  <Text style={[cond, TABULAR, { color: c.text, fontSize: 12, fontWeight: '800' }]}>
-                    {f.wicket}-{f.runs}
-                    <Text style={{ color: c.muted, fontWeight: '500' }}>
-                      {' '}
-                      {name(f.player)}, {oversText(f.balls, bpo)}
-                    </Text>
-                  </Text>
-                </View>
               ))}
             </View>
-          </View>
-        ) : null}
 
-        </>
+            {inn.batters.map((b, idx) => {
+              const star = b.runs === top && top > 0;
+              const srNum = b.balls > 0 ? (b.runs * 100) / b.balls : 0;
+              return (
+                <View
+                  key={b.player}
+                  style={{
+                    flexDirection: 'row',
+                    paddingVertical: 8,
+                    paddingHorizontal: 10,
+                    alignItems: 'center',
+                    borderRadius: radius.sm,
+                    backgroundColor: idx % 2 === 1 ? 'rgba(0,0,0,0.025)' : 'transparent',
+                    borderLeftWidth: !b.out ? 3 : 0,
+                    borderLeftColor: !b.out ? c.good : 'transparent',
+                  }}
+                >
+                  <View style={{ flex: 1, paddingRight: 6 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                      <Text style={[cond, { color: c.text, fontWeight: b.out ? '700' : '900', fontSize: 14.5, letterSpacing: 0.3 }]} numberOfLines={1}>
+                        {name(b.player).toUpperCase()}
+                        {b.out ? '' : '*'}
+                      </Text>
+                      {star ? (
+                        <View style={{ backgroundColor: '#FFC93C', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4 }}>
+                          <Text style={[cond, { color: '#2A1E00', fontSize: 9.5, fontWeight: '900', letterSpacing: 0.5 }]}>TOP</Text>
+                        </View>
+                      ) : null}
+                    </View>
+                    <Text style={{ color: !b.out ? c.good : c.muted, fontSize: 11.5, fontWeight: !b.out ? '700' : '400' }} numberOfLines={1}>
+                      {b.out ? dismissalText(b.out, name) : 'not out'}
+                    </Text>
+                  </View>
+                  <Text style={[num(), { fontWeight: '900', fontSize: 16, color: star ? c.primary : c.text }]}>{b.runs}</Text>
+                  <Text style={[num(), { color: c.muted }]}>{b.balls}</Text>
+                  <Text style={[num(), { color: b.fours > 0 ? c.four : c.muted, fontWeight: b.fours > 0 ? '800' : '500' }]}>{b.fours}</Text>
+                  <Text style={[num(), { color: b.sixes > 0 ? c.six : c.muted, fontWeight: b.sixes > 0 ? '800' : '500' }]}>{b.sixes}</Text>
+                  <Text style={[num(48), { color: srNum >= 150 ? c.good : c.muted, fontWeight: srNum >= 150 ? '800' : '500' }]}>{sr(b.runs, b.balls)}</Text>
+                </View>
+              );
+            })}
+
+            {/* Extras & Total broadcast summary bar */}
+            <View style={{ marginTop: 6, backgroundColor: c.surface2, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 9, gap: 6 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <Text style={[cond, { color: c.text, flex: 1, fontWeight: '800', fontSize: 13, letterSpacing: 0.5 }]}>EXTRAS</Text>
+                <Text style={{ color: c.muted, fontSize: 11.5, marginRight: 10 }}>
+                  wd {inn.extras.wide} · nb {inn.extras.noball} · b {inn.extras.bye} · lb {inn.extras.legbye}
+                </Text>
+                <Text style={[cond, TABULAR, { color: c.text, fontWeight: '900', fontSize: 15 }]}>{extras}</Text>
+              </View>
+              <View style={{ height: 1, backgroundColor: c.line }} />
+              <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
+                <Text style={[cond, { color: c.text, flex: 1, fontWeight: '900', fontSize: 15, letterSpacing: 1 }]}>TOTAL</Text>
+                <Text style={{ color: c.muted, fontSize: 12, marginRight: 10 }}>
+                  {inn.wickets} wkts · {oversText(inn.legalBalls, bpo)} ov · RR {rr}
+                </Text>
+                <Text style={[cond, TABULAR, { color: c.primary, fontWeight: '900', fontSize: 20 }]}>
+                  {inn.runs}/{inn.wickets}
+                </Text>
+              </View>
+            </View>
+
+            {inn.order.length > 0 && waiting.length > 0 ? (
+              <Text style={{ color: c.muted, fontSize: 12, marginTop: space(2.5), paddingHorizontal: 4, lineHeight: 18 }}>
+                <Text style={[cond, { fontWeight: '800', letterSpacing: 0.5, color: c.text }]}>{inn.closed ? 'DID NOT BAT: ' : 'YET TO BAT: '}</Text>
+                {waiting.map((id) => name(id)).join(', ')}
+              </Text>
+            ) : null}
+
+            {inn.fallOfWickets.length ? (
+              <View style={{ marginTop: space(3), paddingHorizontal: 4 }}>
+                <Text style={[head, { marginBottom: 6 }]}>FALL OF WICKETS</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                  {inn.fallOfWickets.map((f) => (
+                    <View key={f.wicket} style={{ backgroundColor: c.surface2, borderWidth: 1, borderColor: c.line, borderRadius: radius.sm, paddingHorizontal: 8, paddingVertical: 4 }}>
+                      <Text style={[cond, TABULAR, { color: c.text, fontSize: 12, fontWeight: '900' }]}>
+                        {f.wicket}-{f.runs}
+                        <Text style={{ color: c.muted, fontWeight: '500' }}>
+                          {' '}
+                          {name(f.player)} ({oversText(f.balls, bpo)})
+                        </Text>
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              </View>
+            ) : null}
+          </>
         ) : null}
 
         {/* Bowling */}
         {part !== 'batting' && inn.bowlers.length ? (
           <View style={{ marginTop: part === 'bowling' ? 0 : space(4) }}>
-            <View style={{ flexDirection: 'row', paddingBottom: 6 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: c.surface2, paddingHorizontal: 10, paddingVertical: 7, borderRadius: radius.sm, marginBottom: 4 }}>
               <Text style={[head, { flex: 1 }]}>BOWLING</Text>
               {['O', 'M', 'R', 'W', 'ECON'].map((h) => (
-                <Text key={h} style={[head, { width: h === 'ECON' ? 50 : 34, textAlign: 'right' }]}>
+                <Text key={h} style={[head, { width: h === 'ECON' ? 48 : 34, textAlign: 'right' }]}>
                   {h}
                 </Text>
               ))}
             </View>
-            {inn.bowlers.map((b) => {
+            {inn.bowlers.map((b, idx) => {
               const star = best?.player === b.player && b.wickets > 0;
               return (
-                <View key={b.player} style={[rule, { flexDirection: 'row', paddingVertical: 7, alignItems: 'center' }]}>
-                  <Text style={[cond, { color: c.text, flex: 1, fontWeight: star ? '900' : '600', fontSize: 15, letterSpacing: 0.3 }]} numberOfLines={1}>
-                    {name(b.player).toUpperCase()}
-                  </Text>
+                <View
+                  key={b.player}
+                  style={{
+                    flexDirection: 'row',
+                    paddingVertical: 8,
+                    paddingHorizontal: 10,
+                    alignItems: 'center',
+                    borderRadius: radius.sm,
+                    backgroundColor: idx % 2 === 1 ? 'rgba(0,0,0,0.025)' : 'transparent',
+                    borderLeftWidth: star ? 3 : 0,
+                    borderLeftColor: star ? '#FFC93C' : 'transparent',
+                  }}
+                >
+                  <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 5, paddingRight: 6 }}>
+                    <Text style={[cond, { color: c.text, fontWeight: star ? '900' : '700', fontSize: 14.5, letterSpacing: 0.3 }]} numberOfLines={1}>
+                      {name(b.player).toUpperCase()}
+                    </Text>
+                    {star ? (
+                      <View style={{ backgroundColor: '#FFC93C', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4 }}>
+                        <Text style={[cond, { color: '#2A1E00', fontSize: 9.5, fontWeight: '900', letterSpacing: 0.5 }]}>BEST</Text>
+                      </View>
+                    ) : null}
+                  </View>
                   <Text style={[num(34), { color: c.muted }]}>{oversText(b.balls, bpo)}</Text>
                   <Text style={[num(34), { color: c.muted }]}>{b.maidens}</Text>
                   <Text style={[num(34), { color: c.muted }]}>{b.runs}</Text>
                   <Text style={[num(34), { fontWeight: '900', fontSize: 16, color: star ? c.primary : c.text }]}>{b.wickets}</Text>
-                  <Text style={[num(50), { color: c.muted }]}>{economy(b.runs, b.balls, bpo)}</Text>
+                  <Text style={[num(48), { color: c.muted }]}>{economy(b.runs, b.balls, bpo)}</Text>
                 </View>
               );
             })}

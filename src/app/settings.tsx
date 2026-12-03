@@ -10,7 +10,7 @@ import { Screen } from '@/ui/kit';
 import { Choices, Group, Row, Toggle } from '@/ui/SettingsKit';
 import { usePro } from '@/pro/license';
 import { Text } from '@/ui/Text';
-import { space, useColors } from '@/ui/tokens';
+import { space, setThemePref, useColors, useThemePref, type ThemeMode } from '@/ui/tokens';
 
 const BLUE = '#1A6FD1';
 const GREEN = '#1E9E5A';
@@ -22,6 +22,7 @@ const GREY = '#6B6B73';
 export default function Settings() {
   const pro = usePro();
   const c = useColors();
+  const theme = useThemePref();
   const voice = useVoicePrefs();
   const [plan, setPlan] = useState<LivePlan | null>(null);
 
@@ -42,6 +43,23 @@ export default function Settings() {
       <Stack.Screen options={{ title: 'Settings' }} />
       <Group title="Pro">
         <Row first icon="star" colour="#D49A00" title={pro.active ? 'Pro is on' : 'Get Pro'} sub={pro.active && pro.until ? `Until ${new Date(pro.until).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}` : 'Live, replays, highlights, all designs'} onPress={() => router.push('/pro' as never)} />
+      </Group>
+
+      <Group title="Appearance">
+        <Row
+          first
+          icon="moon-outline"
+          colour={PURPLE}
+          title="Theme"
+          right={
+            <Choices<ThemeMode>
+              compact
+              value={theme}
+              options={[['light', 'Light'], ['dark', 'Dark'], ['system', 'Auto']]}
+              onChange={setThemePref}
+            />
+          }
+        />
       </Group>
 
       <AccountsGroup />

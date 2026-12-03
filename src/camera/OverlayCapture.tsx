@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { View } from 'react-native';
+import { Image, View } from 'react-native';
 import { snapshot } from '@/ui/snapshot';
 import { ScoreBar } from '@/design/ScoreBar';
 import type { MatchState } from '@/engine/types';
@@ -27,6 +27,9 @@ export function OverlayCapture({
   graphic = null,
   hideBar = false,
   badge,
+  ticker,
+  adImageUri,
+  breakSlate,
 }: {
   state: MatchState;
   designId: string;
@@ -42,6 +45,12 @@ export function OverlayCapture({
   hideBar?: boolean;
   /** A tag at the top corner, e.g. REPLAY while a replay plays. */
   badge?: string;
+  /** Optional broadcast ticker patti (top or bottom). */
+  ticker?: { text: string; pos: 'top' | 'bottom' } | null;
+  /** Optional full-frame sponsor image ad URI. */
+  adImageUri?: string | null;
+  /** Optional "Match will be continued shortly" slate. */
+  breakSlate?: { title: string; score: string } | null;
 }) {
   const frame = useRef<ComponentRef<typeof View>>(null);
   const turn = useRef(0);
@@ -71,11 +80,63 @@ export function OverlayCapture({
         });
     }, 150);
     return () => clearTimeout(t);
-  }, [state, designId, teamColours, upright, w, h, onImage, scale, graphic, natural, hideBar, badge]);
+  }, [state, designId, teamColours, upright, w, h, onImage, scale, graphic, natural, hideBar, badge, ticker?.text, ticker?.pos, adImageUri, breakSlate?.title, breakSlate?.score]);
+
+  const tickerNode = ticker?.text ? (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: 'rgba(16, 27, 58, 0.94)',
+        borderRadius: 10,
+        borderLeftWidth: 5,
+        borderLeftColor: '#FFC93C',
+        paddingHorizontal: 14,
+        paddingVertical: 7,
+        gap: 10,
+        marginVertical: 4,
+      }}
+    >
+      <View style={{ backgroundColor: '#D10F25', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 }}>
+        <Text style={{ color: '#FFFFFF', fontWeight: '900', fontSize: 12, letterSpacing: 1 }}>LIVE</Text>
+      </View>
+      <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 16, flex: 1 }} numberOfLines={1}>
+        {ticker.text}
+      </Text>
+    </View>
+  ) : null;
 
   return (
     <View pointerEvents="none" style={{ position: 'absolute', left: -10000, top: 0, width: w, height: h }}>
       <View ref={frame} collapsable={false} style={{ width: w, height: h, backgroundColor: 'transparent', justifyContent: graphic ? 'center' : 'flex-end', alignItems: graphic ? 'center' : 'stretch', padding: 18 }}>
+        {breakSlate ? (
+          <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: '#0A1024', alignItems: 'center', justifyContent: 'center', padding: 36, gap: 14 }}>
+            <View style={{ backgroundColor: '#D10F25', paddingHorizontal: 18, paddingVertical: 6, borderRadius: 999 }}>
+              <Text style={{ color: '#FFFFFF', fontWeight: '900', fontSize: 16, letterSpacing: 2 }}>LIVE BREAK</Text>
+            </View>
+            <Text style={{ color: '#FFC93C', fontWeight: '900', fontSize: 32, textAlign: 'center', letterSpacing: 1 }}>
+              MATCH WILL BE CONTINUED SHORTLY
+            </Text>
+            <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 22, textAlign: 'center' }} numberOfLines={1}>
+              {breakSlate.title}
+            </Text>
+            {breakSlate.score ? (
+              <View style={{ backgroundColor: 'rgba(255,255,255,0.12)', paddingHorizontal: 20, paddingVertical: 8, borderRadius: 12 }}>
+                <Text style={{ color: '#FFFFFF', fontWeight: '900', fontSize: 20 }}>{breakSlate.score}</Text>
+              </View>
+            ) : null}
+          </View>
+        ) : adImageUri ? (
+          <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: '#05070F', alignItems: 'center', justifyContent: 'center' }}>
+            <Image source={{ uri: adImageUri }} style={{ width: '100%', height: '100%' }} resizeMode="contain" />
+            <View style={{ position: 'absolute', top: 20, right: 20, backgroundColor: 'rgba(16,27,58,0.88)', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 8, borderWidth: 1, borderColor: '#FFC93C' }}>
+              <Text style={{ color: '#FFC93C', fontWeight: '900', fontSize: 13, letterSpacing: 1.5 }}>SPONSOR</Text>
+            </View>
+          </View>
+        ) : null}
+        {tickerNode && ticker?.pos === 'top' ? (
+          <View style={{ position: 'absolute', top: 16, left: 18, right: 18 }}>{tickerNode}</View>
+        ) : null}
         {badge ? (
           <View style={{ position: 'absolute', top: 24, left: 24, flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(11,18,38,0.88)', borderRadius: 12, overflow: 'hidden', borderBottomWidth: 4, borderBottomColor: '#FFC93C' }}>
             <View style={{ backgroundColor: '#D10F25', paddingHorizontal: 14, alignSelf: 'stretch', justifyContent: 'center' }}>
@@ -95,9 +156,10 @@ export function OverlayCapture({
           >
             <GraphicView state={state} graphic={graphic} colours={teamColours} designId={designId} />
           </View>
-        ) : hideBar ? null : (
+        ) : hideBar || breakSlate || adImageUri ? null : (
           <ScoreBar state={state} designId={designId} teamColours={teamColours} still />
         )}
+        {tickerNode && ticker?.pos === 'bottom' ? tickerNode : null}
       </View>
     </View>
   );

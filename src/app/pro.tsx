@@ -18,7 +18,7 @@ export default function ProScreen() {
   const pro = usePro();
   const cfg = useProConfig();
   const [code, setCode] = useState('');
-  const [note, setNote] = useState<string | null>(null);
+  const [note, setNote] = useState<{ text: string; ok: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     void refreshPro();
@@ -87,16 +87,23 @@ export default function ProScreen() {
                   onPress={async () => {
                     setBusy(true);
                     setNote(null);
-                    setNote((await activate(code)) ?? 'Pro is on. Thank you!');
+                    const err = await activate(code);
+                    setNote(err ? { text: err, ok: false } : { text: 'Pro is on. Thank you!', ok: true });
                     setBusy(false);
                   }}
                 />
               </View>
             } />
           </Group>
-          {note ? <Text style={{ color: pro.active ? '#1E7A4C' : c.danger, fontWeight: '700', textAlign: 'center', marginBottom: space(4) }}>{note}</Text> : null}
         </>
       )}
+
+      {note ? <Text style={{ color: note.ok ? '#1E7A4C' : c.danger, fontWeight: '700', textAlign: 'center', marginBottom: space(4) }}>{note.text}</Text> : null}
+      {pro.revoked ? (
+        <Text style={{ color: c.danger, fontWeight: '700', textAlign: 'center', marginBottom: space(4) }}>
+          Pro access for this device is currently paused by the owner.
+        </Text>
+      ) : null}
 
       {pro.active ? (
         <Pressable onPress={() => void Share.share({ message })} style={{ alignSelf: 'center', padding: 8 }}>

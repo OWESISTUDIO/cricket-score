@@ -2,6 +2,9 @@ import { AccountError } from './errors';
 
 /** A live started through an account: where to send the video, and how to finish it there. */
 export interface LiveSession {
+  platform?: 'youtube' | 'facebook';
+  id?: string;
+  targetId?: string;
   url: string;
   watchUrl: string;
   end: () => Promise<void>;
@@ -51,12 +54,30 @@ export async function startYouTube(token: string, opts: { title: string; privacy
   );
   await call(f, token, 'POST', `/liveBroadcasts/bind?id=${encodeURIComponent(broadcast.id)}&part=id,contentDetails&streamId=${encodeURIComponent(stream.id)}`);
   const info = stream.cdn.ingestionInfo;
+  const url = `${info.ingestionAddress.replace(/\/$/, '')}/${info.streamName}`;
+  const watchUrl = `https://youtu.be/${broadcast.id}`;
   return {
-    url: `${info.ingestionAddress.replace(/\/$/, '')}/${info.streamName}`,
-    watchUrl: `https://youtu.be/${broadcast.id}`,
+    platform: 'youtube',
+    id: broadcast.id,
+    url,
+    watchUrl,
     end: async () => {
       // Auto-stop is off (so a dropped connection can come back to the same live); 'Band' ends it.
       await call(f, token, 'POST', `/liveBroadcasts/transition?broadcastStatus=complete&id=${encodeURIComponent(broadcast.id)}&part=status`).catch(() => undefined);
+    },
+  };
+}
+
+/** Re-wraps a saved YouTube broadcast so a paused/dropped live can resume on the exact same link. */
+export function resumeYouTube(id: string, url: string, watchUrl: string, getToken: () => Promise<string>, f: Fetch = fetch): LiveSession {
+  return {
+    platform: 'youtube',
+    id,
+    url,
+    watchUrl,
+    end: async () => {
+      const token = await getToken();
+      await call(f, token, 'POST', `/liveBroadcasts/transition?broadcastStatus=complete&id=${encodeURIComponent(id)}&part=status`).catch(() => undefined);
     },
   };
 }

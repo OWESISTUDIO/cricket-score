@@ -114,6 +114,14 @@ export interface CamOrder {
   note?: string;
   /** Where people watch (YouTube, Facebook), to share from the camera phone. */
   watch?: [string, string];
+  /** Remote graphic id (e.g. 'scorecard', 'summary') or null to hide. */
+  graphic?: string | null;
+  /** Timestamp nonce when the scoring phone triggers a replay on the camera phone. */
+  replayAt?: number;
+  /** Remote break slate ("MATCH WILL BE CONTINUED SHORTLY") toggle. */
+  breakSlate?: boolean;
+  /** Remote ticker patti settings from the scoring phone. */
+  ticker?: { on: boolean; text: string; pos: 'top' | 'bottom' };
 }
 
 export function lockCam(keys: TeamKeys, order: CamOrder, nonce24: Uint8Array): string {

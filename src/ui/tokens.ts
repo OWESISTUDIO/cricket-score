@@ -1,3 +1,5 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useSyncExternalStore } from 'react';
 import { useColorScheme } from 'react-native';
 
 /**
@@ -74,12 +76,53 @@ export type Colors = typeof light;
 /** Both palettes, for checks that need every colour (contrast tests). */
 export const PALETTES = { light, dark } as const;
 
-/** The app is white (light) by choice, whatever the phone's own setting; dark stays for later. */
-export const FORCE_LIGHT = true;
+export type ThemeMode = 'light' | 'dark' | 'system';
+
+const THEME_KEY = 'cwm:theme';
+let themeMode: ThemeMode = 'light';
+const themeListeners = new Set<() => void>();
+
+function emitTheme(): void {
+  for (const l of themeListeners) l();
+}
+
+export async function loadThemePref(): Promise<void> {
+  try {
+    const saved = await AsyncStorage.getItem(THEME_KEY);
+    if (saved === 'light' || saved === 'dark' || saved === 'system') {
+      themeMode = saved;
+      emitTheme();
+    }
+  } catch {
+    // Keep default light.
+  }
+}
+
+export function setThemePref(mode: ThemeMode): void {
+  if (themeMode === mode) return;
+  themeMode = mode;
+  emitTheme();
+  void AsyncStorage.setItem(THEME_KEY, mode).catch(() => undefined);
+}
+
+export function useThemePref(): ThemeMode {
+  return useSyncExternalStore(
+    (l) => {
+      themeListeners.add(l);
+      return () => themeListeners.delete(l);
+    },
+    () => themeMode,
+  );
+}
+
+export function useIsDark(): boolean {
+  const mode = useThemePref();
+  const scheme = useColorScheme();
+  return mode === 'dark' || (mode === 'system' && scheme === 'dark');
+}
 
 export function useColors(): Colors {
-  const scheme = useColorScheme();
-  return !FORCE_LIGHT && scheme === 'dark' ? dark : light;
+  return useIsDark() ? dark : light;
 }
 
 export const radius = { sm: 10, md: 14, lg: 20, xl: 26, pill: 999 };

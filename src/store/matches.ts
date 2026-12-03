@@ -29,6 +29,11 @@ export interface StoredMatch {
   public?: boolean;
   /** Where the match is live on video (YouTube, Facebook), while it is. */
   watch?: [string, string];
+  /** Saved live broadcast IDs/URLs so a paused or dropped live can be resumed on the same link. */
+  liveSession?: {
+    yt?: { id: string; url: string; watchUrl: string };
+    fb?: { id: string; url: string; watchUrl: string; targetId: string };
+  };
 }
 
 /** `times` the same length as `events` (older matches had none). */
@@ -292,6 +297,16 @@ export async function setWatch(id: string, watch: [string, string]): Promise<voi
   const m = matches.get(id);
   if (!m || (m.watch?.[0] === watch[0] && m.watch?.[1] === watch[1])) return;
   await save({ ...m, watch, updatedAt: Math.max(Date.now(), m.updatedAt + 1) });
+}
+
+/** Saves or clears the active YouTube/Facebook broadcast session for resuming on the same link. */
+export async function setLiveSession(id: string, liveSession: StoredMatch['liveSession'] | null): Promise<void> {
+  const m = matches.get(id);
+  if (!m) return;
+  const next: StoredMatch = { ...m, updatedAt: Math.max(Date.now(), m.updatedAt + 1) };
+  if (liveSession && (liveSession.yt || liveSession.fb)) next.liveSession = liveSession;
+  else delete next.liveSession;
+  await save(next);
 }
 
 export async function deleteMatch(id: string): Promise<void> {

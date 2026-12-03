@@ -32,9 +32,23 @@ function setCam(id: string, patch: Partial<CamState>): void {
   for (const l of camListeners) l();
 }
 
+const lastOrders = new Map<string, Omit<CamOrder, 'at'>>();
+
 function order(id: string, o: Omit<CamOrder, 'at'>): void {
+  lastOrders.set(id, o);
   hosts.get(id)?.host.sendCam({ ...o, at: Date.now() });
   setCam(id, { live: o.live, problems: o.note ? [o.note] : [] });
+}
+
+/** Sends replay, graphic, break-slate, or ticker controls from the scoring phone to the camera phone. */
+export function sendCameraControl(
+  id: string,
+  patch: Pick<CamOrder, 'graphic' | 'replayAt' | 'breakSlate' | 'ticker'>,
+): void {
+  const prev = lastOrders.get(id) ?? { urls: ['', ''] as [string, string], live: !!cams.get(id)?.live };
+  const next: Omit<CamOrder, 'at'> = { ...prev, ...patch };
+  lastOrders.set(id, next);
+  hosts.get(id)?.host.sendCam({ ...next, at: Date.now() });
 }
 
 /** Owner side of "Sirf scoring": make the live with this phone's accounts, send it to the camera. */

@@ -3,7 +3,7 @@ import * as ed from '@noble/ed25519';
 import { useSyncExternalStore } from 'react';
 import { MqttClient } from '@/live/mqtt';
 import { BROKERS, randomId } from '@/live/sync';
-import { PRO_PUBLIC_KEY } from './license';
+import { PRO_PUBLIC_KEY, refreshPro, registerRevokeCheck } from './license';
 
 /**
  * Prices and how to pay, set by the owner from the Admin page whenever they like. The page
@@ -16,6 +16,8 @@ export interface ProConfig {
   plans: Array<{ days: number; price: string; label: string }>;
   pay: { jazzcash?: string; easypaisa?: string; name?: string; whatsapp?: string };
   note?: string;
+  /** Optional list of phone codes whose Pro access is remotely revoked by the owner. */
+  revoked?: string[];
 }
 
 export const DEFAULT_CONFIG: ProConfig = {
@@ -53,9 +55,20 @@ export function readSigned(payload: string, publicKey = PRO_PUBLIC_KEY): ProConf
 
 let config: ProConfig = DEFAULT_CONFIG;
 const listeners = new Set<() => void>();
+
+/** True if the signed ProConfig lists this phone code as revoked. */
+export function isDeviceRevoked(device: string, cfg: ProConfig = config): boolean {
+  const clean = device.trim().toUpperCase();
+  if (!clean || !Array.isArray(cfg.revoked)) return false;
+  return cfg.revoked.some((r) => typeof r === 'string' && r.trim().toUpperCase() === clean);
+}
+
+registerRevokeCheck((device) => isDeviceRevoked(device));
+
 const set = (c: ProConfig) => {
   config = c;
   for (const l of listeners) l();
+  void refreshPro();
 };
 
 /** Loads the saved config, then listens for a newer one on the relays. */

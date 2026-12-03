@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import * as DocumentPicker from 'expo-document-picker';
 import { router } from 'expo-router';
 import * as MediaLibrary from 'expo-media-library';
 import * as ScreenOrientation from 'expo-screen-orientation';
@@ -7,18 +8,19 @@ import { AppState, Linking, Modal, PanResponder, PermissionsAndroid, Platform, P
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { noteProblem } from '@/accounts/errors';
 import { loadPlan, savePlan, type FbPrivacy, type LivePlan } from '@/accounts/plan';
-import { prepareLive } from '@/accounts/prepare';
+import { prepareLive, resumePrepared, serializeSessions } from '@/accounts/prepare';
 import type { LiveSession } from '@/accounts/youtubeApi';
 import { deliveries, momentFor, scoreModel } from '@/design/scoreModel';
 import { liveUrl } from '@/live/links';
 import { ScoringPanel, type ScoreActions } from '@/scoring/ScoringPanel';
 import { setVoicePrefs, useVoiceCommentary, useVoicePrefs } from '@/scoring/Voice';
 import { usePro } from '@/pro/license';
-import { getMatch, noteRecording, setWatch as saveWatch, stateOf, type StoredMatch } from '@/store/matches';
+import { addBroadcastAd, loadBroadcastAds, removeBroadcastAd, setActiveBroadcastAd, setBreakSlate, setTicker, useBroadcastAds } from '@/store/broadcastAds';
+import { getMatch, noteRecording, setLiveSession, setWatch as saveWatch, stateOf, type StoredMatch } from '@/store/matches';
 import { loadStreamKeys, saveStreamKeys, type StreamKeys } from '@/store/streamKeys';
 import { joinCode, type CamOrder } from '@/team/protocol';
 import { Choices, Group, Row, RowButton, Toggle } from '@/ui/SettingsKit';
-import { Text } from '@/ui/Text';
+import { Text, TextInput } from '@/ui/Text';
 import { useColors } from '@/ui/tokens';
 import { LiveStudioView, makeHighlightsMany, type LiveStatusEvent } from '../../modules/live-studio';
 import { failureText } from './failureText';
@@ -56,6 +58,20 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   const state = useMemo(() => stateOf(match), [match]);
   const model = useMemo(() => scoreModel(state, match.designId, match.teamColours), [state, match.designId, match.teamColours]);
   const voice = useVoicePrefs();
+  const adsState = useBroadcastAds();
+  const [brightness, setBrightness] = useState(1.0);
+  const [exposureLock, setExposureLock] = useState(false);
+  const [brightBar, setBrightBar] = useState(false);
+  const [focusAt, setFocusAt] = useState('');
+  const [focusRing, setFocusRing] = useState<{ x: number; y: number } | null>(null);
+  const focusTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const videoRef = useRef({ x: 0, y: 0, w: 0, h: 0 });
+  const [resumeAsk, setResumeAsk] = useState(false);
+  const [stopAsk, setStopAsk] = useState(false);
+  const lastRemoteReplay = useRef(0);
+  useEffect(() => {
+    void loadBroadcastAds();
+  }, []);
   useVoiceCommentary(match.setup, match.events);
   const [granted, setGranted] = useState(Platform.OS !== 'android');
   const [keys, setKeys] = useState<StreamKeys | null>(null);
@@ -96,7 +112,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   const pinchResponder = useMemo(
     () =>
       PanResponder.create({
-        onStartShouldSetPanResponder: (e) => e.nativeEvent.touches.length >= 2,
+        onStartShouldSetPanResponder: () => true,
         onMoveShouldSetPanResponder: (e) => e.nativeEvent.touches.length >= 2,
         onPanResponderMove: (e) => {
           const [a, b] = e.nativeEvent.touches;
@@ -112,8 +128,20 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
           lastSent.current = now;
           setZoomTo(`${z.toFixed(2)}|${String(now)}`);
         },
-        onPanResponderRelease: () => {
+        onPanResponderRelease: (e, gs) => {
+          const wasPinch = !!pinch.current;
           pinch.current = null;
+          const v = videoRef.current;
+          if (!wasPinch && Math.hypot(gs.dx, gs.dy) < 10 && v.w > 0 && v.h > 0) {
+            const lx = e.nativeEvent.locationX;
+            const ly = e.nativeEvent.locationY;
+            const nx = Math.min(1, Math.max(0, lx / v.w));
+            const ny = Math.min(1, Math.max(0, ly / v.h));
+            setFocusAt(`${nx.toFixed(3)},${ny.toFixed(3)}|${String(Date.now())}`);
+            setFocusRing({ x: v.x + lx, y: v.y + ly });
+            if (focusTimer.current) clearTimeout(focusTimer.current);
+            focusTimer.current = setTimeout(() => setFocusRing(null), 1100);
+          }
         },
         onPanResponderTerminate: () => {
           pinch.current = null;
@@ -128,6 +156,24 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
     setGraphic(g);
     if (g && seconds) graphicTimer.current = setTimeout(() => setGraphic(null), seconds * 1000);
   };
+  // Remote controls sent from the owner's "sirf scoring" phone (replay, scorecard/graphics, break slate, ticker).
+  useEffect(() => {
+    const cam = remote?.cam;
+    if (!cam) return;
+    if (cam.replayAt && cam.replayAt > lastRemoteReplay.current) {
+      lastRemoteReplay.current = cam.replayAt;
+      askReplay();
+    }
+    if (cam.graphic !== undefined) {
+      setGraphic((cam.graphic as Graphic | null) ?? null);
+    }
+    if (cam.breakSlate !== undefined) {
+      setBreakSlate(cam.breakSlate);
+    }
+    if (cam.ticker) {
+      setTicker({ tickerOn: cam.ticker.on, tickerText: cam.ticker.text, tickerPos: cam.ticker.pos });
+    }
+  }, [remote?.cam]);
   // The addresses the stream is sent to, fixed when "Live" is pressed (accounts make new ones).
   const [liveUrls, setLiveUrls] = useState<[string, string]>(['', '']);
   const [watch, setWatch] = useState<[string, string]>(['', '']);
@@ -263,6 +309,38 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
     }
   }, []);
 
+  async function startFreshOrResumed(mode: 'auto' | 'resume' | 'new') {
+    if (!plan || !keys) return;
+    if (plan.youtube === 'off' && plan.facebook === 'off') {
+      setWhereOpen(true);
+      return;
+    }
+    const saved = match.liveSession;
+    if (mode === 'auto' && saved && (saved.yt || saved.fb)) {
+      setResumeAsk(true);
+      return;
+    }
+    setPreparing(true);
+    const p =
+      mode === 'resume' && saved
+        ? await resumePrepared(saved, plan, keys)
+        : await prepareLive(plan, keys, title);
+    if (mode === 'new') void setLiveSession(match.setup.id, null);
+    sessions.current = p.sessions;
+    const serialized = serializeSessions(p.sessions);
+    if (serialized) void setLiveSession(match.setup.id, serialized);
+    setPreparing(false);
+    if (p.problems.length) setMessage(p.problems.join('\n'));
+    if (!p.urls[0] && !p.urls[1]) {
+      if (!p.problems.length) setWhereOpen(true);
+      return;
+    }
+    setWatch(p.watch);
+    if (!remote) void saveWatch(match.setup.id, p.watch);
+    setLiveUrls(p.urls);
+    setStreaming(true);
+  }
+
   async function goLive() {
     // Going live is Pro (a joined camera phone follows the owner's phone, which checks it).
     if (!remote && !pro.active) {
@@ -294,32 +372,31 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
       setStreaming(true);
       return;
     }
-    if (plan.youtube === 'off' && plan.facebook === 'off') {
-      setWhereOpen(true);
+    await startFreshOrResumed('auto');
+  }
+
+  function finishLive(endBroadcast: boolean) {
+    setStreaming(false);
+    if (!remote) void saveWatch(match.setup.id, ['', '']);
+    if (remote) {
+      void remote.askCam('stop');
       return;
     }
-    setPreparing(true);
-    const p = await prepareLive(plan, keys, title);
-    sessions.current = p.sessions;
-    setPreparing(false);
-    if (p.problems.length) setMessage(p.problems.join('\n'));
-    if (!p.urls[0] && !p.urls[1]) {
-      if (!p.problems.length) setWhereOpen(true);
-      return;
+    if (endBroadcast) {
+      const ending = sessions.current;
+      sessions.current = [];
+      for (const s of ending) void s.end();
+      void setLiveSession(match.setup.id, null);
+      setLiveUrls(['', '']);
     }
-    setWatch(p.watch);
-    if (!remote) void saveWatch(match.setup.id, p.watch);
-    setLiveUrls(p.urls);
-    setStreaming(true);
   }
 
   function stop() {
-    setStreaming(false);
-    if (!remote) void saveWatch(match.setup.id, ['', '']);
-    if (remote) void remote.askCam('stop');
-    const ending = sessions.current;
-    sessions.current = [];
-    for (const s of ending) void s.end();
+    if (!remote && (sessions.current.length || match.liveSession)) {
+      setStopAsk(true);
+      return;
+    }
+    finishLive(true);
   }
 
   // When the live really started, for the clock on screen.
@@ -371,6 +448,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   const H = winH;
   const aspect = upright ? 9 / 16 : 16 / 9;
   const video = W / H > aspect ? { w: H * aspect, h: H, x: (W - H * aspect) / 2, y: 0 } : { w: W, h: W / aspect, x: 0, y: (H - W / aspect) / 2 };
+  videoRef.current = video;
 
   // ---- status of each platform: one clear chip each, tap for the reason or to set it up ----
   type ChipState = { text: string; colour: string };
@@ -464,6 +542,14 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
     ) : null;
 
   const ReplayTool = () => (recording ? <Tool icon="play-back" label="Replay" active={!!replayState} onPress={askReplay} /> : null);
+  const BrightnessTool = () => (
+    <Tool
+      icon={exposureLock ? 'lock-closed' : 'sunny'}
+      label={exposureLock ? 'Locked' : brightness === 1.0 ? 'Bright' : `${String(Math.round(brightness * 100))}%`}
+      active={brightBar || exposureLock || brightness !== 1.0}
+      onPress={() => setBrightBar((b) => !b)}
+    />
+  );
   const MicTool = () => <Tool icon={mic ? 'mic' : 'mic-off'} label={mic ? 'Mic on' : 'Mic off'} tone={mic ? undefined : RED} onPress={() => changePlan({ mic: !mic })} />;
   const FlipTool = () => <Tool icon="camera-reverse" label="Flip" onPress={() => setFacing((f) => (f === 'back' ? 'front' : 'back'))} />;
   const BackTool = () => <Tool icon="chevron-back" label="Back" onPress={() => router.back()} />;
@@ -483,6 +569,20 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
         facing={facing}
         overlay={overlayImage || fallbackBar ? JSON.stringify(model) : ''}
         overlayImage={overlayImage ?? ''}
+        brightness={brightness}
+        exposureLock={exposureLock}
+        focusAt={focusAt}
+        adVideo={(() => {
+          const ad = adsState.ads.find((a) => a.id === adsState.activeAdId);
+          return ad?.kind === 'video' ? JSON.stringify({ id: ad.id, uri: ad.uri }) : '';
+        })()}
+        onAdVideo={(e) => {
+          const st = e.nativeEvent.state;
+          if (st === 'ended' || st === 'failed') {
+            setActiveBroadcastAd(null);
+            if (st === 'failed' && e.nativeEvent.message) setMessage(e.nativeEvent.message);
+          }
+        }}
         quality={quality}
         orientation={upright ? 'portrait' : 'landscape'}
         mic={mic}
@@ -520,10 +620,105 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
       />
       ) : null}
 
-      <OverlayCapture state={state} designId={match.designId} teamColours={match.teamColours} upright={upright} onImage={onImage} quality={quality} size={plan?.barSize ?? 'small'} graphic={graphic} hideBar={hideBar || replayState === 'playing'} {...(replayState === 'playing' ? { badge: 'REPLAY' } : {})} />
+      <OverlayCapture
+        state={state}
+        designId={match.designId}
+        teamColours={match.teamColours}
+        upright={upright}
+        onImage={onImage}
+        quality={quality}
+        size={plan?.barSize ?? 'small'}
+        graphic={graphic}
+        hideBar={hideBar || replayState === 'playing'}
+        ticker={adsState.tickerOn && adsState.tickerText.trim() ? { text: adsState.tickerText.trim(), pos: adsState.tickerPos } : null}
+        adImageUri={(() => {
+          const ad = adsState.ads.find((a) => a.id === adsState.activeAdId);
+          return ad?.kind === 'image' ? ad.uri : null;
+        })()}
+        breakSlate={
+          adsState.breakSlate
+            ? {
+                title: match.setup.title,
+                score: `${state.setup.teams[state.current.batting].short} ${state.current.runs}/${state.current.wickets}`,
+              }
+            : null
+        }
+        {...(replayState === 'playing' ? { badge: 'REPLAY' } : {})}
+      />
 
       {/* The picture's own area (the stream keeps its shape); controls live in the bands around it. */}
       <View {...pinchResponder.panHandlers} style={{ position: 'absolute', left: video.x, top: video.y, width: video.w, height: video.h }} />
+
+      {focusRing ? (
+        <View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            left: focusRing.x - 26,
+            top: focusRing.y - 26,
+            width: 52,
+            height: 52,
+            borderRadius: 26,
+            borderWidth: 2,
+            borderColor: '#FFC93C',
+          }}
+        />
+      ) : null}
+
+      {brightBar ? (
+        <View
+          style={{
+            position: 'absolute',
+            bottom: upright ? insets.bottom + 94 : insets.bottom + 14,
+            alignSelf: 'center',
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 8,
+            backgroundColor: 'rgba(11,18,38,0.88)',
+            borderWidth: 1,
+            borderColor: 'rgba(255,255,255,0.2)',
+            paddingHorizontal: 12,
+            paddingVertical: 8,
+            borderRadius: 999,
+          }}
+        >
+          <Pressable
+            disabled={exposureLock}
+            onPress={() => setBrightness((b) => Math.max(0.5, Number((b - 0.1).toFixed(2))))}
+            style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center', opacity: exposureLock ? 0.4 : 1 }}
+          >
+            <Ionicons name="remove" size={18} color="#FFF" />
+          </Pressable>
+          <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 13, minWidth: 44, textAlign: 'center' }}>
+            {Math.round(brightness * 100)}%
+          </Text>
+          <Pressable
+            disabled={exposureLock}
+            onPress={() => setBrightness((b) => Math.min(1.8, Number((b + 0.1).toFixed(2))))}
+            style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center', opacity: exposureLock ? 0.4 : 1 }}
+          >
+            <Ionicons name="add" size={18} color="#FFF" />
+          </Pressable>
+          <Pressable
+            onPress={() => setExposureLock((l) => !l)}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, backgroundColor: exposureLock ? '#FFC93C' : 'rgba(255,255,255,0.16)' }}
+          >
+            <Ionicons name={exposureLock ? 'lock-closed' : 'lock-open'} size={14} color={exposureLock ? '#111' : '#FFF'} />
+            <Text style={{ color: exposureLock ? '#111' : '#FFF', fontWeight: '800', fontSize: 12 }}>
+              {exposureLock ? 'Locked' : 'Lock'}
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => {
+              setExposureLock(false);
+              setBrightness(1.0);
+            }}
+            style={{ paddingHorizontal: 8, paddingVertical: 6 }}
+          >
+            <Text style={{ color: 'rgba(255,255,255,0.75)', fontWeight: '700', fontSize: 12 }}>Reset</Text>
+          </Pressable>
+        </View>
+      ) : null}
 
       {upright ? (
         <>
@@ -539,6 +734,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
           <View style={{ position: 'absolute', right: insets.right + 10, top: insets.top + 110, gap: 14, alignItems: 'center' }}>
             <FlipTool />
             <MicTool />
+            <BrightnessTool />
             <ZoomChip />
           </View>
           {!scoring ? (
@@ -561,6 +757,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
             <BackTool />
             <MicTool />
             <FlipTool />
+            <BrightnessTool />
             <ZoomChip />
             <GraphicsTool />
           </View>
@@ -635,7 +832,22 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
         </Pressable>
       ) : null}
 
-      <Sheet visible={graphicsOpen} title="Graphics" onClose={() => setGraphicsOpen(false)}>
+      {adsState.breakSlate || adsState.activeAdId ? (
+        <Pressable
+          onPress={() => {
+            setBreakSlate(false);
+            setActiveBroadcastAd(null);
+          }}
+          style={{ position: 'absolute', top: insets.top + (graphic ? 102 : 58), alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#101B3A', borderWidth: 1.5, borderColor: '#FFC93C', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999 }}
+        >
+          <Ionicons name={adsState.breakSlate ? 'pause-circle' : 'megaphone'} size={16} color="#FFC93C" />
+          <Text style={{ color: '#FFF', fontWeight: '800' }}>
+            {adsState.breakSlate ? 'Break slate ON' : 'Sponsor ad ON'} · Tap to return ✕
+          </Text>
+        </Pressable>
+      ) : null}
+
+      <Sheet visible={graphicsOpen} title="Graphics, Ads & Ticker" onClose={() => setGraphicsOpen(false)}>
         <Group title="Show on the live" footer="Takes the place of the score bar on the video.">
           {graphicsFor(state).map((g, i) => (
             <Row
@@ -658,6 +870,74 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
         <Group title="Score bar">
           <Row first icon="eye-outline" colour="#2F6FE4" title="Show score bar" right={<Toggle value={!hideBar} onChange={(v) => setHideBar(!v)} />} />
           <Row icon="albums-outline" colour="#E08A1E" title="Size" right={<Choices compact value={plan?.barSize ?? 'small'} options={[['small', 'Small'], ['medium', 'Medium']]} onChange={(v) => changePlan({ barSize: v })} />} />
+          <Row icon="pause-circle-outline" colour="#101B3A" title="Match will be continued slate" sub="Show break screen on stream" right={<Toggle value={adsState.breakSlate} onChange={(v) => setBreakSlate(v)} />} />
+        </Group>
+
+        <Group title="Ticker patti (Contact / Promo)" footer="Shows at top or bottom of the live stream.">
+          <Row first icon="newspaper-outline" colour="#D10F25" title="Show ticker patti" right={<Toggle value={adsState.tickerOn} onChange={(v) => setTicker({ tickerOn: v })} />} />
+          <Row icon="swap-vertical-outline" colour="#2F6FE4" title="Position" right={<Choices compact value={adsState.tickerPos} options={[['bottom', 'Bottom'], ['top', 'Top']]} onChange={(v) => setTicker({ tickerPos: v })} />} />
+          <Row
+            icon="create-outline"
+            colour="#1E7A4C"
+            title="Ticker text"
+            below={
+              <TextInput
+                value={adsState.tickerText}
+                onChangeText={(t) => setTicker({ tickerText: t })}
+                placeholder="Live cricket match kelye rabta karen: 03214929041"
+                placeholderTextColor="#8A8A93"
+                style={{ borderWidth: 1, borderColor: '#D6D4CC', borderRadius: 10, padding: 10, fontSize: 13, color: '#111', backgroundColor: '#FAF9F5' }}
+              />
+            }
+          />
+        </Group>
+
+        <Group title="Sponsor Ads (Image / Video)" footer="Pick an image or video ad from your phone and tap Show anytime during the match.">
+          <Row
+            first
+            icon="add-circle-outline"
+            colour="#6C4BD8"
+            title="Add Image or Video Ad"
+            onPress={() => {
+              void DocumentPicker.getDocumentAsync({ type: ['image/*', 'video/*'], copyToCacheDirectory: true }).then((res) => {
+                if (res.canceled || !res.assets?.[0]) return;
+                const asset = res.assets[0];
+                const isVideo = (asset.mimeType ?? '').startsWith('video/') || /\.(mp4|mov|mkv|webm)$/i.test(asset.name ?? asset.uri);
+                addBroadcastAd({
+                  name: asset.name || (isVideo ? 'Video Ad' : 'Image Ad'),
+                  kind: isVideo ? 'video' : 'image',
+                  uri: asset.uri,
+                });
+              });
+            }}
+          />
+          {adsState.ads.map((ad) => {
+            const active = adsState.activeAdId === ad.id;
+            return (
+              <Row
+                key={ad.id}
+                icon={ad.kind === 'video' ? 'videocam' : 'image'}
+                colour={active ? RED : '#E08A1E'}
+                title={ad.name}
+                sub={ad.kind === 'video' ? 'Video ad' : 'Image ad'}
+                right={
+                  <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+                    <RowButton
+                      tone={active ? 'plain' : 'primary'}
+                      label={active ? 'Hide' : 'Show'}
+                      onPress={() => {
+                        setActiveBroadcastAd(active ? null : ad.id);
+                        if (!active) setGraphicsOpen(false);
+                      }}
+                    />
+                    <Pressable hitSlop={8} onPress={() => removeBroadcastAd(ad.id)} style={{ padding: 6 }}>
+                      <Ionicons name="trash-outline" size={18} color="#8A8A93" />
+                    </Pressable>
+                  </View>
+                }
+              />
+            );
+          })}
         </Group>
       </Sheet>
 
@@ -708,6 +988,70 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
           </Group>
         )}
       </Sheet>
+
+      <Modal visible={resumeAsk} transparent animationType="fade" supportedOrientations={['portrait', 'landscape']} onRequestClose={() => setResumeAsk(false)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', alignItems: 'center', padding: 24 }}>
+          <View style={{ backgroundColor: '#FFF', borderRadius: 22, padding: 20, width: '100%', maxWidth: 380, gap: 12 }}>
+            <Text style={{ fontWeight: '900', fontSize: 18, color: '#111' }}>Resume previous live?</Text>
+            <Text style={{ color: '#555', fontSize: 13, lineHeight: 19 }}>
+              This match already has an active YouTube/Facebook live link. Resume the same link so viewers don’t need a new URL, or start a brand new live.
+            </Text>
+            <Pressable
+              onPress={() => {
+                setResumeAsk(false);
+                void startFreshOrResumed('resume');
+              }}
+              style={{ backgroundColor: GREEN, paddingVertical: 13, borderRadius: 999, alignItems: 'center' }}
+            >
+              <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 15 }}>Yes, resume same link</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => {
+                setResumeAsk(false);
+                void startFreshOrResumed('new');
+              }}
+              style={{ backgroundColor: '#F0EFEA', paddingVertical: 13, borderRadius: 999, alignItems: 'center' }}
+            >
+              <Text style={{ color: '#111', fontWeight: '800', fontSize: 15 }}>Start new live</Text>
+            </Pressable>
+            <Pressable onPress={() => setResumeAsk(false)} style={{ paddingVertical: 6, alignItems: 'center' }}>
+              <Text style={{ color: '#777', fontWeight: '700' }}>Cancel</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal visible={stopAsk} transparent animationType="fade" supportedOrientations={['portrait', 'landscape']} onRequestClose={() => setStopAsk(false)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', alignItems: 'center', padding: 24 }}>
+          <View style={{ backgroundColor: '#FFF', borderRadius: 22, padding: 20, width: '100%', maxWidth: 380, gap: 12 }}>
+            <Text style={{ fontWeight: '900', fontSize: 18, color: '#111' }}>Pause or end live?</Text>
+            <Text style={{ color: '#555', fontSize: 13, lineHeight: 19 }}>
+              Pause keeps the same YouTube/Facebook link alive so you can resume later. End closes the broadcast permanently.
+            </Text>
+            <Pressable
+              onPress={() => {
+                setStopAsk(false);
+                finishLive(false);
+              }}
+              style={{ backgroundColor: '#101B3A', paddingVertical: 13, borderRadius: 999, alignItems: 'center' }}
+            >
+              <Text style={{ color: '#FFC93C', fontWeight: '800', fontSize: 15 }}>Pause (keep same link)</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => {
+                setStopAsk(false);
+                finishLive(true);
+              }}
+              style={{ backgroundColor: RED, paddingVertical: 13, borderRadius: 999, alignItems: 'center' }}
+            >
+              <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 15 }}>End match live</Text>
+            </Pressable>
+            <Pressable onPress={() => setStopAsk(false)} style={{ paddingVertical: 6, alignItems: 'center' }}>
+              <Text style={{ color: '#777', fontWeight: '700' }}>Keep streaming</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
 
       <Modal visible={whereOpen} transparent animationType="fade" supportedOrientations={['portrait', 'landscape']} onRequestClose={() => setWhereOpen(false)}>
         {keys && plan ? (

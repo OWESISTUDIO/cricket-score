@@ -12,6 +12,7 @@ import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.animation.LinearInterpolator
 import com.pedro.common.ConnectChecker
+import com.pedro.encoder.input.gl.render.filters.BrightnessFilterRender
 import com.pedro.encoder.input.gl.render.filters.`object`.ImageObjectFilterRender
 import com.pedro.encoder.input.gl.render.filters.`object`.SurfaceFilterRender
 import com.pedro.encoder.input.video.CameraHelper
@@ -278,6 +279,151 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     replayBusy = false
     onReplay(mapOf("state" to "ended"))
   }
+  private var brightnessFilter = BrightnessFilterRender()
+  private var brightnessLevel = 1.0f
+  private val onAdVideo by EventDispatcher<Map<String, Any?>>()
+  private var adVideoPlayer: MediaPlayer? = null
+  private var adVideoFilter: SurfaceFilterRender? = null
+  private var lastAdVideoId = ""
+
+  private fun startAdVideo(uri: String) {
+    endAdVideo(notify = false)
+    try {
+      val path = uri.removePrefix("file://")
+      val filter = SurfaceFilterRender(object : SurfaceFilterRender.SurfaceReadyCallback {
+        override fun surfaceReady(texture: SurfaceTexture) {
+          main.post {
+            try {
+              val player = MediaPlayer()
+              adVideoPlayer = player
+              player.setSurface(Surface(texture))
+              player.setDataSource(path)
+              player.setVolume(0.85f, 0.85f)
+              player.setOnCompletionListener {
+                endAdVideo(notify = true)
+              }
+              player.setOnErrorListener { _, _, _ ->
+                endAdVideo(notify = false)
+                onAdVideo(mapOf("state" to "failed", "message" to "Could not play video ad"))
+                true
+              }
+              player.prepare()
+              player.start()
+              onAdVideo(mapOf("state" to "playing"))
+            } catch (e: Exception) {
+              endAdVideo(notify = false)
+              onAdVideo(mapOf("state" to "failed", "message" to (e.message ?: "")))
+            }
+          }
+        }
+      })
+      adVideoFilter = filter
+      camera.getGlInterface().addFilter(0, filter)
+      filter.setScale(100f, 100f)
+      filter.setPosition(0f, 0f)
+    } catch (e: Exception) {
+      endAdVideo(notify = false)
+      onAdVideo(mapOf("state" to "failed", "message" to (e.message ?: "")))
+    }
+  }
+
+  private fun endAdVideo(notify: Boolean = true) {
+    try {
+      adVideoPlayer?.release()
+    } catch (_: Exception) {
+    }
+    adVideoPlayer = null
+    adVideoFilter?.let {
+      try {
+        camera.getGlInterface().removeFilter(it)
+      } catch (_: Exception) {
+      }
+    }
+    adVideoFilter = null
+    if (notify) onAdVideo(mapOf("state" to "ended"))
+  }
+
+  fun setBrightness(level: Float) {
+    brightnessLevel = level.coerceIn(0.4f, 1.8f)
+    try {
+      brightnessFilter.setBrightness(brightnessLevel)
+    } catch (_: Exception) {
+    }
+    if (!exposureLocked) {
+      try {
+        val min = camera.minExposure
+        val max = camera.maxExposure
+        if (max > min) {
+          val norm = ((brightnessLevel - 0.7f) / 0.9f).coerceIn(0f, 1f)
+          val exp = (min + norm * (max - min)).toInt().coerceIn(min, max)
+          camera.exposure = exp
+        }
+      } catch (_: Exception) {
+      }
+    }
+  }
+
+  private var exposureLocked = false
+  private var focusAsk = ""
+
+  fun setExposureLock(locked: Boolean) {
+    exposureLocked = locked
+    try {
+      if (locked) {
+        // Keep current exposure fixed by re-applying it; hardware AE stays at current compensation.
+        val cur = camera.exposure
+        camera.exposure = cur
+      } else {
+        camera.exposure = 0
+      }
+    } catch (_: Exception) {
+    }
+  }
+
+  fun setFocusAt(value: String) {
+    if (value.isBlank() || value == focusAsk) return
+    focusAsk = value
+    val coords = value.substringBefore('|').split(',')
+    if (coords.size != 2) return
+    val nx = coords[0].toFloatOrNull() ?: return
+    val ny = coords[1].toFloatOrNull() ?: return
+    if (glView.width <= 0 || glView.height <= 0) return
+    try {
+      val now = android.os.SystemClock.uptimeMillis()
+      val ev = android.view.MotionEvent.obtain(
+        now,
+        now,
+        android.view.MotionEvent.ACTION_DOWN,
+        nx.coerceIn(0f, 1f) * glView.width,
+        ny.coerceIn(0f, 1f) * glView.height,
+        0,
+      )
+      camera.tapToFocus(glView, ev)
+      ev.recycle()
+    } catch (_: Exception) {
+    }
+  }
+
+  fun setAdVideo(json: String) {
+    if (json.isBlank()) {
+      if (lastAdVideoId.isNotEmpty() || adVideoFilter != null) {
+        lastAdVideoId = ""
+        endAdVideo(notify = false)
+      }
+      return
+    }
+    val obj = try {
+      JSONObject(json)
+    } catch (_: Exception) {
+      null
+    } ?: return
+    val id = obj.optString("id")
+    val uri = obj.optString("uri")
+    if (id.isBlank() || uri.isBlank() || id == lastAdVideoId) return
+    lastAdVideoId = id
+    startAdVideo(uri)
+  }
+
   private val main = Handler(Looper.getMainLooper())
 
   private val glView = OpenGlView(context)
@@ -617,6 +763,10 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     if (!prepare()) return
     try {
       camera.startPreview(facing, size.first, size.second, CameraHelper.getCameraOrientation(context))
+      try {
+        camera.enableVideoStabilization()
+      } catch (_: Exception) {
+      }
       attachOverlay()
       reportZoom()
       emit("preview", 0, null)
@@ -626,13 +776,16 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     }
   }
 
-  /** Puts the score overlay on whatever the camera is drawing into now. */
+  /** Puts the brightness filter and score overlay on whatever the camera is drawing into now. */
   private fun attachOverlay() {
+    brightnessFilter = BrightnessFilterRender().apply { setBrightness(brightnessLevel) }
     overlayFilter = ImageObjectFilterRender()
     // setFilter replaces every filter: re-attaching after a restart, a turn of the screen or a
     // screen-off/on used to add a second scoreboard (the old filter kept its old picture).
-    camera.getGlInterface().setFilter(overlayFilter)
-    replayFilter?.let { camera.getGlInterface().addFilter(0, it) }
+    camera.getGlInterface().setFilter(brightnessFilter)
+    camera.getGlInterface().addFilter(overlayFilter)
+    adVideoFilter?.let { camera.getGlInterface().addFilter(1, it) }
+    replayFilter?.let { camera.getGlInterface().addFilter(1, it) }
     overlayFilter.setScale(100f, 100f)
     overlayFilter.setPosition(0f, 0f)
     repaint()
@@ -711,6 +864,7 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     animator?.cancel()
     momentAnim?.cancel()
     stingerAnim?.cancel()
+    endAdVideo(notify = false)
     wantLive = false
     stopLive()
     if (camera.isOnPreview) camera.stopPreview()

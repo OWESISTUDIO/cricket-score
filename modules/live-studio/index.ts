@@ -42,6 +42,15 @@ export interface LiveStudioViewProps extends ViewProps {
   zoomTo?: string;
   /** The camera's zoom now and its most, after a pinch, a button or a camera start. */
   onZoom?: (event: { nativeEvent: { zoom: number; max: number } }) => void;
+  /** Camera brightness multiplier (0.5 = darker, 1.0 = normal, 1.6 = brighter). */
+  brightness?: number;
+  /** Lock current brightness/exposure level. */
+  exposureLock?: boolean;
+  /** "normX,normY|id" to trigger tap-to-focus on the camera feed. */
+  focusAt?: string;
+  /** JSON {id, uri} to play a sponsor video ad on stream, or "" to stop. */
+  adVideo?: string;
+  onAdVideo?: (event: { nativeEvent: { state: 'playing' | 'ended' | 'failed'; message?: string } }) => void;
 }
 
 export const LiveStudioView: ComponentType<LiveStudioViewProps> = requireNativeView('LiveStudio');

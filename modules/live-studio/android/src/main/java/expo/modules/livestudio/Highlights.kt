@@ -9,8 +9,9 @@ import java.nio.ByteBuffer
 
 /**
  * Cuts moments out of a recorded match and joins them into one video, without re-encoding:
- * each piece starts at the key frame just before it (so it plays cleanly), samples are copied
- * as they are, and times are shifted so the pieces follow one another.
+ * each piece locks its start timestamp to the first video keyframe at/before startMs, drops
+ * earlier audio samples so A/V stay aligned, enforces strictly monotonic PTS per track, and
+ * advances outBase cleanly so players never freeze or skip.
  */
 object Highlights {
   /** segments: [startMs, endMs] from the start of the recording, in order. Returns the output path. */
@@ -44,6 +45,7 @@ object Highlights {
     val buf = ByteBuffer.allocate(maxInput)
     val info = MediaCodec.BufferInfo()
     var outBase = 0L
+    val lastPts = HashMap<Int, Long>()
     var wrote = false
     try {
       for ((input, segments) in usable) {
@@ -57,32 +59,60 @@ object Highlights {
           if (map.containsKey(i)) ex.selectTrack(i)
         }
         try {
-      for ((startMs, endMs) in segments) {
-        val endUs = endMs * 1000
-        ex.seekTo(maxOf(0L, startMs) * 1000, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
-        var segStart = -1L
-        var segLast = 0L
-        while (true) {
-          val track = ex.sampleTrackIndex
-          if (track < 0) break
-          val t = ex.sampleTime
-          if (t > endUs) break
-          val dst = map[track]
-          if (dst != null) {
-            if (segStart < 0) segStart = t
-            info.offset = 0
-            info.size = ex.readSampleData(buf, 0)
-            if (info.size < 0) break
-            info.presentationTimeUs = outBase + (t - segStart).coerceAtLeast(0)
-            info.flags = if ((ex.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC) != 0) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
-            muxer.writeSampleData(dst, buf, info)
-            wrote = true
-            segLast = maxOf(segLast, t - segStart)
+          for ((startMs, endMs) in segments) {
+            if (endMs <= startMs) continue
+            val endUs = endMs * 1000
+            ex.seekTo(maxOf(0L, startMs) * 1000, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+            var segStart = -1L
+            var segDuration = 0L
+            var videoDone = false
+            var audioDone = audioOut < 0
+            while (true) {
+              val track = ex.sampleTrackIndex
+              if (track < 0) break
+              val t = ex.sampleTime
+              if (t < 0) break
+              val dst = map[track]
+              if (dst != null) {
+                val isVideo = dst == videoOut
+                val isSync = (ex.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC) != 0
+                // Lock segment start to the first video keyframe so audio/video start cleanly together.
+                if (segStart < 0) {
+                  if (isVideo && isSync) {
+                    segStart = t
+                  } else {
+                    if (!ex.advance()) break
+                    continue
+                  }
+                }
+                if (t > endUs) {
+                  if (isVideo) videoDone = true else audioDone = true
+                  if (videoDone && audioDone) break
+                  if (!ex.advance()) break
+                  continue
+                }
+                val rel = (t - segStart).coerceAtLeast(0L)
+                var pts = outBase + rel
+                val prev = lastPts[dst]
+                if (prev != null && pts <= prev) {
+                  pts = prev + 1L
+                }
+                info.offset = 0
+                info.size = ex.readSampleData(buf, 0)
+                if (info.size < 0) break
+                info.presentationTimeUs = pts
+                info.flags = if (isSync) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
+                muxer.writeSampleData(dst, buf, info)
+                lastPts[dst] = pts
+                wrote = true
+                segDuration = maxOf(segDuration, pts - outBase)
+              }
+              if (!ex.advance()) break
+            }
+            if (segDuration > 0L) {
+              outBase += segDuration + 33_333L
+            }
           }
-          if (!ex.advance()) break
-        }
-        outBase += segLast + 40_000
-      }
         } finally {
           ex.release()
         }
