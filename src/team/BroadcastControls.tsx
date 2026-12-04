@@ -1,0 +1,173 @@
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, View } from 'react-native';
+import { graphicsFor } from '@/camera/Graphics';
+import { loadBroadcastAds, useBroadcastAds } from '@/store/broadcastAds';
+import { stateOf, type StoredMatch } from '@/store/matches';
+import { Text, TextInput } from '@/ui/Text';
+import { radius, space, useColors } from '@/ui/tokens';
+import type { CameraAdCatalog, CameraControl } from './protocol';
+
+export function BroadcastControls({ match: m, catalog, send, refreshCatalog, connected, status }: {
+  match: StoredMatch | null;
+  catalog?: CameraAdCatalog | null;
+  send: (control: CameraControl) => void;
+  refreshCatalog?: () => Promise<CameraAdCatalog | null>;
+  connected?: boolean;
+  status?: string | null;
+}) {
+  const c = useColors();
+  const [graphic, setGraphic] = useState<string | null>(null);
+  const [breakSlate, setBreakSlate] = useState(false);
+  const [tickerOn, setTickerOn] = useState(false);
+  const ads = useBroadcastAds();
+  const [tickerDraft, setTickerDraft] = useState<string | null>(null);
+  const [tickerPosition, setTickerPosition] = useState<'top' | 'bottom' | null>(null);
+  const tickerText = tickerDraft ?? ads.tickerText;
+  const tickerPos = tickerPosition ?? ads.tickerPos;
+  const [loadingAds, setLoadingAds] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const graphics = m ? graphicsFor(stateOf(m)) : [];
+  const remoteGraphics = [
+    { id: 'card', label: 'Scorecard' },
+    ...graphics.filter(({ id }) => id !== 'card'),
+  ];
+
+  useEffect(() => {
+    void loadBroadcastAds();
+  }, []);
+
+  useEffect(() => {
+    if (!refreshCatalog || !connected) return;
+    let active = true;
+    const refresh = () => {
+      setLoadingAds(true);
+      void refreshCatalog().then((result) => {
+        if (active && !result) setError('Camera se ads list nahi mili. Camera screen khuli aur online rakhein.');
+        else if (active) setError(null);
+      }).finally(() => {
+        if (active) setLoadingAds(false);
+      });
+    };
+    refresh();
+    const timer = setInterval(refresh, 15000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [connected, refreshCatalog]);
+
+  return (
+  <View style={{ borderTopWidth: 1, borderTopColor: c.line, paddingTop: space(3), gap: 8 }}>
+    <Text style={{ fontWeight: '800', fontSize: 13, color: c.muted }}>Stream overlays</Text>
+    <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
+      <Pressable
+        onPress={() => send({ replayAt: Date.now() })}
+        style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: '#6A1FB0' }}
+      >
+        <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 12 }}>▶ Replay</Text>
+      </Pressable>
+      <Pressable
+        onPress={() => send({ replayStopAt: Date.now() })}
+        style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: c.surface2 }}
+      >
+        <Text style={{ color: c.text, fontWeight: '700', fontSize: 12 }}>Hide replay</Text>
+      </Pressable>
+      {remoteGraphics.map(({ id, label }) => {
+        const on = graphic === id;
+        return (
+          <Pressable
+            key={id}
+            onPress={() => {
+              const next = on ? null : id;
+              setGraphic(next);
+              send({ graphic: next });
+            }}
+            style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: on ? c.primary : c.surface2 }}
+          >
+            <Text style={{ color: on ? '#FFF' : c.text, fontWeight: '700', fontSize: 12 }}>{on ? `${label} ✕` : label}</Text>
+          </Pressable>
+        );
+      })}
+      <Pressable
+        onPress={() => {
+          const next = !breakSlate;
+          setBreakSlate(next);
+          send({ breakSlate: next });
+        }}
+        style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: breakSlate ? '#101B3A' : c.surface2 }}
+      >
+        <Text style={{ color: breakSlate ? '#FFC93C' : c.text, fontWeight: '700', fontSize: 12 }}>
+          {breakSlate ? 'Break slate ON ✕' : 'Break slate'}
+        </Text>
+      </Pressable>
+      <Pressable
+        onPress={() => {
+          const next = !tickerOn;
+          setTickerOn(next);
+          send({ ticker: { on: next, text: tickerText, pos: tickerPos } });
+        }}
+        style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: tickerOn ? c.good : c.surface2 }}
+      >
+        <Text style={{ color: tickerOn ? '#FFF' : c.text, fontWeight: '700', fontSize: 12 }}>
+          {tickerOn ? 'Ticker ON' : 'Ticker OFF'}
+        </Text>
+      </Pressable>
+    </View>
+    {tickerOn ? (
+      <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+        <TextInput
+          value={tickerText}
+          onChangeText={setTickerDraft}
+          placeholder="Ticker text..."
+          placeholderTextColor={c.muted}
+          style={{ flex: 1, borderWidth: 1, borderColor: c.line, borderRadius: radius.md, paddingHorizontal: 10, paddingVertical: 7, fontSize: 12, color: c.text, backgroundColor: c.surface2 }}
+        />
+        <Pressable
+          onPress={() => send({ ticker: { on: true, text: tickerText, pos: tickerPos } })}
+          style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: c.primary }}
+        >
+          <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 12 }}>Update</Text>
+        </Pressable>
+      </View>
+    ) : null}
+    {tickerOn ? (
+      <Pressable onPress={() => {
+        const pos = tickerPos === 'top' ? 'bottom' : 'top';
+        setTickerPosition(pos);
+        send({ ticker: { on: true, text: tickerText, pos } });
+      }}>
+        <Text style={{ color: c.primary, fontWeight: '700' }}>Ticker position · {tickerPos === 'top' ? 'Top' : 'Bottom'}</Text>
+      </Pressable>
+    ) : null}
+    {status ? <Text style={{ color: c.muted, fontSize: 12 }}>{status}</Text> : null}
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+      <Text style={{ fontWeight: '800', flex: 1 }}>Sponsor Ads</Text>
+      {loadingAds ? <ActivityIndicator size="small" color={c.primary} /> : null}
+      {refreshCatalog ? <Pressable onPress={() => void refreshCatalog()}><Text style={{ color: c.primary }}>Refresh</Text></Pressable> : null}
+    </View>
+    {error ? <Text style={{ color: c.danger, fontSize: 12 }}>{error}</Text> : null}
+    {catalog?.ads.length ? (
+      catalog.ads.map((ad) => {
+        const active = catalog?.active === ad.id;
+        return (
+          <Pressable
+            key={ad.id}
+            accessibilityRole="button"
+            accessibilityLabel={`${active ? 'Hide' : 'Show'} ${ad.name}`}
+            onPress={() => {
+              if (!active) setBreakSlate(false);
+              send({ adPick: { id: active ? null : ad.id, at: Date.now() } });
+            }}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 10, borderRadius: radius.md, backgroundColor: c.surface2 }}
+          >
+            <Text numberOfLines={1} style={{ color: c.text, flex: 1 }}>{ad.name}</Text>
+            <Text style={{ color: c.primary, fontWeight: '800' }}>{active ? 'Hide' : 'Show'}</Text>
+          </Pressable>
+        );
+      })
+    ) : (
+      <Text style={{ color: c.muted, fontSize: 12 }}>Add an image or video under Graphics on the camera phone. It will appear here.</Text>
+    )}
+  </View>
+  );
+}

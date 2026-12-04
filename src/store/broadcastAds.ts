@@ -117,6 +117,10 @@ export function setBreakSlate(on: boolean): void {
   emit();
 }
 
+export function getBroadcastAds(): BroadcastAdsState {
+  return state;
+}
+
 export function useBroadcastAds(): BroadcastAdsState {
   return useSyncExternalStore(
     (l) => {

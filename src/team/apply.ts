@@ -24,6 +24,9 @@ export async function applyCommand(c: Command, d: ApplyDeps): Promise<{ ok: bool
       return { ok: true };
     case 'ads':
       return { ok: false, why: 'Sponsor ads belong to the camera connection.' };
+    case 'camera-catalog':
+    case 'camera-control':
+      return { ok: false, why: 'Camera controls need the camera connection.' };
     case 'cam':
       d.camera(c.cam);
       return { ok: true };

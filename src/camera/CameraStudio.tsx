@@ -19,6 +19,7 @@ import { addBroadcastAd, loadBroadcastAds, removeBroadcastAd, setActiveBroadcast
 import { getMatch, noteRecording, setLiveSession, setWatch as saveWatch, stateOf, type StoredMatch } from '@/store/matches';
 import { loadStreamKeys, saveStreamKeys, type StreamKeys } from '@/store/streamKeys';
 import { joinCode, type CamOrder, type CameraAdCatalog } from '@/team/protocol';
+import { registerLocalCamera, useCamState } from '@/team/host';
 import { Choices, Group, Row, RowButton, Toggle } from '@/ui/SettingsKit';
 import { Text, TextInput } from '@/ui/Text';
 import { useColors } from '@/ui/tokens';
@@ -189,6 +190,31 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
     setGraphic(g);
     if (g && seconds) graphicTimer.current = setTimeout(() => setGraphic(null), seconds * 1000);
   };
+  const localControl = useCamState(match.setup.id).localControl;
+  const localCameraMatch = !remote && match.team?.ownerRole === 'both' ? match.setup.id : null;
+  useEffect(() => {
+    if (localCameraMatch) return registerLocalCamera(localCameraMatch);
+  }, [localCameraMatch]);
+  useEffect(() => {
+    if (!localCameraMatch || !localControl) return;
+    if (localControl.replayStopAt) stopReplay();
+    if (localControl.replayAt) askReplay();
+    if (localControl.graphic !== undefined) showGraphic(localControl.graphic as Graphic | null);
+    if (localControl.adPick) {
+      if (localControl.adPick.id) setBreakSlate(false);
+      setActiveBroadcastAd(localControl.adPick.id);
+    }
+    if (localControl.breakSlate !== undefined) {
+      if (localControl.breakSlate) setActiveBroadcastAd(null);
+      setBreakSlate(localControl.breakSlate);
+    }
+    if (localControl.ticker) {
+      const { on, text, pos } = localControl.ticker;
+      setTicker({ tickerOn: on, tickerText: text, tickerPos: pos });
+    }
+  // Each delivery is a new command. A score render must not replay it.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [localCameraMatch, localControl]);
   // Remote controls sent from the owner's "sirf scoring" phone (replay, scorecard/graphics, break slate, ticker).
   useEffect(() => {
     const cam = remote?.cam;

@@ -2,7 +2,7 @@ import { getRandomBytes } from 'expo-crypto';
 import { bytesToHex } from '@noble/hashes/utils';
 import { MqttClient } from '@/live/mqtt';
 import { BROKERS, randomId } from '@/live/sync';
-import { CommandGate, lockCam, lockCameraAds, openCam, signCommand, teamKeys, topics, type Ack, type CamOrder, type CameraAdCatalog, type Command, type CommandBody, type TeamKeys } from './protocol';
+import { CommandGate, lockCam, lockCameraAds, openCam, openCameraAds, signCommand, teamKeys, topics, type Ack, type CamOrder, type CameraAdCatalog, type Command, type CommandBody, type TeamKeys } from './protocol';
 
 const keyCache = new Map<string, TeamKeys>();
 /** The slow key step runs once per match per app session. */
@@ -28,7 +28,7 @@ export class TeamHost {
   constructor(
     private readonly liveCode: string,
     secret: string,
-    onCommand: (c: Command) => Promise<{ ok: boolean; why?: string }>,
+    onCommand: (c: Command) => Promise<Omit<Ack, 'n'>>,
   ) {
     const keys = keysFor(liveCode, secret);
     this.gate = new CommandGate(keys);
@@ -56,7 +56,7 @@ export class TeamHost {
             void onCommand(c)
               .catch(() => ({ ok: false, why: 'Something went wrong on the owner’s phone. Tap again.' }))
               .then((r) => {
-                const ack: Ack = { n: c.n, ok: r.ok, ...(r.why ? { why: r.why } : {}) };
+                const ack: Ack = { n: c.n, ...r };
                 for (const cl of this.clients) cl.publish(this.t.ack, JSON.stringify(ack));
               });
           },
@@ -127,6 +127,11 @@ export class TeamHelper {
   /** Sends a command; resolves with the owner's answer, or a plain "no answer" after a while. */
   sendAds(catalog: CameraAdCatalog): Promise<Ack> {
     return this.send({ op: 'ads', payload: lockCameraAds(this.keys, catalog, getRandomBytes(24)) });
+  }
+
+  async cameraCatalog(): Promise<CameraAdCatalog | null> {
+    const ack = await this.send({ op: 'camera-catalog' });
+    return ack.ok && typeof ack.payload === 'string' ? openCameraAds(this.keys, ack.payload) : null;
   }
 
   send(body: CommandBody, timeoutMs = 9000): Promise<Ack> {

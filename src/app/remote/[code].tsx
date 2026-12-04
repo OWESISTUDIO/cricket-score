@@ -5,6 +5,7 @@ import { Platform, View } from 'react-native';
 import { CameraStudio } from '@/camera/CameraStudio';
 import { ScoreHeader } from '@/scoring/ScoreHeader';
 import { ScoringPanel } from '@/scoring/ScoringPanel';
+import { BroadcastControls } from '@/team/BroadcastControls';
 import { stateOf } from '@/store/matches';
 import { rememberJoin } from '@/team/recent';
 import { useHelper } from '@/team/useHelper';
@@ -50,6 +51,25 @@ export default function RemoteMatch() {
   }
 
   const remote = { actions: h.actions, cam: h.cam, askCam: h.askCam, reportAds: h.reportAds, code: code ?? '' };
+  const [cameraCatalog, setCameraCatalog] = useState<Awaited<ReturnType<typeof h.loadCameraCatalog>>>(null);
+  const [cameraStatus, setCameraStatus] = useState<string | null>(null);
+  useEffect(() => {
+    if (h.role !== 'score' || !h.ownerHeard) return;
+    let active = true;
+    const refresh = () => {
+      void h.loadCameraCatalog().then((catalog) => {
+        if (!active) return;
+        setCameraCatalog(catalog);
+        setCameraStatus(catalog ? 'Camera phone se connected' : 'Live camera owner ke phone par kholen');
+      });
+    };
+    refresh();
+    const timer = setInterval(refresh, 15000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [h.loadCameraCatalog, h.ownerHeard, h.role]);
   if (camera && Platform.OS !== 'web') {
     return (
       <>
@@ -87,7 +107,26 @@ export default function RemoteMatch() {
         </View>
       ) : null}
 
-      {canScore ? <ScoringPanel match={h.match} state={state} actions={h.actions} /> : null}
+      {canScore ? (
+        <>
+          {h.role === 'score' ? (
+            <Card style={{ marginBottom: space(3) }}>
+              <BroadcastControls
+                match={h.match}
+                catalog={cameraCatalog}
+                send={(control) => {
+                  setCameraStatus('Camera phone ko control bhej rahe hain…');
+                  void h.controlCamera(control).then((problem) => setCameraStatus(problem ?? 'Camera phone updated'));
+                }}
+                refreshCatalog={h.loadCameraCatalog}
+                connected={h.ownerHeard}
+                status={cameraStatus}
+              />
+            </Card>
+          ) : null}
+          <ScoringPanel match={h.match} state={state} actions={h.actions} />
+        </>
+      ) : null}
     </Screen>
   );
 }

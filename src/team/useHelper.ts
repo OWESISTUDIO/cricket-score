@@ -3,7 +3,7 @@ import { useLive } from '@/live/useLive';
 import type { ScoreActions } from '@/scoring/ScoringPanel';
 import type { StoredMatch } from '@/store/matches';
 import { TeamHelper } from './link';
-import { parseJoinCode, type CamOrder, type CameraAdCatalog, type HelperRole } from './protocol';
+import { parseJoinCode, type CamOrder, type CameraAdCatalog, type CameraControl, type HelperRole } from './protocol';
 
 export interface HelperView {
   /** False when the code is not a join code. */
@@ -20,6 +20,8 @@ export interface HelperView {
   cam: CamOrder | null;
   askCam: (ask: 'request' | 'stop') => Promise<string | null>;
   reportAds: (catalog: CameraAdCatalog) => Promise<boolean>;
+  loadCameraCatalog: () => Promise<CameraAdCatalog | null>;
+  controlCamera: (control: CameraControl) => Promise<string | null>;
   /** Whether the owner's phone has answered this phone yet. */
   ownerHeard: boolean;
 }
@@ -102,6 +104,12 @@ export function useHelper(code: string | undefined): HelperView {
     if (!h) return false;
     return (await h.sendAds(catalog)).ok;
   }, []);
+  const loadCameraCatalog = useCallback(async () => (await helper.current?.cameraCatalog()) ?? null, []);
+  const controlCamera = useCallback(async (control: CameraControl) => {
+    if (!helper.current) return 'The scoring phone is connecting. Try again in a moment.';
+    const ack = await helper.current.send({ op: 'camera-control', control });
+    return ack.ok ? null : ack.why ?? 'The camera phone did not accept this control.';
+  }, []);
 
   return {
     valid: !!parsed,
@@ -114,6 +122,8 @@ export function useHelper(code: string | undefined): HelperView {
     cam,
     askCam,
     reportAds,
+    loadCameraCatalog,
+    controlCamera,
     ownerHeard,
   };
 }

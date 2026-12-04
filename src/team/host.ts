@@ -1,12 +1,14 @@
 import { useSyncExternalStore } from 'react';
+import { getRandomBytes } from 'expo-crypto';
 import { loadPlan } from '@/accounts/plan';
 import { prepareLive, resumePrepared, serializeSessions } from '@/accounts/prepare';
 import type { LiveSession } from '@/accounts/youtubeApi';
+import { getBroadcastAds } from '@/store/broadcastAds';
 import { allMatches, getMatch, record, setLiveSession, setWatch, subscribeMatches, undo } from '@/store/matches';
 import { loadStreamKeys } from '@/store/streamKeys';
 import { applyCommand } from './apply';
 import { TeamHost, keysFor } from './link';
-import { openCameraAds, type CameraAdCatalog, type CamOrder } from './protocol';
+import { lockCameraAds, openCameraAds, readCameraControl, type CameraAdCatalog, type CameraControl, type CamOrder } from './protocol';
 
 /** What the owner's phone knows about the camera phone of a match. */
 export interface CamState {
@@ -20,6 +22,24 @@ export interface CamState {
   live?: boolean;
   problems?: string[];
   ads?: CameraAdCatalog;
+  localControl?: CameraControl;
+}
+
+const localCameras = new Set<string>();
+const localControlTimes = new Map<string, number>();
+
+export function registerLocalCamera(id: string): () => void {
+  localCameras.add(id);
+  const match = getMatch(id);
+  const host = match?.team ? hosts.get(id)?.host : undefined;
+  if (match?.team && host) {
+    const state = getBroadcastAds();
+    setCam(id, { ads: { ads: state.ads.map(({ id, name, kind }) => ({ id, name, kind })), active: state.activeAdId } });
+  }
+  return () => {
+    localCameras.delete(id);
+    setCam(id, { localControl: undefined });
+  };
 }
 
 const hosts = new Map<string, { host: TeamHost; secret: string }>();
@@ -53,7 +73,7 @@ function order(id: string, o: Omit<CamOrder, 'at'>): void {
 /** Sends replay, graphic, break-slate, or ticker controls from the scoring phone to the camera phone. */
 export function sendCameraControl(
   id: string,
-  patch: Pick<CamOrder, 'graphic' | 'replayAt' | 'replayStopAt' | 'breakSlate' | 'ticker' | 'adPick'>,
+  patch: CameraControl,
 ): void {
   const prev = lastOrders.get(id) ?? { urls: ['', ''] as [string, string], live: !!cams.get(id)?.live };
   const next: Omit<CamOrder, 'at'> = { ...prev, ...patch };
@@ -110,6 +130,26 @@ export async function stopCameraLive(id: string): Promise<void> {
 function hostFor(id: string, liveCode: string, secret: string): TeamHost {
   return new TeamHost(liveCode, secret, (c) => {
     setCam(id, { seenAt: Date.now() });
+    if (c.op === 'camera-catalog' || c.op === 'camera-control') {
+      if (getMatch(id)?.team?.ownerRole !== 'both' || !localCameras.has(id)) {
+        return Promise.resolve({ ok: false, why: 'Open Live camera on the camera phone first.' });
+      }
+      const state = getBroadcastAds();
+      if (c.op === 'camera-catalog') {
+        const payload = lockCameraAds(keysFor(liveCode, secret), { ads: state.ads, active: state.activeAdId }, getRandomBytes(24));
+        return Promise.resolve({ ok: true, payload });
+      }
+      const at = Math.max(Date.now(), (localControlTimes.get(id) ?? 0) + 1);
+      const control = readCameraControl(c.control, at);
+      if (!control) return Promise.resolve({ ok: false, why: 'Invalid camera control.' });
+      const adId = control.adPick?.id;
+      if (adId && !state.ads.some((ad) => ad.id === adId)) {
+        return Promise.resolve({ ok: false, why: 'This sponsor ad is no longer on the camera phone.' });
+      }
+      localControlTimes.set(id, at);
+      setCam(id, { localControl: control });
+      return Promise.resolve({ ok: true });
+    }
     if (c.op === 'ads') {
       if (typeof c.payload !== 'string' || c.payload.length > 20_000) return Promise.resolve({ ok: false, why: 'Invalid sponsor ad list.' });
       const ads = openCameraAds(keysFor(liveCode, secret), c.payload);

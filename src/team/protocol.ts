@@ -61,6 +61,8 @@ export type CommandBody =
   | { op: 'undo'; base: number }
   | { op: 'cam'; cam: 'request' | 'stop' }
   | { op: 'ads'; payload: string }
+  | { op: 'camera-catalog' }
+  | { op: 'camera-control'; control: CameraControl }
   | { op: 'hello' };
 
 export type Command = CommandBody & { v: 1; n: string; at: number; mac: string };
@@ -100,6 +102,7 @@ export interface Ack {
   n: string;
   ok: boolean;
   why?: string;
+  payload?: string;
 }
 
 /* ---------------------------------------------------------------------------------------------
@@ -131,6 +134,26 @@ export interface CamOrder {
 export interface CameraAdCatalog {
   ads: { id: string; name: string; kind: 'image' | 'video' }[];
   active: string | null;
+}
+
+export type CameraControl = Pick<CamOrder, 'graphic' | 'replayAt' | 'replayStopAt' | 'breakSlate' | 'ticker' | 'adPick'>;
+
+/** Normalize a scorer's command using the camera phone's clock. */
+export function readCameraControl(input: CameraControl | undefined, at: number): CameraControl | null {
+  if (!input || typeof input !== 'object') return null;
+  if (input.graphic === null || (typeof input.graphic === 'string' && /^[a-z][a-z0-9-]{0,39}$/.test(input.graphic))) {
+    return { graphic: input.graphic };
+  }
+  if (typeof input.replayStopAt === 'number') return { replayStopAt: at };
+  if (typeof input.replayAt === 'number') return { replayAt: at };
+  if (typeof input.breakSlate === 'boolean') return { breakSlate: input.breakSlate };
+  const ticker = input.ticker;
+  if (ticker && typeof ticker.on === 'boolean' && typeof ticker.text === 'string' && (ticker.pos === 'top' || ticker.pos === 'bottom')) {
+    return { ticker: { on: ticker.on, text: ticker.text.slice(0, 300), pos: ticker.pos } };
+  }
+  const id = input.adPick?.id;
+  if (id === null || (typeof id === 'string' && id.length > 0 && id.length <= 80)) return { adPick: { id, at } };
+  return null;
 }
 
 function lockPayload(keys: TeamKeys, value: unknown, nonce24: Uint8Array): string {
