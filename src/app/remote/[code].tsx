@@ -49,7 +49,7 @@ export default function RemoteMatch() {
     );
   }
 
-  const remote = { actions: h.actions, cam: h.cam, askCam: h.askCam, code: code ?? '' };
+  const remote = { actions: h.actions, cam: h.cam, askCam: h.askCam, reportAds: h.reportAds, code: code ?? '' };
   if (camera && Platform.OS !== 'web') {
     return (
       <>

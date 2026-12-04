@@ -91,10 +91,15 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
   /** Clears and redraws: the app's own picture of the scoreboard if given, else the native bar. */
   private val moments by lazy { MomentPainter(W.toFloat(), H.toFloat()) }
 
-  fun paint(model: JSONObject?, celebration: Celebration?, image: Bitmap? = null, stinger: Stinger? = null, moment: MomentFrame? = null) {
+  fun paint(model: JSONObject?, celebration: Celebration?, image: Bitmap? = null, stinger: Stinger? = null, moment: MomentFrame? = null, connectionBreak: Boolean = false) {
     canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
     canvas.save()
     canvas.scale(k, k)
+    if (connectionBreak) {
+      drawConnectionBreak()
+      canvas.restore()
+      return
+    }
     if (image != null) {
       paint.reset()
       paint.isAntiAlias = true
@@ -107,6 +112,17 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
     if (stinger != null) drawStinger(stinger)
     if (moment != null) moments.draw(canvas, moment)
     canvas.restore()
+  }
+
+  private fun drawConnectionBreak() {
+    canvas.drawColor(Color.rgb(10, 16, 36))
+    val x = W / 2f
+    val y = H / 2f
+    text(24f, heavy, Color.WHITE, Paint.Align.CENTER)
+    canvas.drawText("LIVE BREAK", x, y - 78f, paint)
+    text(46f, heavy, Color.rgb(255, 201, 60), Paint.Align.CENTER)
+    canvas.drawText("MATCH WILL BE", x, y, paint)
+    canvas.drawText("CONTINUED SHORTLY", x, y + 55f, paint)
   }
 
   /**

@@ -3,9 +3,10 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, View } from 'react-native';
 import { loadPlan, savePlan, type LivePlan } from '@/accounts/plan';
 import { LiveSetup } from '@/camera/LiveSetup';
+import { graphicsFor } from '@/camera/Graphics';
 import { usePro } from '@/pro/license';
 import { loadBroadcastAds, useBroadcastAds } from '@/store/broadcastAds';
-import { getMatch } from '@/store/matches';
+import { getMatch, stateOf } from '@/store/matches';
 import { loadStreamKeys, saveStreamKeys, type StreamKeys } from '@/store/streamKeys';
 import { Text, TextInput } from '@/ui/Text';
 import { radius, space, useColors } from '@/ui/tokens';
@@ -31,6 +32,11 @@ export function OwnerLivePanel({ matchId }: { matchId: string }) {
   const tickerText = tickerDraft ?? ads.tickerText;
   const tickerPos = tickerPosition ?? ads.tickerPos;
   const m = getMatch(matchId);
+  const graphics = m ? graphicsFor(stateOf(m)) : [];
+  const remoteGraphics = [
+    { id: 'card', label: 'Scorecard' },
+    ...graphics.filter(({ id }) => id !== 'card'),
+  ];
 
   useEffect(() => {
     void loadBroadcastAds();
@@ -84,11 +90,13 @@ export function OwnerLivePanel({ matchId }: { matchId: string }) {
           >
             <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 12 }}>▶ Replay</Text>
           </Pressable>
-          {[
-            ['scorecard', 'Scorecard'],
-            ['summary', 'Summary'],
-            ['top', 'Top players'],
-          ].map(([id, label]) => {
+          <Pressable
+            onPress={() => sendCameraControl(matchId, { replayStopAt: Date.now() })}
+            style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: c.surface2 }}
+          >
+            <Text style={{ color: c.text, fontWeight: '700', fontSize: 12 }}>Hide replay</Text>
+          </Pressable>
+          {remoteGraphics.map(({ id, label }) => {
             const on = graphic === id;
             return (
               <Pressable
@@ -155,6 +163,29 @@ export function OwnerLivePanel({ matchId }: { matchId: string }) {
             <Text style={{ color: c.primary, fontWeight: '700' }}>Ticker position · {tickerPos === 'top' ? 'Top' : 'Bottom'}</Text>
           </Pressable>
         ) : null}
+        <Text style={{ fontWeight: '800' }}>Sponsor Ads</Text>
+        {cam.ads?.ads.length ? (
+          cam.ads.ads.map((ad) => {
+            const active = cam.ads?.active === ad.id;
+            return (
+              <Pressable
+                key={ad.id}
+                accessibilityRole="button"
+                accessibilityLabel={`${active ? 'Hide' : 'Show'} ${ad.name}`}
+                onPress={() => {
+                  if (!active) setBreakSlate(false);
+                  sendCameraControl(matchId, { adPick: { id: active ? null : ad.id, at: Date.now() } });
+                }}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 10, borderRadius: radius.md, backgroundColor: c.surface2 }}
+              >
+                <Text numberOfLines={1} style={{ color: c.text, flex: 1 }}>{ad.name}</Text>
+                <Text style={{ color: c.primary, fontWeight: '800' }}>{active ? 'Hide' : 'Show'}</Text>
+              </Pressable>
+            );
+          })
+        ) : (
+          <Text style={{ color: c.muted, fontSize: 12 }}>Add an image or video under Graphics on the camera phone. It will appear here.</Text>
+        )}
       </View>
 
       <Modal visible={edit} transparent animationType="fade" onRequestClose={() => setEdit(false)}>

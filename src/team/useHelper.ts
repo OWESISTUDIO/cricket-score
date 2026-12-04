@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLive } from '@/live/useLive';
 import type { ScoreActions } from '@/scoring/ScoringPanel';
 import type { StoredMatch } from '@/store/matches';
 import { TeamHelper } from './link';
-import { parseJoinCode, type CamOrder, type HelperRole } from './protocol';
+import { parseJoinCode, type CamOrder, type CameraAdCatalog, type HelperRole } from './protocol';
 
 export interface HelperView {
   /** False when the code is not a join code. */
@@ -19,6 +19,7 @@ export interface HelperView {
   /** The latest locked order for a camera phone (stream addresses), once the owner sends one. */
   cam: CamOrder | null;
   askCam: (ask: 'request' | 'stop') => Promise<string | null>;
+  reportAds: (catalog: CameraAdCatalog) => Promise<boolean>;
   /** Whether the owner's phone has answered this phone yet. */
   ownerHeard: boolean;
 }
@@ -96,6 +97,11 @@ export function useHelper(code: string | undefined): HelperView {
     const a = await h.send({ op: 'cam', cam: ask });
     return a.ok ? null : (a.why ?? 'No answer.');
   };
+  const reportAds = useCallback(async (catalog: CameraAdCatalog) => {
+    const h = helper.current;
+    if (!h) return false;
+    return (await h.sendAds(catalog)).ok;
+  }, []);
 
   return {
     valid: !!parsed,
@@ -107,6 +113,7 @@ export function useHelper(code: string | undefined): HelperView {
     actions,
     cam,
     askCam,
+    reportAds,
     ownerHeard,
   };
 }

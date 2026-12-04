@@ -12,6 +12,8 @@ export interface LiveStudioViewProps extends ViewProps {
   /** [YouTube RTMP URL, Facebook RTMPS URL]; an empty string skips that destination. */
   urls: [string, string];
   streaming: boolean;
+  /** Hold a break slate briefly while a saved broadcast reconnects. */
+  resumeBreak?: boolean;
   facing: 'back' | 'front';
   /** JSON of the score model (src/design/scoreModel.ts) — drawn natively if no image is given. */
   overlay: string;

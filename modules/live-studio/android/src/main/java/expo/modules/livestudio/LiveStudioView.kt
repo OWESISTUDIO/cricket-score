@@ -2,6 +2,8 @@ package expo.modules.livestudio
 
 import android.animation.ValueAnimator
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.SurfaceTexture
 import android.media.MediaPlayer
 import android.media.PlaybackParams
@@ -55,6 +57,8 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   /** The last finished piece, so a replay just after a new piece starts can reach back into it. */
   private var lastPiece: Triple<String, Long, Long>? = null
   private var replaySeconds = 0
+  private var replayGeneration = 0
+  private var restartAfterReplayCancel = false
   private var replaySlow = true
   private var replayFilter: SurfaceFilterRender? = null
   private var replayPlayer: MediaPlayer? = null
@@ -123,7 +127,11 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     if (seconds > 0) {
       // The next piece starts as soon as the recorder lets go of the last one, then the cut.
       restartRecording(15)
-      Thread { cutAndPlay(seconds) }.start()
+      val generation = replayGeneration
+      Thread { cutAndPlay(seconds, generation) }.start()
+    } else if (restartAfterReplayCancel) {
+      restartAfterReplayCancel = false
+      if (recordOnly || wantLive) restartRecording(15)
     }
   }
   private var previousPiece: Triple<String, Long, Long>? = null
@@ -156,7 +164,20 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     }
     // Skip: the person ends the replay early; the way out plays and the camera comes back.
     if (j.optBoolean("stop", false)) {
-      val player = replayPlayer ?: return
+      val player = replayPlayer
+      if (player == null) {
+        if (replayBusy) {
+          restartAfterReplayCancel = replaySeconds > 0
+          replaySeconds = 0
+          replayGeneration++
+          stingerAnim?.cancel()
+          momentAnim?.cancel()
+          stinger = null
+          moment = null
+          endReplay()
+        }
+        return
+      }
       try {
         player.pause()
       } catch (_: Exception) {
@@ -179,6 +200,7 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
       return
     }
     replayBusy = true
+    replayGeneration++
     onReplay(mapOf("state" to "preparing"))
     replaySeconds = seconds.coerceIn(3, 30)
     try {
@@ -191,7 +213,7 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   }
   private var replayBusy = false
 
-  private fun cutAndPlay(seconds: Int) {
+  private fun cutAndPlay(seconds: Int, generation: Int) {
     try {
       val piece = lastPiece ?: throw IllegalStateException("no recording")
       val end = if (replayEndAt in (piece.second - 60_000)..piece.third) replayEndAt - 400 else piece.third
@@ -205,9 +227,13 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
       if (parts.isEmpty()) throw IllegalStateException("nothing recorded for that moment")
       val out = java.io.File(context.cacheDir, "replay-${System.currentTimeMillis()}.mp4").absolutePath
       Highlights.makeMany(parts, out)
-      main.post { play(out) }
+      main.post {
+        if (generation == replayGeneration) play(out, generation)
+        else java.io.File(out).delete()
+      }
     } catch (e: Exception) {
       main.post {
+        if (generation != replayGeneration) return@post
         replayBusy = false
         onReplay(mapOf("state" to "failed", "message" to (e.message ?: "")))
       }
@@ -215,17 +241,22 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   }
 
   /** Plays the replay over the camera picture (on screen, in the live and in the recording). */
-  private fun play(path: String) {
+  private fun play(path: String, generation: Int) {
+    val atCover: () -> Unit = {
+      if (generation == replayGeneration) startReplayVideo(path, generation)
+      else java.io.File(path).delete()
+    }
     val kind = MomentTiming.kindOf(replayLabel, replayHow)
-    if (kind != null) runMoment(kind, false) { startReplayVideo(path) }
-    else runStinger(replayLabel, "REPLAY", replayColour, replayAccent, atCover = { startReplayVideo(path) })
+    if (kind != null) runMoment(kind, false, atCover = atCover)
+    else runStinger(replayLabel, "REPLAY", replayColour, replayAccent, atCover = atCover)
   }
 
-  private fun startReplayVideo(path: String) {
+  private fun startReplayVideo(path: String, generation: Int) {
     try {
       val filter = SurfaceFilterRender(object : SurfaceFilterRender.SurfaceReadyCallback {
         override fun surfaceReady(texture: SurfaceTexture) {
         main.post {
+          if (generation != replayGeneration) return@post
           try {
             val player = MediaPlayer()
             replayPlayer = player
@@ -285,8 +316,33 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   private val onAdVideo by EventDispatcher<Map<String, Any?>>()
   private var adVideoPlayer: MediaPlayer? = null
   private var adVideoFilter: SurfaceFilterRender? = null
+  private var adBackdrop: ImageObjectFilterRender? = null
   private var adVideoGeneration = 0
   private var lastAdVideoId = ""
+
+  private fun fitAdVideo(width: Int, height: Int) {
+    if (width <= 0 || height <= 0) return
+    val filter = adVideoFilter ?: return
+    val frameWidth = if (frameUpright) size.second else size.first
+    val frameHeight = if (frameUpright) size.first else size.second
+    val scale = minOf(frameWidth.toFloat() / width, frameHeight.toFloat() / height)
+    val scaleX = 100f * width * scale / frameWidth
+    val scaleY = 100f * height * scale / frameHeight
+    filter.setScale(scaleX, scaleY)
+    filter.setPosition((100f - scaleX) / 2f, (100f - scaleY) / 2f)
+    filter.alpha = 1f
+  }
+
+  private fun attachAdFilters(video: SurfaceFilterRender) {
+    // Pixels outside the fitted video should be black instead of showing the camera.
+    val matte = ImageObjectFilterRender()
+    matte.setScale(100f, 100f)
+    matte.setPosition(0f, 0f)
+    matte.setImage(Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.BLACK) })
+    adBackdrop = matte
+    camera.getGlInterface().addFilter(1, matte)
+    camera.getGlInterface().addFilter(2, video)
+  }
 
   private fun startAdVideo(uri: String) {
     endAdVideo(notify = false)
@@ -306,8 +362,12 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
               player.setDataSource(path)
               // The encoder is fed by the mic. Keep local playback from bleeding into it.
               player.setVolume(0f, 0f)
+              player.setOnVideoSizeChangedListener { current, width, height ->
+                if (current === adVideoPlayer) fitAdVideo(width, height)
+              }
               player.setOnPreparedListener {
                 if (player === adVideoPlayer) {
+                  fitAdVideo(player.videoWidth, player.videoHeight)
                   player.start()
                   onAdVideo(mapOf("state" to "playing"))
                 }
@@ -330,10 +390,9 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
           }
         }
       })
+      filter.alpha = 0f
       adVideoFilter = filter
-      camera.getGlInterface().addFilter(1, filter)
-      filter.setScale(100f, 100f)
-      filter.setPosition(0f, 0f)
+      attachAdFilters(filter)
     } catch (e: Exception) {
       endAdVideo(notify = false)
       onAdVideo(mapOf("state" to "failed", "message" to (e.message ?: "")))
@@ -354,6 +413,13 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
       }
     }
     adVideoFilter = null
+    adBackdrop?.let {
+      try {
+        camera.getGlInterface().removeFilter(it)
+      } catch (_: Exception) {
+      }
+    }
+    adBackdrop = null
     if (notify) onAdVideo(mapOf("state" to "ended"))
   }
 
@@ -447,6 +513,12 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   private val glView = OpenGlView(context)
   private val destinations = arrayOf("youtube", "facebook")
   private val connected = BooleanArray(2)
+  private var connectedOnce = false
+  private var showConnectionBreak = false
+  private var resumeBreak = false
+  private val endConnectionBreak = Runnable {
+    if (wantLive && connected.any { it }) setConnectionBreak(false)
+  }
   private val camera: MultiCamera2
   // A new GL surface (screen back on) needs its own filter, so this is replaced, not reused.
   private var overlayFilter = ImageObjectFilterRender()
@@ -516,27 +588,40 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
 
   private fun checker(index: Int) = object : ConnectChecker {
     override fun onConnectionStarted(url: String) = emit("connecting", index, null)
-    override fun onConnectionSuccess() {
-      connected[index] = true
-      emit("live", index, null)
-    }
+    override fun onConnectionSuccess() = emit("live", index, null)
     override fun onConnectionFailed(reason: String) {
-      connected[index] = false
       // Weak signal on the ground is normal: keep retrying while the scorer wants to be live.
       val client = camera.getStreamClient(MultiType.RTMP, index)
       if (wantLive && client.reTry(3000, reason)) emit("retrying", index, reason)
       else emit("failed", index, reason)
     }
-    override fun onDisconnect() {
-      connected[index] = false
-      emit("stopped", index, null)
-    }
+    override fun onDisconnect() = emit("stopped", index, null)
     override fun onAuthError() = emit("failed", index, "Stream key ghalat hai")
     override fun onAuthSuccess() {}
   }
 
   private fun emit(state: String, index: Int, message: String?) {
     main.post {
+      if (wantLive) {
+        when (state) {
+          "live" -> {
+            val wasOffline = connected.none { it }
+            connected[index] = true
+            connectedOnce = true
+            if (wasOffline && showConnectionBreak) {
+              main.removeCallbacks(endConnectionBreak)
+              main.postDelayed(endConnectionBreak, 3000)
+            }
+          }
+          "retrying", "stopped", "failed" -> {
+            connected[index] = false
+            if (connectedOnce && connected.none { it }) {
+              main.removeCallbacks(endConnectionBreak)
+              setConnectionBreak(true)
+            }
+          }
+        }
+      }
       onStatus(mapOf("state" to state, "destination" to destinations[index], "message" to message))
     }
   }
@@ -550,11 +635,34 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   fun setStreaming(on: Boolean) {
     if (on == wantLive) return
     wantLive = on
-    if (on) startLive() else stopLive()
+    main.removeCallbacks(endConnectionBreak)
+    if (on) {
+      connectedOnce = false
+      connected.fill(false)
+      setConnectionBreak(resumeBreak)
+      startLive()
+    } else {
+      if (!resumeBreak) setConnectionBreak(false)
+      stopLive()
+    }
+  }
+
+  fun setResumeBreak(on: Boolean) {
+    if (resumeBreak == on) return
+    resumeBreak = on
+    if (!on || connected.none { it }) setConnectionBreak(on)
+  }
+
+  private fun setConnectionBreak(on: Boolean) {
+    if (showConnectionBreak == on) return
+    showConnectionBreak = on
+    if (on && adVideoFilter != null) endAdVideo()
+    repaint()
   }
 
   private var quality = 1080
   private var size = Pair(1280, 720)
+  private var frameUpright = false
 
   /** 1080 or 720. Takes effect now if the camera is only previewing, else at the next start. */
   fun setQuality(value: Int) {
@@ -748,7 +856,7 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   /** Double-buffered: paint the hidden bitmap, hand it to the GL thread, swap. */
   private fun repaint() {
     val back = painters[1 - front]
-    back.paint(model, celebration, overlayBitmap, stinger, moment)
+    back.paint(model, celebration, overlayBitmap, stinger, moment, showConnectionBreak)
     overlayFilter.setImage(back.bitmap)
     front = 1 - front
   }
@@ -759,6 +867,7 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     if (prepared) return true
     val rotation = CameraHelper.getCameraOrientation(context)
     val upright = rotation == 90 || rotation == 270
+    frameUpright = upright
     // Full HD when asked and the phone's encoder takes it; otherwise HD.
     var hd = quality >= 1080
     var video = if (hd) camera.prepareVideo(1920, 1080, 30, 4_500_000, rotation) else false
@@ -800,7 +909,7 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     // screen-off/on used to add a second scoreboard (the old filter kept its old picture).
     camera.getGlInterface().setFilter(brightnessFilter)
     camera.getGlInterface().addFilter(overlayFilter)
-    adVideoFilter?.let { camera.getGlInterface().addFilter(1, it) }
+    adVideoFilter?.let { attachAdFilters(it) }
     replayFilter?.let { camera.getGlInterface().addFilter(1, it) }
     overlayFilter.setScale(100f, 100f)
     overlayFilter.setPosition(0f, 0f)
@@ -877,11 +986,13 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   }
 
   fun release() {
+    replayGeneration++
     animator?.cancel()
     momentAnim?.cancel()
     stingerAnim?.cancel()
     endAdVideo(notify = false)
     wantLive = false
+    main.removeCallbacks(endConnectionBreak)
     stopLive()
     if (camera.isOnPreview) camera.stopPreview()
   }

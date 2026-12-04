@@ -5,8 +5,8 @@ import type { LiveSession } from '@/accounts/youtubeApi';
 import { allMatches, getMatch, record, setLiveSession, setWatch, subscribeMatches, undo } from '@/store/matches';
 import { loadStreamKeys } from '@/store/streamKeys';
 import { applyCommand } from './apply';
-import { TeamHost } from './link';
-import type { CamOrder } from './protocol';
+import { TeamHost, keysFor } from './link';
+import { openCameraAds, type CameraAdCatalog, type CamOrder } from './protocol';
 
 /** What the owner's phone knows about the camera phone of a match. */
 export interface CamState {
@@ -19,6 +19,7 @@ export interface CamState {
   /** The order last sent to the camera phone (addresses never kept here). */
   live?: boolean;
   problems?: string[];
+  ads?: CameraAdCatalog;
 }
 
 const hosts = new Map<string, { host: TeamHost; secret: string }>();
@@ -33,22 +34,33 @@ function setCam(id: string, patch: Partial<CamState>): void {
 }
 
 const lastOrders = new Map<string, Omit<CamOrder, 'at'>>();
+const lastOrderTimes = new Map<string, number>();
+const lastCatalogTimes = new Map<string, number>();
+
+function publishOrder(id: string, order: Omit<CamOrder, 'at'>) {
+  const at = Math.max(Date.now(), (lastOrderTimes.get(id) ?? 0) + 1);
+  lastOrderTimes.set(id, at);
+  hosts.get(id)?.host.sendCam({ ...order, at });
+}
 
 function order(id: string, o: Omit<CamOrder, 'at'>): void {
-  lastOrders.set(id, o);
-  hosts.get(id)?.host.sendCam({ ...o, at: Date.now() });
+  const transport = { ...o, transportAt: Math.max(Date.now(), (lastOrders.get(id)?.transportAt ?? 0) + 1) };
+  lastOrders.set(id, transport);
+  publishOrder(id, transport);
   setCam(id, { live: o.live, problems: o.note ? [o.note] : [] });
 }
 
 /** Sends replay, graphic, break-slate, or ticker controls from the scoring phone to the camera phone. */
 export function sendCameraControl(
   id: string,
-  patch: Pick<CamOrder, 'graphic' | 'replayAt' | 'breakSlate' | 'ticker'>,
+  patch: Pick<CamOrder, 'graphic' | 'replayAt' | 'replayStopAt' | 'breakSlate' | 'ticker' | 'adPick'>,
 ): void {
   const prev = lastOrders.get(id) ?? { urls: ['', ''] as [string, string], live: !!cams.get(id)?.live };
   const next: Omit<CamOrder, 'at'> = { ...prev, ...patch };
+  if (patch.adPick?.id) next.breakSlate = false;
+  if (patch.breakSlate) next.adPick = { id: null, at: Math.max(Date.now(), (prev.adPick?.at ?? 0) + 1) };
   lastOrders.set(id, next);
-  hosts.get(id)?.host.sendCam({ ...next, at: Date.now() });
+  publishOrder(id, next);
 }
 
 /** Owner side of "Sirf scoring": make the live with this phone's accounts, send it to the camera. */
@@ -81,7 +93,7 @@ export async function startCameraLive(id: string, startNew = false): Promise<voi
 export async function stopCameraLive(id: string): Promise<void> {
   let ending = sessions.get(id);
   sessions.delete(id);
-  order(id, { ...lastOrders.get(id), urls: ['', ''], live: false, watch: ['', ''], breakSlate: false, note: undefined });
+  order(id, { ...lastOrders.get(id), urls: ['', ''], live: false, watch: ['', ''], breakSlate: false, adPick: { id: null, at: Date.now() }, note: undefined });
   const saved = getMatch(id)?.liveSession;
   if (!ending && saved) {
     const keys = await loadStreamKeys();
@@ -98,6 +110,16 @@ export async function stopCameraLive(id: string): Promise<void> {
 function hostFor(id: string, liveCode: string, secret: string): TeamHost {
   return new TeamHost(liveCode, secret, (c) => {
     setCam(id, { seenAt: Date.now() });
+    if (c.op === 'ads') {
+      if (typeof c.payload !== 'string' || c.payload.length > 20_000) return Promise.resolve({ ok: false, why: 'Invalid sponsor ad list.' });
+      const ads = openCameraAds(keysFor(liveCode, secret), c.payload);
+      if (!ads) return Promise.resolve({ ok: false, why: 'Could not read the camera phone’s sponsor ads.' });
+      if (c.at >= (lastCatalogTimes.get(id) ?? 0)) {
+        lastCatalogTimes.set(id, c.at);
+        setCam(id, { ads });
+      }
+      return Promise.resolve({ ok: true });
+    }
     return applyCommand(c, {
       count: () => getMatch(id)?.events.length ?? null,
       record: (ev) => record(id, ev),
@@ -121,6 +143,8 @@ function sync(): void {
     if (!m?.team || m.team.secret !== h.secret) {
       h.host.close();
       hosts.delete(id);
+      lastCatalogTimes.delete(id);
+      setCam(id, { ads: undefined });
     }
   }
   for (const [id, m] of want) {

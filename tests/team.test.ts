@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyCommand, STALE } from '../src/team/apply';
-import { CommandGate, helperRoleFor, joinCode, lockCam, newSecret, openCam, parseJoinCode, signCommand, teamKeys } from '../src/team/protocol';
+import { CommandGate, helperRoleFor, joinCode, lockCam, lockCameraAds, newSecret, openCam, openCameraAds, parseJoinCode, signCommand, teamKeys } from '../src/team/protocol';
 
 const bytes = (n: number, seed = 1) => Uint8Array.from({ length: n }, (_, i) => (i * 37 + seed * 11) % 256);
 
@@ -104,5 +104,23 @@ describe('owner applies helper commands', () => {
     const { deps } = setup();
     const r = await applyCommand(signCommand(keys, { op: 'hello' }, 'f'), { ...deps, count: () => null });
     expect(r.ok).toBe(false);
+  });
+});
+
+describe('paired sponsor and replay controls', () => {
+  const keys = teamKeys('K7M3PX', 'ABCDEFGHJK');
+
+  it('sends private ad labels and the active selection without exposing a file URI to the scoring phone', () => {
+    const media = { id: 'ad-1', name: 'Sponsor Lahore', kind: 'video' as const, uri: 'file:///private/clip.mp4' };
+    const wire = lockCameraAds(keys, { ads: [media], active: 'ad-1' }, bytes(24, 6));
+    expect(wire).not.toContain(media.name);
+    expect(JSON.stringify(openCam(keys, wire))).not.toContain(media.uri);
+    expect(openCameraAds(keys, wire)).toEqual({ ads: [{ id: media.id, name: media.name, kind: media.kind }], active: media.id });
+    expect(openCameraAds(teamKeys('K7M3PX', 'ZZZZZZZZZZ'), wire)).toBeNull();
+  });
+
+  it('preserves ad hide and replay stop without sending a new connection order', () => {
+    const order = { urls: ['', ''] as [string, string], live: true, at: 10, transportAt: 6, replayAt: 7, replayStopAt: 9, adPick: { id: null, at: 10 } };
+    expect(openCam(keys, lockCam(keys, order, bytes(24, 7)))).toEqual(order);
   });
 });

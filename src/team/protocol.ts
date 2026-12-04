@@ -60,6 +60,7 @@ export type CommandBody =
   | { op: 'ball'; base: number; ev: MatchEvent }
   | { op: 'undo'; base: number }
   | { op: 'cam'; cam: 'request' | 'stop' }
+  | { op: 'ads'; payload: string }
   | { op: 'hello' };
 
 export type Command = CommandBody & { v: 1; n: string; at: number; mac: string };
@@ -111,6 +112,7 @@ export interface CamOrder {
   /** True while the owner wants the camera phone streaming. */
   live: boolean;
   at: number;
+  transportAt?: number;
   note?: string;
   /** Where people watch (YouTube, Facebook), to share from the camera phone. */
   watch?: [string, string];
@@ -118,24 +120,53 @@ export interface CamOrder {
   graphic?: string | null;
   /** Timestamp nonce when the scoring phone triggers a replay on the camera phone. */
   replayAt?: number;
+  replayStopAt?: number;
+  adPick?: { id: string | null; at: number };
   /** Remote break slate ("MATCH WILL BE CONTINUED SHORTLY") toggle. */
   breakSlate?: boolean;
   /** Remote ticker patti settings from the scoring phone. */
   ticker?: { on: boolean; text: string; pos: 'top' | 'bottom' };
 }
 
-export function lockCam(keys: TeamKeys, order: CamOrder, nonce24: Uint8Array): string {
-  const box = xchacha20poly1305(keys.box, nonce24).encrypt(utf8ToBytes(JSON.stringify(order)));
+export interface CameraAdCatalog {
+  ads: { id: string; name: string; kind: 'image' | 'video' }[];
+  active: string | null;
+}
+
+function lockPayload(keys: TeamKeys, value: unknown, nonce24: Uint8Array): string {
+  const box = xchacha20poly1305(keys.box, nonce24).encrypt(utf8ToBytes(JSON.stringify(value)));
   return JSON.stringify({ v: 1, iv: bytesToHex(nonce24), box: bytesToHex(box) });
 }
 
-export function openCam(keys: TeamKeys, payload: string): CamOrder | null {
+function openPayload(keys: TeamKeys, payload: string): unknown {
   try {
     const p = JSON.parse(payload) as { v?: number; iv?: string; box?: string };
     if (p.v !== 1 || !p.iv || !p.box) return null;
     const plain = xchacha20poly1305(keys.box, hexToBytes(p.iv)).decrypt(hexToBytes(p.box));
-    return JSON.parse(bytesToUtf8(plain)) as CamOrder;
+    return JSON.parse(bytesToUtf8(plain)) as unknown;
   } catch {
     return null;
   }
+}
+
+export function lockCam(keys: TeamKeys, order: CamOrder, nonce24: Uint8Array): string {
+  return lockPayload(keys, order, nonce24);
+}
+
+export function openCam(keys: TeamKeys, payload: string): CamOrder | null {
+  return openPayload(keys, payload) as CamOrder | null;
+}
+
+export function lockCameraAds(keys: TeamKeys, catalog: CameraAdCatalog, nonce24: Uint8Array): string {
+  const ads = catalog.ads.slice(0, 50).map(({ id, name, kind }) => ({ id, name: name.slice(0, 96), kind }));
+  return lockPayload(keys, { ads, active: catalog.active }, nonce24);
+}
+
+export function openCameraAds(keys: TeamKeys, payload: string): CameraAdCatalog | null {
+  const catalog = openPayload(keys, payload) as Partial<CameraAdCatalog> | null;
+  if (!catalog || !Array.isArray(catalog.ads) || catalog.ads.length > 50) return null;
+  const ads = catalog.ads;
+  if (ads.some((ad) => !ad || typeof ad.id !== 'string' || ad.id.length > 80 ||
+    typeof ad.name !== 'string' || ad.name.length > 96 || (ad.kind !== 'image' && ad.kind !== 'video'))) return null;
+  return { ads: ads.map(({ id, name, kind }) => ({ id, name, kind })), active: ads.some((ad) => ad.id === catalog.active) ? catalog.active ?? null : null };
 }

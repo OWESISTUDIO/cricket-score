@@ -18,7 +18,7 @@ import { usePro } from '@/pro/license';
 import { addBroadcastAd, loadBroadcastAds, removeBroadcastAd, setActiveBroadcastAd, setBreakSlate, setTicker, useBroadcastAds } from '@/store/broadcastAds';
 import { getMatch, noteRecording, setLiveSession, setWatch as saveWatch, stateOf, type StoredMatch } from '@/store/matches';
 import { loadStreamKeys, saveStreamKeys, type StreamKeys } from '@/store/streamKeys';
-import { joinCode, type CamOrder } from '@/team/protocol';
+import { joinCode, type CamOrder, type CameraAdCatalog } from '@/team/protocol';
 import { Choices, Group, Row, RowButton, Toggle } from '@/ui/SettingsKit';
 import { Text, TextInput } from '@/ui/Text';
 import { useColors } from '@/ui/tokens';
@@ -47,6 +47,7 @@ export interface RemoteCamera {
   actions: ScoreActions;
   cam: CamOrder | null;
   askCam: (ask: 'request' | 'stop') => Promise<string | null>;
+  reportAds: (catalog: CameraAdCatalog) => Promise<boolean>;
   /** The join code this phone used (shown in its settings to pass on). */
   code: string;
 }
@@ -76,9 +77,30 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   const [resumeAsk, setResumeAsk] = useState(false);
   const [stopAsk, setStopAsk] = useState(false);
   const lastRemoteReplay = useRef(0);
+  const lastRemoteAd = useRef(0);
+  const lastRemoteTransport = useRef('');
+  const reportAds = remote?.reportAds;
   useEffect(() => {
     void loadBroadcastAds();
   }, []);
+  useEffect(() => {
+    if (!reportAds) return;
+    const catalog: CameraAdCatalog = {
+      ads: adsState.ads.slice(0, 50).map(({ id, name, kind }) => ({ id, name: name.slice(0, 96), kind })),
+      active: adsState.activeAdId,
+    };
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const publish = async () => {
+      const ok = await reportAds(catalog).catch(() => false);
+      if (!cancelled && !ok) timer = setTimeout(() => void publish(), 5000);
+    };
+    void publish();
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [reportAds, adsState.ads, adsState.activeAdId]);
   useVoiceCommentary(match.setup, match.events);
   const [granted, setGranted] = useState(Platform.OS !== 'android');
   const [keys, setKeys] = useState<StreamKeys | null>(null);
@@ -111,6 +133,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
     // Ends just before the ball was scored, so the replay shows the shot, not the SIX graphic.
     setReplayAsk(JSON.stringify({ id: Date.now(), seconds: 10, slow: true, endAt: m?.at ?? Date.now(), label: m?.label ?? 'REPLAY', colour: m?.colour ?? '', accent: m?.accent ?? '', sub: m?.sub ?? '', how: m?.how ?? '' }));
   };
+  const stopReplay = () => setReplayAsk(JSON.stringify({ id: Date.now(), stop: true }));
   useEffect(() => () => {
     if (focusTimer.current) clearTimeout(focusTimer.current);
   }, []);
@@ -170,12 +193,23 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   useEffect(() => {
     const cam = remote?.cam;
     if (!cam) return;
-    if (cam.replayAt && cam.replayAt > lastRemoteReplay.current) {
-      lastRemoteReplay.current = cam.replayAt;
-      if (Math.abs(Date.now() - cam.replayAt) < 20_000) askReplay();
+    const replayAt = Math.max(cam.replayAt ?? 0, cam.replayStopAt ?? 0);
+    if (replayAt > lastRemoteReplay.current) {
+      lastRemoteReplay.current = replayAt;
+      if (Math.abs(Date.now() - replayAt) < 20_000) {
+        if (replayAt === cam.replayStopAt) stopReplay();
+        else askReplay();
+      }
+    }
+    if (cam.adPick && cam.adPick.at > lastRemoteAd.current) {
+      if (cam.adPick.id === null || adsState.ads.some((ad) => ad.id === cam.adPick?.id)) {
+        lastRemoteAd.current = cam.adPick.at;
+        if (cam.adPick.id) setBreakSlate(false);
+        setActiveBroadcastAd(cam.adPick.id);
+      }
     }
     if (cam.graphic !== undefined) {
-      setGraphic((cam.graphic as Graphic | null) ?? null);
+      setGraphic(cam.graphic === 'scorecard' ? 'card' : (cam.graphic as Graphic | null));
     }
     if (cam.breakSlate !== undefined) {
       setBreakSlate(cam.breakSlate);
@@ -183,13 +217,15 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
     if (cam.ticker) {
       setTicker({ tickerOn: cam.ticker.on, tickerText: cam.ticker.text, tickerPos: cam.ticker.pos });
     }
-  }, [remote?.cam]);
+  }, [remote?.cam, adsState.ads]);
   // The addresses the stream is sent to, fixed when "Live" is pressed (accounts make new ones).
   const [liveUrls, setLiveUrls] = useState<[string, string]>(['', '']);
   const [watch, setWatch] = useState<[string, string]>(['', '']);
   const [preparing, setPreparing] = useState(false);
   const sessions = useRef<LiveSession[]>([]);
   const [streaming, setStreaming] = useState(false);
+  const [resumeBreak, setResumeBreak] = useState(false);
+  const connectedOnce = useRef(false);
   const [facing, setFacing] = useState<'back' | 'front'>('back');
   const [scoring, setScoring] = useState(false);
   const [dest, setDest] = useState<Record<Dest, DestState>>({ youtube: 'off', facebook: 'off' });
@@ -300,6 +336,9 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   const camOrder = remote?.cam ?? null;
   useEffect(() => {
     if (!camOrder) return;
+    const transport = JSON.stringify([camOrder.transportAt, camOrder.live, camOrder.urls]);
+    if (transport === lastRemoteTransport.current) return;
+    lastRemoteTransport.current = transport;
     if (camOrder.note) setMessage(camOrder.note);
     if (camOrder.watch) setWatch(camOrder.watch);
     if (camOrder.live && (camOrder.urls[0] || camOrder.urls[1])) {
@@ -309,6 +348,8 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
       setStreaming(true);
     } else if (!camOrder.live) {
       setPreparing(false);
+      setResumeBreak(false);
+      connectedOnce.current = false;
       setStreaming(false);
     }
   }, [camOrder]);
@@ -357,6 +398,8 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
       }
       await saveWatch(match.setup.id, p.watch);
       setWatch(p.watch);
+      setResumeBreak(mode === 'resume' || (mode !== 'new' && resumeBreak));
+      connectedOnce.current = false;
       setLiveUrls(p.urls);
       updateDestinations(connectingDestinations(p.urls));
       setStreaming(true);
@@ -378,6 +421,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
     if (remote) {
       // The owner's phone makes the live with its accounts and sends the address (locked).
       if (remote.cam?.live && (remote.cam.urls[0] || remote.cam.urls[1])) {
+        setResumeBreak(true);
         setLiveUrls(remote.cam.urls);
         updateDestinations(connectingDestinations(remote.cam.urls));
         setStreaming(true);
@@ -403,6 +447,8 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
 
   function finishLive() {
     setBreakSlate(false);
+    setResumeBreak(false);
+    connectedOnce.current = false;
     setStreaming(false);
     if (!remote) void saveWatch(match.setup.id, ['', '']);
     if (remote) {
@@ -587,6 +633,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
         key={camKey}
         style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
         urls={liveUrls}
+        resumeBreak={resumeBreak}
         streaming={streaming}
         facing={facing}
         overlay={overlayImage || fallbackBar ? JSON.stringify(model) : ''}
@@ -616,7 +663,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
         mic={mic}
         celebration={celebration}
         zoomTo={zoomTo}
-        record={!remote && (plan?.record ?? true)}
+        record={remote ? true : plan?.record ?? true}
         recordOnly={recordOnly}
         replayAsk={replayAsk}
         onReplay={(e) => {
@@ -639,10 +686,12 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
             setPreviewOk(true);
             tries.current = 0;
           } else {
+            if (streaming && s.state === 'live') connectedOnce.current = true;
             const next = { ...streamStates.current, [s.destination]: s.state };
             updateDestinations(next);
             const active = (['youtube', 'facebook'] as const).filter((_, i) => liveUrls[i]);
             if (streaming && active.length && active.every((platform) => next[platform] === 'failed' || next[platform] === 'stopped')) {
+              if (connectedOnce.current) setResumeBreak(true);
               setStreaming(false);
             }
           }
@@ -823,7 +872,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
       )}
 
       {replayState === 'playing' ? (
-        <Pressable onPress={() => setReplayAsk(JSON.stringify({ id: Date.now(), stop: true }))} style={({ pressed }) => ({ position: 'absolute', ...(upright ? { bottom: insets.bottom + 120 } : { top: video.y + 54 }), alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(11,18,38,0.85)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)', paddingHorizontal: 16, paddingVertical: 9, borderRadius: 999, opacity: pressed ? 0.8 : 1 })}>
+        <Pressable onPress={stopReplay} style={({ pressed }) => ({ position: 'absolute', ...(upright ? { bottom: insets.bottom + 120 } : { top: video.y + 54 }), alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(11,18,38,0.85)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)', paddingHorizontal: 16, paddingVertical: 9, borderRadius: 999, opacity: pressed ? 0.8 : 1 })}>
           <Ionicons name="play-skip-forward" size={16} color="#FFF" />
           <Text style={{ color: '#FFF', fontWeight: '800' }}>Skip replay</Text>
         </Pressable>

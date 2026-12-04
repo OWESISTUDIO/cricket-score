@@ -2,7 +2,7 @@ import { getRandomBytes } from 'expo-crypto';
 import { bytesToHex } from '@noble/hashes/utils';
 import { MqttClient } from '@/live/mqtt';
 import { BROKERS, randomId } from '@/live/sync';
-import { CommandGate, lockCam, openCam, signCommand, teamKeys, topics, type Ack, type CamOrder, type Command, type CommandBody, type TeamKeys } from './protocol';
+import { CommandGate, lockCam, lockCameraAds, openCam, signCommand, teamKeys, topics, type Ack, type CamOrder, type CameraAdCatalog, type Command, type CommandBody, type TeamKeys } from './protocol';
 
 const keyCache = new Map<string, TeamKeys>();
 /** The slow key step runs once per match per app session. */
@@ -125,6 +125,10 @@ export class TeamHelper {
   }
 
   /** Sends a command; resolves with the owner's answer, or a plain "no answer" after a while. */
+  sendAds(catalog: CameraAdCatalog): Promise<Ack> {
+    return this.send({ op: 'ads', payload: lockCameraAds(this.keys, catalog, getRandomBytes(24)) });
+  }
+
   send(body: CommandBody, timeoutMs = 9000): Promise<Ack> {
     const n = bytesToHex(getRandomBytes(8));
     const wire = JSON.stringify(signCommand(this.keys, body, n));

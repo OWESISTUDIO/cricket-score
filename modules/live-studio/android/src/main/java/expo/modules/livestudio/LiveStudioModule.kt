@@ -28,6 +28,7 @@ class LiveStudioModule : Module() {
       Events("onStatus", "onZoom", "onExposure", "onRecord", "onReplay", "onAdVideo")
 
       Prop("urls") { view: LiveStudioView, urls: List<String>? -> view.setUrls(urls ?: emptyList()) }
+      Prop("resumeBreak") { view: LiveStudioView, on: Boolean? -> view.setResumeBreak(on == true) }
       Prop("streaming") { view: LiveStudioView, on: Boolean? -> view.setStreaming(on == true) }
       Prop("facing") { view: LiveStudioView, facing: String? -> view.setFacing(facing ?: "back") }
       Prop("overlay") { view: LiveStudioView, json: String? -> view.setOverlay(json) }
