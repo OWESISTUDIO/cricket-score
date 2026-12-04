@@ -101,7 +101,7 @@ export function OverviewCard({ state, colours }: { state: MatchState; colours: [
     <>
       <Card style={{ marginBottom: space(4), gap: space(3) }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <TeamDot name={team.name} colour={colours[inn.batting]} size={44} />
+          <TeamDot name={team.name} colour={colours[inn.batting]} size={44} logoUrl={team.logoUrl} />
           <View style={{ flex: 1 }}>
             <Text style={{ color: c.muted, fontWeight: '600', fontSize: 13 }}>
               {team.name}

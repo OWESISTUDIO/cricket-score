@@ -5,6 +5,7 @@ import { formFromMatch } from '@/store/matchForm';
 import { battingFirstAfter } from '@/engine/summary';
 import { useState } from 'react';
 import { LinearGradient } from 'expo-linear-gradient';
+import { Image } from 'expo-image';
 import { Pressable, View } from 'react-native';
 import { Text } from '@/ui/Text';
 import { DEFAULT_RULES, type MatchSetup, type TeamSetup } from '@/engine/types';
@@ -42,6 +43,7 @@ function buildTeam(name: string, playersText: string, count: number, fallback: s
 export default function NewMatch() {
   const c = useColors();
   const [names, setNames] = useState(['', '']);
+  const [logos, setLogos] = useState(['', '']);
   const [players, setPlayers] = useState(['', '']);
   const [count, setCount] = useState(11);
   const [overs, setOvers] = useState('10');
@@ -69,6 +71,7 @@ export default function NewMatch() {
     if (!last) return;
     const f = formFromMatch(last);
     setNames(f.names);
+    setLogos([last.setup.teams[0].logoUrl ?? '', last.setup.teams[1].logoUrl ?? '']);
     setPlayers(f.players);
     setCount(f.count);
     setOvers(f.overs);
@@ -103,6 +106,7 @@ export default function NewMatch() {
       buildTeam(names[0] ?? '', players[0] ?? '', count, 'Team A'),
       buildTeam(names[1] ?? '', players[1] ?? '', count, 'Team B'),
     ];
+    teams.forEach((team, i) => { const logoUrl = logos[i]?.trim(); if (logoUrl) team.logoUrl = logoUrl; });
     const setup: MatchSetup = {
       id: uid(),
       title: `${teams[0].name} vs ${teams[1].name}`,
@@ -132,8 +136,8 @@ export default function NewMatch() {
         ) : null}
         {/* The team as it will look: its badge in its colour. */}
         <View style={{ alignItems: 'center', gap: 8, paddingVertical: space(2) }}>
-          <View style={{ width: 92, height: 92, borderRadius: 46, backgroundColor: colours[i], alignItems: 'center', justifyContent: 'center', borderWidth: 4, borderColor: c.surface, shadowColor: colours[i], shadowOpacity: 0.45, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 8 }}>
-            <Text style={{ color: readableOn(colours[i]), fontWeight: '900', fontSize: 28, letterSpacing: 1 }}>{shortName(shown)}</Text>
+          <View style={{ width: 92, height: 92, borderRadius: 46, overflow: 'hidden', backgroundColor: colours[i], alignItems: 'center', justifyContent: 'center', borderWidth: 4, borderColor: c.surface, shadowColor: colours[i], shadowOpacity: 0.45, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 8 }}>
+            {logos[i] ? <Image source={{ uri: logos[i] }} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : <Text style={{ color: readableOn(colours[i]), fontWeight: '900', fontSize: 28, letterSpacing: 1 }}>{shortName(shown)}</Text>}
           </View>
           <Text style={{ fontWeight: '800', fontSize: 20 }} numberOfLines={1}>
             {shown}
@@ -147,6 +151,7 @@ export default function NewMatch() {
             onChangeText={(t) => setNames((all) => all.map((v, k) => (k === i ? t : v)))}
             error={tried && i === 1 ? errors.team : undefined}
           />
+          <Field label="Team logo image URL (optional)" placeholder="https://…/team-logo.png" value={logos[i] ?? ''} onChangeText={(url) => setLogos((all) => all.map((v, k) => k === i ? url : v))} autoCapitalize="none" keyboardType="url" />
           <Label>Colour</Label>
           <ColorPicker value={colours[i]} presets={TEAM_COLOURS} onChange={(col) => setColours((cur) => (i === 0 ? [col, cur[1]] : [cur[0], col]))} />
         </Card>

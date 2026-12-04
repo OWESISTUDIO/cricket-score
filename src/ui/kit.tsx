@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { Image } from 'expo-image';
 import { artFor, Spot } from './Art';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
@@ -261,7 +262,7 @@ export function Badge({ text, tone = 'plain' }: { text: string; tone?: 'plain' |
 }
 
 /** A team's round badge: initials on its colour. */
-export function TeamDot({ name, colour, size = 40 }: { name: string; colour: string; size?: number }) {
+export function TeamDot({ name, colour, size = 40, logoUrl }: { name: string; colour: string; size?: number; logoUrl?: string }) {
   const initials = name
     .split(/\s+/)
     .filter(Boolean)
@@ -269,8 +270,8 @@ export function TeamDot({ name, colour, size = 40 }: { name: string; colour: str
     .map((w) => w[0]?.toUpperCase() ?? '')
     .join('');
   return (
-    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: colour, alignItems: 'center', justifyContent: 'center' }}>
-      <Text style={{ color: readableOn(colour), fontWeight: '800', fontSize: size * 0.36 }}>{initials || '?'}</Text>
+    <View style={{ width: size, height: size, borderRadius: size / 2, overflow: 'hidden', backgroundColor: colour, alignItems: 'center', justifyContent: 'center' }}>
+      {logoUrl ? <Image source={{ uri: logoUrl }} style={{ width: size, height: size }} contentFit="cover" /> : <Text style={{ color: readableOn(colour), fontWeight: '800', fontSize: size * 0.36 }}>{initials || '?'}</Text>}
     </View>
   );
 }

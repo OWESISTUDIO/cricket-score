@@ -54,7 +54,7 @@ export function ScoreImage({ state, colours, link }: { state: MatchState; colour
           const team = state.setup.teams[s];
           return (
             <View key={s} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#FFFFFF', borderRadius: 16, padding: 12 }}>
-              <TeamDot name={team.name} colour={colours[s]} size={42} />
+              <TeamDot name={team.name} colour={colours[s]} size={42} logoUrl={team.logoUrl} />
               <Text style={{ flex: 1, fontWeight: '700', fontSize: 15 }} numberOfLines={1}>
                 {team.name}
               </Text>

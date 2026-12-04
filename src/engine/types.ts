@@ -14,6 +14,8 @@ export interface Player {
 export interface TeamSetup {
   name: string;
   short: string;
+  /** Optional publicly reachable logo image URL, shared with remote scoreboards. */
+  logoUrl?: string;
   players: Player[];
 }
 

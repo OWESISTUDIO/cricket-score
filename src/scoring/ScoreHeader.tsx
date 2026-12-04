@@ -1,3 +1,4 @@
+import { Image } from 'expo-image';
 import { View } from 'react-native';
 import { Text } from '@/ui/Text';
 import { chipFor, stripFor } from '@/design/scoreModel';
@@ -46,9 +47,7 @@ export function ScoreHeader({ match, state }: { match: StoredMatch; state: Match
       <View style={{ flexDirection: 'row', alignItems: 'stretch' }}>
         <View style={{ justifyContent: 'center', paddingLeft: space(4), paddingRight: space(7), paddingVertical: 8 }}>
           <View style={{ position: 'absolute', top: 0, bottom: 0, left: -40, right: 0, backgroundColor: colour, transform: [{ skewX: '-14deg' }], transformOrigin: 'bottom' }} />
-          <Text style={[cond, { color: readableOn(colour), fontWeight: '900', fontStyle: 'italic', fontSize: 18, letterSpacing: 1 }]} numberOfLines={1}>
-            {team.short.toUpperCase()}
-          </Text>
+          {team.logoUrl ? <Image source={{ uri: team.logoUrl }} style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: '#FFF' }} contentFit="contain" /> : <Text style={[cond, { color: readableOn(colour), fontWeight: '900', fontStyle: 'italic', fontSize: 18, letterSpacing: 1 }]} numberOfLines={1}>{team.short.toUpperCase()}</Text>}
         </View>
         <Text style={[cond, { color: p.muted, fontWeight: '700', fontSize: 13, letterSpacing: 1, alignSelf: 'center', flex: 1, paddingLeft: 8 }]} numberOfLines={1}>
           {team.name.toUpperCase()}

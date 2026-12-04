@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Image, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
+import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 
 /*
  * The opening, like a broadcast title: a dark stadium whose floodlights flicker on, a red ball
@@ -65,13 +66,16 @@ export function LaunchIntro({ ready = true }: { ready?: boolean }) {
   const [show, setShow] = useState(wanted);
   const p = useSharedValue(0);
   const { width: W, height: H } = useWindowDimensions();
+  const finish = useCallback(() => setShow(false), []);
 
   useEffect(() => {
     if (!show || !ready) return;
-    p.value = withTiming(TOTAL, { duration: TOTAL * 1000, easing: Easing.linear });
-    const done = setTimeout(() => setShow(false), TOTAL * 1000 + 60);
-    return () => clearTimeout(done);
-  }, [show, ready, p]);
+    p.value = 0;
+    p.value = withTiming(TOTAL, { duration: TOTAL * 1000, easing: Easing.linear }, (finished) => {
+      if (finished) scheduleOnRN(finish);
+    });
+    return () => cancelAnimation(p);
+  }, [show, ready, p, finish]);
 
   const sparks = useMemo(() => {
     const r = rng(7);

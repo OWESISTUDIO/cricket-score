@@ -104,7 +104,7 @@ export function LiveCard({ m, width, compact, onLongPress, selected }: { m: Stor
           const batting = started && inn.batting === side;
           return (
             <View key={side} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-              <TeamDot name={m.setup.teams[side].name} colour={m.teamColours[side]} size={compact ? 28 : 36} />
+              <TeamDot name={m.setup.teams[side].name} colour={m.teamColours[side]} size={compact ? 28 : 36} logoUrl={m.setup.teams[side].logoUrl} />
               <Text style={{ flex: 1, color: batting ? '#FFF' : 'rgba(255,255,255,0.7)', fontWeight: batting ? '800' : '600', fontSize: 15, letterSpacing: 0.5 }} numberOfLines={1}>
                 {m.setup.teams[side].name.toUpperCase()}
               </Text>
@@ -182,7 +182,7 @@ export function ResultCard({ m, wide, onLongPress, selected }: { m: StoredMatch;
           const won = winner === side;
           return (
             <View key={side} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <TeamDot name={m.setup.teams[side].name} colour={m.teamColours[side]} size={26} />
+              <TeamDot name={m.setup.teams[side].name} colour={m.teamColours[side]} size={26} logoUrl={m.setup.teams[side].logoUrl} />
               <Text style={{ flex: 1, fontWeight: won ? '800' : '500', color: won ? c.text : c.muted }} numberOfLines={1}>
                 {m.setup.teams[side].name}
               </Text>

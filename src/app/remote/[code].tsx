@@ -21,13 +21,36 @@ export default function RemoteMatch() {
   const c = useColors();
   const { code } = useLocalSearchParams<{ code: string }>();
   const h = useHelper(code);
+  const { loadCameraCatalog, ownerHeard } = h;
   const state = useMemo(() => (h.match ? stateOf(h.match) : null), [h.match]);
   const [camera, setCamera] = useState(false);
   const [scoreToo, setScoreToo] = useState(false);
+  const [cameraCatalog, setCameraCatalog] = useState<Awaited<ReturnType<typeof h.loadCameraCatalog>>>(null);
+  const [cameraStatus, setCameraStatus] = useState<string | null>(null);
+  // A browser cannot stream camera video, so the shared web page must expose scorer controls.
+  const canScore = h.role === 'score' || scoreToo || Platform.OS === 'web';
   const title = h.match?.setup.title;
   useEffect(() => {
     if (title && code) void rememberJoin(code, title);
   }, [title, code]);
+
+  useEffect(() => {
+    if (!canScore || !ownerHeard) return;
+    let active = true;
+    const refresh = () => {
+      void loadCameraCatalog().then((catalog) => {
+        if (!active) return;
+        setCameraCatalog(catalog);
+        setCameraStatus(catalog ? 'Camera phone se connected' : 'Live camera owner ke phone par kholen');
+      });
+    };
+    refresh();
+    const timer = setInterval(refresh, 15000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [canScore, loadCameraCatalog, ownerHeard]);
 
   if (!h.valid) {
     return (
@@ -51,25 +74,6 @@ export default function RemoteMatch() {
   }
 
   const remote = { actions: h.actions, cam: h.cam, askCam: h.askCam, reportAds: h.reportAds, code: code ?? '' };
-  const [cameraCatalog, setCameraCatalog] = useState<Awaited<ReturnType<typeof h.loadCameraCatalog>>>(null);
-  const [cameraStatus, setCameraStatus] = useState<string | null>(null);
-  useEffect(() => {
-    if (h.role !== 'score' || !h.ownerHeard) return;
-    let active = true;
-    const refresh = () => {
-      void h.loadCameraCatalog().then((catalog) => {
-        if (!active) return;
-        setCameraCatalog(catalog);
-        setCameraStatus(catalog ? 'Camera phone se connected' : 'Live camera owner ke phone par kholen');
-      });
-    };
-    refresh();
-    const timer = setInterval(refresh, 15000);
-    return () => {
-      active = false;
-      clearInterval(timer);
-    };
-  }, [h.loadCameraCatalog, h.ownerHeard, h.role]);
   if (camera && Platform.OS !== 'web') {
     return (
       <>
@@ -79,14 +83,13 @@ export default function RemoteMatch() {
     );
   }
 
-  const canScore = h.role === 'score' || scoreToo;
   return (
     <Screen>
       <Stack.Screen options={{ title: h.match.setup.title }} />
       <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: space(3) }}>
         <Ionicons name={h.role === 'camera' ? 'videocam' : 'create'} size={22} color={c.primary} />
         <View style={{ flex: 1 }}>
-          <Text style={{ fontWeight: '800' }}>{h.role === 'camera' ? 'You are the camera phone' : 'You are the scorer'}</Text>
+          <Text style={{ fontWeight: '800' }}>{Platform.OS === 'web' ? 'Web scorer & broadcast controls' : h.role === 'camera' ? 'You are the camera phone' : 'You are the scorer'}</Text>
           <Text style={{ color: c.muted, fontSize: 12 }}>Every ball goes through the owner’s phone.</Text>
         </View>
         <Badge text={h.ownerHeard ? 'Connected' : 'Connecting'} tone={h.ownerHeard ? 'good' : 'plain'} />
@@ -103,14 +106,13 @@ export default function RemoteMatch() {
           ) : (
             <Button title="Open camera" icon={<Ionicons name="videocam" size={20} color="#FFFFFF" />} onPress={() => setCamera(true)} />
           )}
-          {!scoreToo ? <Button title="Also score from this phone" tone="secondary" onPress={() => setScoreToo(true)} /> : null}
+          {Platform.OS !== 'web' && !scoreToo ? <Button title="Also score from this phone" tone="secondary" onPress={() => setScoreToo(true)} /> : null}
         </View>
       ) : null}
 
       {canScore ? (
         <>
-          {h.role === 'score' ? (
-            <Card style={{ marginBottom: space(3) }}>
+          <Card style={{ marginBottom: space(3) }}>
               <BroadcastControls
                 match={h.match}
                 catalog={cameraCatalog}
@@ -118,12 +120,11 @@ export default function RemoteMatch() {
                   setCameraStatus('Camera phone ko control bhej rahe hain…');
                   void h.controlCamera(control).then((problem) => setCameraStatus(problem ?? 'Camera phone updated'));
                 }}
-                refreshCatalog={h.loadCameraCatalog}
-                connected={h.ownerHeard}
+                refreshCatalog={loadCameraCatalog}
+                connected={ownerHeard}
                 status={cameraStatus}
               />
-            </Card>
-          ) : null}
+          </Card>
           <ScoringPanel match={h.match} state={state} actions={h.actions} />
         </>
       ) : null}

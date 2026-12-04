@@ -93,7 +93,7 @@ export default function LiveViewer() {
             const inn = state.innings.find((i) => i.batting === side && i.order.length > 0);
             return (
               <View key={side} style={{ flex: 1, alignItems: 'center', gap: 6 }}>
-                <TeamDot name={team.name} colour={snapshot.teamColours[side]} size={52} />
+                <TeamDot name={team.name} colour={snapshot.teamColours[side]} size={52} logoUrl={team.logoUrl} />
                 <Text style={{ fontWeight: '700', fontSize: 14, textAlign: 'center' }} numberOfLines={2}>
                   {team.name}
                 </Text>
