@@ -19,7 +19,7 @@ const CARD = { ink: '#18243A', muted: '#66758B', line: '#E0E7F0', shade: '#F3F6F
  * - Extras & Total summary bar, Yet to Bat, and Fall of Wickets timeline chips
  * - Broadcast bowling table (O M R W ECON) with best-bowler highlight
  */
-export function InningsCard({ state, inn, colour, part = 'all' }: { state: MatchState; inn: InningsState; colour?: string; part?: 'all' | 'batting' | 'bowling' }) {
+export function InningsCard({ state, inn, colour, part = 'all', animate = true }: { state: MatchState; inn: InningsState; colour?: string; part?: 'all' | 'batting' | 'bowling'; animate?: boolean }) {
   const c = useColors();
   const band = colour ?? c.primary;
   const bandText = readableOn(band);
@@ -43,7 +43,7 @@ export function InningsCard({ state, inn, colour, part = 'all' }: { state: Match
   const chase = state.innings[1]?.batting === inn.batting ? state.target : null;
 
   return (
-    <Animated.View entering={FlipInYLeft.duration(650)}
+    <Animated.View entering={animate ? FlipInYLeft.duration(650) : undefined}
       style={{
         backgroundColor: '#FFFFFF',
         borderRadius: radius.lg,

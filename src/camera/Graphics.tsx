@@ -77,7 +77,7 @@ function Figures({ items }: { items: Array<[string, string]> }) {
   );
 }
 
-export function GraphicView({ state, graphic, colours, designId }: { state: MatchState; graphic: Graphic; colours: [string, string]; designId: string }) {
+export function GraphicView({ state, graphic, colours, designId, animateScorecard = true }: { state: MatchState; graphic: Graphic; colours: [string, string]; designId: string; animateScorecard?: boolean }) {
   const inn = state.current;
   const bpo = state.setup.rules.ballsPerOver;
   const names = new Map(state.setup.teams.flatMap((t) => t.players.map((p) => [p.id, p.name] as const)));
@@ -91,7 +91,7 @@ export function GraphicView({ state, graphic, colours, designId }: { state: Matc
     const show = inn.order.length > 0 ? inn : (played[played.length - 1] ?? inn);
     return (
       <View style={{ width: 420, backgroundColor: '#F7F5EF', borderRadius: 18, padding: 10, paddingBottom: 0 }}>
-        <InningsCard state={state} inn={show} colour={graphic === 'bowling' ? colours[show.batting === 0 ? 1 : 0] : colours[show.batting]} part={graphic === 'bowling' ? 'bowling' : 'batting'} />
+        <InningsCard state={state} inn={show} colour={graphic === 'bowling' ? colours[show.batting === 0 ? 1 : 0] : colours[show.batting]} part={graphic === 'bowling' ? 'bowling' : 'batting'} animate={animateScorecard} />
       </View>
     );
   }

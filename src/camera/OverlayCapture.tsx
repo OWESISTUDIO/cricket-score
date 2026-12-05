@@ -161,7 +161,9 @@ export function OverlayCapture({
             }}
             style={{ transform: [{ scale: fit }], opacity: natural ? 1 : 0 }}
           >
-            <GraphicView state={state} graphic={graphic} colours={teamColours} designId={designId} />
+            {/* This view is snapshotted as a single PNG for the native live stream. Keep it stable;
+                an entrance flip would be frozen halfway through inside that PNG. */}
+            <GraphicView state={state} graphic={graphic} colours={teamColours} designId={designId} animateScorecard={false} />
           </View>
         ) : hideBar || breakSlate || adImageUri ? null : (
           <ScoreBar state={state} designId={designId} teamColours={teamColours} still />
