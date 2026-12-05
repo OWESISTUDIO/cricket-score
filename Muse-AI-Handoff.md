@@ -10,11 +10,12 @@ You are continuing work on **Cricket with Moosa**, an Expo / React Native cricke
 
 ### Repository and publishing constraints
 
-- Repository: https://github.com/OWESISTUDIO/cricket-with-moosa
+- Repository: [Open Cricket with Moosa source on GitHub](https://github.com/OWESISTUDIO/cricket-with-moosa)
 - Default branch: `main`
 - The repository was made **public at the owner's explicit request** on 2026-12-05.
 - The owner subsequently authorized pushing these changes and deploying the web app to the existing GitHub Pages site. Do not publish an APK/release unless the owner separately asks.
 - Public live-site / APK distribution repository used previously: https://github.com/OWESISTUDIO/cricket-live. This is separate from the source repository.
+- Production web app: [Open Cricket with Moosa](https://owesistudio.github.io/cricket-live/).
 
 ### Product overview
 
@@ -31,7 +32,7 @@ The latest previously released app was **v1.0.21 / build 21**. That release is s
 - Built the Android APK locally, uploaded the previous release, and installed it on a connected OnePlus 9. The app process launched without crashing, but the device screen was locked, so visual UI verification on-device was not completed.
 - The v1.0.21 Android build initially hit Windows/Ninja long-path and stale generated-path issues. Rebuilding from a shorter checkout path fixed the build. No generated Android build workaround should be mistaken for a source fix.
 
-### Current scorecard capture fix
+### Current scorecard capture fix (pushed and web-deployed)
 
 The live scorecard graphic looked frozen or awkward when turned on during a stream. Root cause: `OverlayCapture` captures the scorecard view as **one PNG image**, 150 ms after rendering. `InningsCard` had a 650 ms `FlipInYLeft` entry animation, so the captured bitmap could represent a halfway-flipped card. The Android stream overlays that static bitmap; it does not keep playing React Native animations inside it.
 
@@ -43,9 +44,14 @@ Changes in this handoff:
 
 This prevents capturing a half-flipped scorecard. It does **not** create a continuously animated 3D scorecard in the actual broadcast. That would require a different overlay pipeline, such as native frame-by-frame animation or rendering the graphic into the video stream over time.
 
+- Source change is on `main`, commit `d9646b0` (`Fix live scorecard capture and add handoff`).
+- Production web build was generated once with `WEB_BASE=/cricket-live npx expo export --platform web`; it is a static, cached site, not a dev server that rebuilds for every visit.
+- The web deployment is on `OWESISTUDIO/cricket-live` `main`, commit `582d422` (`Deploy scorer web with Replay and sponsor controls`).
+- The production site and its entry bundle returned HTTP 200, and the updated bundle contains the scorer overlay controls. The homepage was opened in a browser. Actual controls have not yet been exercised against a connected live match and camera phone.
+
 ### Scorer web page: Replay and ad visibility controls
 
-The owner reports that the **web scorer page still does not show options to display/hide replays and sponsor ads**. This is an important unresolved owner-facing issue and must not be reported as fixed without checking the deployed page.
+The owner reported that the **web scorer page did not show options to display/hide replays and sponsor ads**. This report prompted a production web redeploy. The updated site is now live, but paired match/camera testing is still needed before confirming the controls work end to end.
 
 Repository inspection found controls in `src/team/BroadcastControls.tsx`:
 
@@ -54,7 +60,7 @@ Repository inspection found controls in `src/team/BroadcastControls.tsx`:
 - scorecard/other graphics toggle, break slate, ticker toggle/text/position
 - The component is rendered by `src/app/remote/[code].tsx` for scoring roles, including web (`Platform.OS === 'web'`).
 
-Therefore source code contains the UI, but the owner's deployed web page/device does not expose it as expected. Diagnose end to end before claiming completion. Check that the deployed GitHub Pages JavaScript is built from the current source, confirm the exact web join URL/role, test with a match owner and camera phone online, and check whether browser layout/scrolling hides the controls. Ads are populated from the connected camera phone's catalog, so test both with and without that connection. If needed, improve labels and placement so the controls are obvious, then build/export and verify the actual deployed web page only after owner authorization. Do not assume a source control exists means the owner can see it in production.
+The updated production deployment includes the control component's Replay, Hide replay, and Sponsor Ads UI code, and the exported web bundle was checked for those strings. Confirm the exact web join URL/role, then test with a match owner and camera phone online and check whether browser layout/scrolling hides the controls. Ads are populated from the connected camera phone's catalog, so test with that connection online. If controls still do not appear or work, diagnose and fix before claiming completion. Do not assume a source control exists means it works for the owner in production.
 
 ### Other known limitations and checks
 
@@ -67,21 +73,21 @@ Therefore source code contains the UI, but the owner's deployed web page/device 
 
 ### Current git state and required workflow
 
-The current workspace is `E:\cricket-with-moosa`, branch `main`. The three scorecard/overlay files above and this handoff file are part of the current change. Before declaring the code change done, follow repository instructions to run lint and typecheck and report any existing failures separately. Do not add/run tests unless the owner asks for tests. Do not claim APK or device visual validation for the current local fix unless those steps are actually completed and authorized.
+The source fix and handoff are pushed to `main` in `d9646b0`; the Pages deployment is pushed in `cricket-live` commit `582d422`. Typecheck passed. Lint reported 51 errors and 60 warnings across the existing project; it did not pass. The production Expo web export succeeded. The production homepage and entry bundle returned HTTP 200. The scorer controls have not yet been exercised with a real connected match/camera phone. No APK was built for this scorecard fix. Do not claim device or end-to-end live-stream validation unless it is completed.
 
 ### Suggested next actions
 
-1. Review the local scorecard fix and ensure it builds/types correctly.
-2. Reproduce the missing web Replay/Ads controls on the actual published site and determine whether deployment is stale, the web join route differs, connection requirements block the catalog, or layout hides the panel.
-3. Fix and verify the scorer experience, especially visible Replay / Hide replay and Sponsor Ads Show / Hide actions.
-4. Inspect the previously reported stretched sponsor video and correct its aspect ratio if confirmed.
-5. Report exact changes, tests, and remaining limitations to the owner. Keep APK releases separate; they are not authorized by the web deployment request.
+1. Join the production scorer page to a real match and connected camera phone; verify Replay / Hide replay and Sponsor Ads Show / Hide end to end.
+2. Inspect the previously reported stretched sponsor video and correct its aspect ratio if confirmed.
+3. Implement continuous broadcast scorecard animation only if it can be added reliably to the native overlay pipeline; the current pipeline intentionally uses a stable scorecard bitmap.
+4. Report exact changes, checks, and remaining limitations to the owner. Keep APK releases separate; no APK was part of this web deployment.
 
 ---
 
 ## Current agent notes
 
-- App source repo link: https://github.com/OWESISTUDIO/cricket-with-moosa (public).
-- Public distribution/site repo: https://github.com/OWESISTUDIO/cricket-live.
-- Current changes are intended for the authorized source push and web deployment.
-- The web Replay and ad show/hide controls exist in current source, but owner reports they are missing from the web page they use; production behavior remains to be verified and corrected.
+- App source repo: [https://github.com/OWESISTUDIO/cricket-with-moosa](https://github.com/OWESISTUDIO/cricket-with-moosa) (public).
+- Production web app: [https://owesistudio.github.io/cricket-live/](https://owesistudio.github.io/cricket-live/).
+- Source push: `d9646b0`; web deployment: `582d422`.
+- The production bundle contains Replay/Hide replay and Sponsor Ads controls; confirm their behavior by joining a connected match before reporting end-to-end success.
+- This web deployment did not publish a new Android APK.
