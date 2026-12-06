@@ -124,7 +124,7 @@ async function asDataUri(uri: string): Promise<string> {
 /** Builds the backup text (JSON). */
 export async function backupText(): Promise<string> {
   const lines: Backup['lines'] = {};
-  for (const [k, list] of Object.entries(store.lines) as Array<[ClipKind, string[]]>) {
+  for (const [k, list] of Object.entries(store.lines) as [ClipKind, string[]][]) {
     lines[k] = await Promise.all(list.map(asDataUri));
   }
   const names: Record<string, string> = {};
@@ -161,7 +161,7 @@ export async function restoreFrom(text: string): Promise<number | null> {
   if (b.kind !== 'cricket-voice-clips' || typeof b.lines !== 'object') return null;
   let added = 0;
   const lines = { ...store.lines };
-  for (const [k, list] of Object.entries(b.lines) as Array<[ClipKind, string[]]>) {
+  for (const [k, list] of Object.entries(b.lines) as [ClipKind, string[]][]) {
     const kept = await Promise.all(list.map((d) => fromDataUri(d, k)));
     lines[k] = [...(lines[k] ?? []), ...kept];
     added += kept.length;

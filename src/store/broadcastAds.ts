@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Directory, File, Paths } from 'expo-file-system';
 import { useSyncExternalStore } from 'react';
+import { randomBase36 } from '@/live/random';
 
 export interface BroadcastAd {
   id: string;
@@ -19,7 +20,12 @@ export interface BroadcastAdsState {
 }
 
 const KEY = 'cwm:broadcast-ads';
-const DEFAULT_TICKER = 'Live cricket match kelye rabta karen: 03214929041';
+const DEFAULT_TICKER = 'Live cricket match';
+// The old default ticker started with this prefix and ended with a personal
+// phone number. Installs that already saved it would keep showing it, so a
+// stored ticker starting with this prefix is migrated to the new default.
+// The prefix alone identifies it, so the number itself never appears here.
+const LEGACY_TICKER_PREFIX = 'Live cricket match kelye rabta karen:';
 
 let state: BroadcastAdsState = {
   tickerOn: false,
@@ -51,21 +57,25 @@ function persist(): void {
 
 export async function loadBroadcastAds(): Promise<void> {
   if (loaded) return;
-  loaded = true;
   try {
     const raw = await AsyncStorage.getItem(KEY);
-    if (!raw) return;
-    const p = JSON.parse(raw) as Partial<BroadcastAdsState>;
-    state = {
-      ...state,
-      tickerOn: typeof p.tickerOn === 'boolean' ? p.tickerOn : state.tickerOn,
-      tickerText: typeof p.tickerText === 'string' && p.tickerText.trim() ? p.tickerText : DEFAULT_TICKER,
-      tickerPos: p.tickerPos === 'top' || p.tickerPos === 'bottom' ? p.tickerPos : 'bottom',
-      ads: Array.isArray(p.ads) ? p.ads.filter((a) => a && typeof a.id === 'string' && typeof a.uri === 'string') : [],
-    };
-    emit();
+    if (raw) {
+      const p = JSON.parse(raw) as Partial<BroadcastAdsState>;
+      const savedTicker = typeof p.tickerText === 'string' && p.tickerText.trim() ? p.tickerText : DEFAULT_TICKER;
+      state = {
+        ...state,
+        tickerOn: typeof p.tickerOn === 'boolean' ? p.tickerOn : state.tickerOn,
+        tickerText: savedTicker.startsWith(LEGACY_TICKER_PREFIX) ? DEFAULT_TICKER : savedTicker,
+        tickerPos: p.tickerPos === 'top' || p.tickerPos === 'bottom' ? p.tickerPos : 'bottom',
+        ads: Array.isArray(p.ads) ? p.ads.filter((a) => a && typeof a.id === 'string' && typeof a.uri === 'string') : [],
+      };
+      emit();
+    }
+    // Only a successful read counts: a failed read used to mark the store loaded before
+    // the try, which blocked ads/ticker until the app restarted. Now the next call retries.
+    loaded = true;
   } catch {
-    // Keep defaults.
+    // Keep defaults; loaded stays false so the next load call tries again.
   }
 }
 
@@ -77,7 +87,7 @@ export function setTicker(patch: Partial<Pick<BroadcastAdsState, 'tickerOn' | 't
 
 export async function addBroadcastAd(ad: Omit<BroadcastAd, 'id'>): Promise<void> {
   await loadBroadcastAds();
-  const id = `${String(Date.now())}-${Math.random().toString(36).slice(2, 6)}`;
+  const id = `${String(Date.now())}-${randomBase36(4)}`;
   const directory = new Directory(Paths.document, 'broadcast-ads');
   directory.create({ idempotent: true, intermediates: true });
   const ext = /\.[a-z\d]{1,8}$/i.exec(ad.name)?.[0] ?? '';

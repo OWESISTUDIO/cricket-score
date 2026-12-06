@@ -156,7 +156,7 @@ export function ShareImages({ visible, onClose, state, colours, link }: { visibl
   const [msg, setMsg] = useState<string | null>(null);
   const shots = useRef<Record<string, Shot | null>>({});
   const file = state.setup.title.replace(/[^\w -]+/g, '').trim() || 'match';
-  const cards: Array<{ key: string; label: string; node: ReactNode }> = [
+  const cards: { key: string; label: string; node: ReactNode }[] = [
     { key: 'summary', label: 'Summary', node: <ScoreImage state={state} colours={colours} {...(link ? { link } : {})} /> },
     ...state.innings.map((inn, i) => ({
       key: `innings-${String(i + 1)}`,
@@ -213,7 +213,9 @@ export function ShareImages({ visible, onClose, state, colours, link }: { visibl
       if (Platform.OS !== 'web') {
         const perm = await MediaLibrary.requestPermissionsAsync(true);
         if (!perm.granted) return 'Gallery permission needed. Each image also has a Share button.';
-        for (const k of keys) await MediaLibrary.saveToLibraryAsync(await capture(k));
+        // saveToLibraryAsync was removed from the main entry in expo-media-library 58 (it throws);
+        // Asset.create is the replacement.
+        for (const k of keys) await MediaLibrary.Asset.create(await capture(k));
         return `${String(keys.length)} images saved to the gallery. Pick them together in WhatsApp.`;
       }
       const files = await webFiles(keys);
@@ -233,7 +235,7 @@ export function ShareImages({ visible, onClose, state, colours, link }: { visibl
             <View key={card.key} style={{ gap: 8 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', width: W }}>
                 <Text style={{ color: '#FFFFFF', fontWeight: '700', flex: 1 }}>{card.label}</Text>
-                <Pressable disabled={busy} onPress={() => void shareOne(card.key)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#25D366', paddingHorizontal: 14, paddingVertical: 8, borderRadius: radius.pill, opacity: busy ? 0.6 : 1 }}>
+                <Pressable accessibilityRole="button" accessibilityLabel="Share this scorecard" disabled={busy} onPress={() => void shareOne(card.key)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#25D366', paddingHorizontal: 14, paddingVertical: 8, borderRadius: radius.pill, opacity: busy ? 0.6 : 1 }}>
                   <Ionicons name={Platform.OS === 'web' ? 'share-social' : 'logo-whatsapp'} size={16} color="#FFFFFF" />
                   <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 13 }}>Share</Text>
                 </Pressable>
@@ -252,10 +254,10 @@ export function ShareImages({ visible, onClose, state, colours, link }: { visibl
         <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: space(4), backgroundColor: 'rgba(10,10,12,0.92)', gap: 8, alignItems: 'center' }}>
           {msg ? <Text style={{ color: '#FFFFFF', textAlign: 'center' }}>{msg}</Text> : null}
           <View style={{ flexDirection: 'row', gap: 10, width: '100%', maxWidth: W + 40 }}>
-            <Pressable onPress={onClose} style={{ flex: 1, paddingVertical: 14, borderRadius: radius.pill, backgroundColor: 'rgba(255,255,255,0.15)', alignItems: 'center' }}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={{ flex: 1, paddingVertical: 14, borderRadius: radius.pill, backgroundColor: 'rgba(255,255,255,0.15)', alignItems: 'center' }}>
               <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>Close</Text>
             </Pressable>
-            <Pressable disabled={busy} onPress={() => void all()} style={{ flex: 1.4, flexDirection: 'row', gap: 8, paddingVertical: 14, borderRadius: radius.pill, backgroundColor: '#25D366', alignItems: 'center', justifyContent: 'center', opacity: busy ? 0.6 : 1 }}>
+            <Pressable accessibilityRole="button" accessibilityLabel={Platform.OS === 'web' ? 'Download all' : 'Save all'} disabled={busy} onPress={() => void all()} style={{ flex: 1.4, flexDirection: 'row', gap: 8, paddingVertical: 14, borderRadius: radius.pill, backgroundColor: '#25D366', alignItems: 'center', justifyContent: 'center', opacity: busy ? 0.6 : 1 }}>
               <Ionicons name="download" size={18} color="#FFFFFF" />
               <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>{busy ? 'Making…' : Platform.OS === 'web' ? 'Download all' : 'Save all'}</Text>
             </Pressable>
@@ -283,7 +285,7 @@ export function ShareImageButton({ state, colours, link, label = 'Scorecard imag
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Pressable
+      <Pressable accessibilityRole="button" accessibilityLabel={label}
         onPress={() => setOpen(true)}
         style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 50, borderRadius: radius.pill, overflow: 'hidden', transform: [{ scale: pressed ? 0.98 : 1 }] })}
       >

@@ -128,7 +128,7 @@ export function useVoiceCommentary(setup: MatchSetup, events: readonly MatchEven
         })
         .catch(() => undefined);
     }
-  }, [events, setup, p.on, p.lang, p.everyBall, p.crowd]);
+  }, [events, setup, p.on, p.lang, p.everyBall, p.crowd, p.style]);
 }
 
 /** On/off, Urdu/English and "every ball" — one compact row. */
@@ -136,7 +136,7 @@ export function VoiceControls() {
   const c = useColors();
   const p = useVoicePrefs();
   const chip = (on: boolean, label: string, onPress: () => void, icon?: keyof typeof Ionicons.glyphMap) => (
-    <Pressable
+    <Pressable accessibilityRole="button" accessibilityLabel={label}
       onPress={onPress}
       style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, paddingVertical: 7, borderRadius: radius.pill, backgroundColor: on ? c.primary : c.glass, borderWidth: 1, borderColor: on ? c.primary : c.glassEdge }}
     >

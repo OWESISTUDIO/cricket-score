@@ -61,9 +61,12 @@ export function PlayerVideos({ name, matchId }: { name: string; matchId?: string
       const first = plan[0]?.path ?? '';
       const dir = first.slice(0, first.lastIndexOf('/'));
       const safe = name.replace(/[^A-Za-z0-9]+/g, '-');
+      // eslint-disable-next-line react-hooks/purity -- Event handler: the timestamp makes the saved file name unique.
       const video = await makeHighlightsMany(plan, `${dir}/${safe}-${file}-${String(Date.now())}.mp4`);
       const perm = await MediaLibrary.requestPermissionsAsync(true).catch(() => null);
-      if (perm?.granted) await MediaLibrary.saveToLibraryAsync(`file://${video}`).catch(() => undefined);
+      // saveToLibraryAsync was removed from the main entry in expo-media-library 58 (it throws);
+      // Asset.create is the replacement.
+      if (perm?.granted) await MediaLibrary.Asset.create(`file://${video}`).catch(() => undefined);
       if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(`file://${video}`, { mimeType: 'video/mp4', dialogTitle: 'Share video' });
       setNote(perm?.granted ? 'Video saved to the gallery.' : 'Video ready.');
     } catch {
@@ -74,7 +77,7 @@ export function PlayerVideos({ name, matchId }: { name: string; matchId?: string
   };
 
   const big = (key: string, icon: keyof typeof Ionicons.glyphMap, text: string, onPress: () => void) => (
-    <Pressable disabled={!!busy || !usable.length} onPress={onPress} style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 14, borderRadius: radius.pill, backgroundColor: c.primary, opacity: !usable.length || (busy && busy !== key) ? 0.45 : pressed ? 0.85 : 1 })}>
+    <Pressable accessibilityRole="button" accessibilityLabel={text} disabled={!!busy || !usable.length} onPress={onPress} style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 14, borderRadius: radius.pill, backgroundColor: c.primary, opacity: !usable.length || (busy && busy !== key) ? 0.45 : pressed ? 0.85 : 1 })}>
       {busy === key ? <ActivityIndicator color="#FFF" /> : <Ionicons name={icon} size={18} color="#FFF" />}
       <Text style={{ color: '#FFF', fontWeight: '800' }}>{text}</Text>
     </Pressable>
@@ -126,7 +129,7 @@ export function PlayerVideos({ name, matchId }: { name: string; matchId?: string
                 </Text>
               </View>
               {ok ? (
-                <Pressable disabled={!!busy} onPress={() => void make(key, [x], `clip-${x.moment.over}`)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: c.surface2, opacity: busy ? 0.6 : 1 }}>
+                <Pressable accessibilityRole="button" accessibilityLabel={`Clip for over ${x.moment.over}`} disabled={!!busy} onPress={() => void make(key, [x], `clip-${x.moment.over}`)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: c.surface2, opacity: busy ? 0.6 : 1 }}>
                   {busy === key ? <ActivityIndicator color={c.primary} size="small" /> : <Ionicons name="play-circle" size={18} color={c.primary} />}
                   <Text style={{ fontWeight: '700' }}>Clip</Text>
                 </Pressable>

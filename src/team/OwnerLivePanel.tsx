@@ -33,6 +33,11 @@ export function OwnerLivePanel({ matchId }: { matchId: string }) {
 
   const where = plan ? [plan.youtube !== 'off' ? 'YouTube' : '', plan.facebook !== 'off' ? 'Facebook' : ''].filter(Boolean).join(' + ') || 'nowhere yet' : '…';
 
+  // Whether the camera phone was heard from in the last 2 minutes. Re-evaluated whenever the
+  // panel re-renders on store updates; exact render purity is not needed for a freshness flag.
+  // eslint-disable-next-line react-hooks/purity -- Date.now() here is a wall-clock freshness check, not render output that must be deterministic.
+  const connected = cam.seenAt !== undefined && Date.now() - cam.seenAt < 120_000;
+
   return (
     <View style={{ borderWidth: 1, borderColor: c.line, borderRadius: radius.lg, padding: space(4), gap: space(3) }}>
       <Text style={{ fontWeight: '800', fontSize: 16 }}>Camera phone live</Text>
@@ -70,7 +75,7 @@ export function OwnerLivePanel({ matchId }: { matchId: string }) {
         match={m ?? null}
         catalog={cam.ads}
         send={(patch) => sendCameraControl(matchId, patch)}
-        connected={cam.seenAt !== undefined && Date.now() - cam.seenAt < 120_000}
+        connected={connected}
         status={cam.seenAt ? 'Camera phone se live controls connect ho jayenge.' : 'Camera phone par Live camera kholen, phir controls connect honge.'}
       />
 

@@ -54,6 +54,8 @@ export function TossCoin({
     },
     [],
   );
+  // When the modal closes, put the coin back on the ground for the next toss.
+  /* eslint-disable react-hooks/set-state-in-effect -- Resetting local + shared state when the modal closes is intentional sync on the open flip; it runs once per close, not on every render. */
   useEffect(() => {
     if (!open) {
       setWinner(null);
@@ -64,6 +66,7 @@ export function TossCoin({
       reveal.value = 0;
     }
   }, [open, spin, lift, burst, reveal]);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   const play = (p: typeof flipSound) => {
     try {
@@ -79,10 +82,12 @@ export function TossCoin({
     const w: Side = Math.random() < 0.5 ? 0 : 1;
     setWinner(null);
     setFlying(true);
+    /* eslint-disable react-hooks/immutability -- Reanimated shared values: resetting .value in the tap handler is the documented way to restart the animation. */
     spin.value = 0;
     lift.value = 0;
     burst.value = 0;
     reveal.value = 0;
+    /* eslint-enable react-hooks/immutability */
     play(flipSound);
     // An even number of half turns ends on face 0, an odd number on face 1.
     spin.value = withTiming(16 + w, { duration: 1650, easing: Easing.out(Easing.cubic) });
@@ -130,7 +135,7 @@ export function TossCoin({
         </View>
 
         {winner === null ? (
-          <Pressable disabled={flying} onPress={toss} style={({ pressed }) => [styles.flip, { opacity: flying ? 0.5 : 1, transform: [{ scale: pressed ? 0.96 : 1 }] }]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Flip the coin" disabled={flying} onPress={toss} style={({ pressed }) => [styles.flip, { opacity: flying ? 0.5 : 1, transform: [{ scale: pressed ? 0.96 : 1 }] }]}>
             <LinearGradient colors={['#FFE08A', '#F2B705']} style={{ paddingVertical: 16, alignItems: 'center', borderRadius: 999 }}>
               <Text style={{ color: '#3A2A00', fontWeight: '900', fontSize: 17, letterSpacing: 1 }}>{flying ? 'IN THE AIR…' : 'FLIP THE COIN'}</Text>
             </LinearGradient>
@@ -146,7 +151,7 @@ export function TossCoin({
             <Text style={{ color: 'rgba(255,255,255,0.8)', marginTop: 16, fontWeight: '700' }}>What do they choose?</Text>
             <View style={{ flexDirection: 'row', gap: 12, marginTop: 10, alignSelf: 'stretch' }}>
               {(['bat', 'bowl'] as const).map((k) => (
-                <Pressable key={k} onPress={() => onDone(winner, k)} style={({ pressed }) => [styles.choice, { borderColor: colours[winner], transform: [{ scale: pressed ? 0.96 : 1 }] }]}>
+                <Pressable accessibilityRole="button" accessibilityLabel={k === 'bat' ? 'Bat first' : 'Bowl first'} key={k} onPress={() => onDone(winner, k)} style={({ pressed }) => [styles.choice, { borderColor: colours[winner], transform: [{ scale: pressed ? 0.96 : 1 }] }]}>
                   <View style={{ width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: colours[winner] }}>
                     <Ionicons name={k === 'bat' ? 'baseball' : 'ellipse'} size={22} color={readableOn(colours[winner])} />
                   </View>
@@ -154,12 +159,12 @@ export function TossCoin({
                 </Pressable>
               ))}
             </View>
-            <Pressable onPress={toss} style={{ marginTop: 12, padding: 6 }}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Flip again" onPress={toss} style={{ marginTop: 12, padding: 6 }}>
               <Text style={{ color: 'rgba(255,255,255,0.6)', fontWeight: '700' }}>Flip again</Text>
             </Pressable>
           </Animated.View>
         )}
-        <Pressable onPress={onClose} hitSlop={10} style={{ position: 'absolute', top: 44, right: 20, padding: 8 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} hitSlop={10} style={{ position: 'absolute', top: 44, right: 20, padding: 8 }}>
           <Text style={{ color: 'rgba(255,255,255,0.7)', fontWeight: '800' }}>Close</Text>
         </Pressable>
       </LinearGradient>

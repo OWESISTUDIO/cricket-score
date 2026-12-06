@@ -75,7 +75,7 @@ export function Row({
     </View>
   );
   return onPress ? (
-    <Pressable onPress={onPress} style={({ pressed }) => ({ backgroundColor: pressed ? c.surface2 : 'transparent' })}>
+    <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={onPress} style={({ pressed }) => ({ backgroundColor: pressed ? c.surface2 : 'transparent' })}>
       {body}
     </Pressable>
   ) : (
@@ -90,14 +90,14 @@ export function Toggle({ value, onChange }: { value: boolean; onChange: (v: bool
 }
 
 /** Two or three choices in one track; the chosen one is solid red with white text. */
-export function Choices<T extends string>({ value, options, onChange, disabled, compact }: { value: T; options: Array<[T, string]>; onChange: (v: T) => void; disabled?: boolean; compact?: boolean }) {
+export function Choices<T extends string>({ value, options, onChange, disabled, compact }: { value: T; options: [T, string][]; onChange: (v: T) => void; disabled?: boolean; compact?: boolean }) {
   const c = useColors();
   return (
     <View style={{ flexDirection: 'row', backgroundColor: c.surface2, borderRadius: 12, padding: 3, opacity: disabled ? 0.5 : 1, ...(compact ? { width: 132 } : {}) }}>
       {options.map(([v, label]) => {
         const on = v === value;
         return (
-          <Pressable
+          <Pressable accessibilityLabel={label}
             key={v}
             disabled={disabled}
             accessibilityRole="tab"
@@ -119,7 +119,7 @@ export function Choices<T extends string>({ value, options, onChange, disabled, 
 export function RowButton({ label, onPress, tone = 'primary' }: { label: string; onPress: () => void; tone?: 'primary' | 'plain' }) {
   const c = useColors();
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => ({ paddingHorizontal: 14, paddingVertical: 7, borderRadius: 999, backgroundColor: tone === 'primary' ? c.primary : c.surface2, opacity: pressed ? 0.8 : 1 })}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => ({ paddingHorizontal: 14, paddingVertical: 7, borderRadius: 999, backgroundColor: tone === 'primary' ? c.primary : c.surface2, opacity: pressed ? 0.8 : 1 })}>
       <Text style={{ color: tone === 'primary' ? '#FFFFFF' : c.text, fontWeight: '700', fontSize: 13 }}>{label}</Text>
     </Pressable>
   );

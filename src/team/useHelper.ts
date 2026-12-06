@@ -36,7 +36,11 @@ export function useHelper(code: string | undefined): HelperView {
   const count = useRef(0);
 
   const snapshot = live.status === 'live' ? live.snapshot : null;
-  count.current = snapshot?.events.length ?? 0;
+  // The latest event count, for the base of the next ball/undo the helper sends. Synced in
+  // an effect (not during render) because the send callbacks read it at tap time.
+  useEffect(() => {
+    count.current = snapshot?.events.length ?? 0;
+  }, [snapshot]);
 
   useEffect(() => {
     if (!parsed) return;
