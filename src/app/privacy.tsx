@@ -4,11 +4,11 @@ import { Card, Screen, Title } from '@/ui/kit';
 import { Text } from '@/ui/Text';
 import { space, useColors } from '@/ui/tokens';
 
-const UPDATED = '19 November 2026';
-/** Support contact shown to the public; filled in once the owner chooses which address to publish. */
-const CONTACT = '';
+const UPDATED = '6 December 2026';
+/** Support contact shown to the public (owner-provided, 2026-12-06). */
+const CONTACT = 'okkmoosa2@gmail.com';
 
-const SECTIONS: Array<{ h: string; p: string[] }> = [
+const SECTIONS: { h: string; p: string[] }[] = [
   {
     h: 'What the app is',
     p: ['Cricket with Moosa is a cricket scoring and live-streaming app. You score a match on your phone, and can stream it with the scoreboard to YouTube and Facebook.'],

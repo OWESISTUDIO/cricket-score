@@ -1,5 +1,5 @@
 import { Stack } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 import { GOOGLE, META } from '@/accounts/config';
 import { accountText } from '@/accounts/errors';
@@ -46,11 +46,29 @@ export default function TestLive() {
   const [fbPick, setFbPick] = useState<string>('');
   const [log, setLog] = useState<string[]>([]);
   const [cmd, setCmd] = useState<{ yt?: string; fb?: string }>({});
-  const live = useRef<{ yt?: LiveSession; fb?: LiveSession }>({});
-  const say = (line: string) => setLog((l) => [`${new Date().toLocaleTimeString()}  ${line}`, ...l]);
+  const [live, setLive] = useState<{ yt?: LiveSession; fb?: LiveSession }>({});
+  const say = useCallback((line: string) => setLog((l) => [`${new Date().toLocaleTimeString()}  ${line}`, ...l]), []);
+
+  // After the Facebook login redirect, fetch the profile and Pages for the token.
+  const loadFacebookTargets = useCallback(
+    async (token: string) => {
+      say('Facebook login ho gaya. Profile aur Pages la raha hoon…');
+      try {
+        const result = await facebookTargets(token);
+        const list = result.targets;
+        setFbTargets(list);
+        setFbPick((list.find((t) => t.kind === 'page') ?? list[0]).id);
+        if (result.pagesError) say(`Facebook Pages: ${accountText('Facebook', result.pagesError)}`);
+        say(`Facebook: ${list.map((t) => `${t.kind === 'page' ? 'Page' : 'Profile'} "${t.name}"`).join(', ')}`);
+      } catch (e: unknown) {
+        say(`Facebook list: ${accountText('Facebook', e)} (${e instanceof Error ? e.message : ''})`);
+      }
+    },
+    [say],
+  );
 
   // Facebook comes back to this page with the token after the login redirect.
-  useEffect(() => {
+  const handleFacebookReturn = useCallback(() => {
     if (Platform.OS !== 'web') return;
     const hash = new URLSearchParams(window.location.hash.slice(1));
     const token = hash.get('access_token');
@@ -58,15 +76,17 @@ export default function TestLive() {
     if (err) say(`Facebook login: ${err}`);
     if (!token) return;
     window.history.replaceState(null, '', window.location.pathname);
-    say('Facebook login ho gaya. Profile aur Pages la raha hoon…');
-    facebookTargets(token)
-      .then((list) => {
-        setFbTargets(list);
-        setFbPick((list.find((t) => t.kind === 'page') ?? list[0]).id);
-        say(`Facebook: ${list.map((t) => `${t.kind === 'page' ? 'Page' : 'Profile'} "${t.name}"`).join(', ')}`);
-      })
-      .catch((e: unknown) => say(`Facebook list: ${accountText('Facebook', e)} (${e instanceof Error ? e.message : ''})`));
-  }, []);
+    void loadFacebookTargets(token);
+  }, [say, loadFacebookTargets]);
+
+  // Facebook comes back to this page with the token after the login redirect. This runs once
+  // on mount: the token is read out of the URL, logged and used to load the targets. That
+  // one-time redirect handling is the effect's whole job, not a render loop.
+  /* eslint-disable react-hooks/set-state-in-effect */
+  useEffect(() => {
+    handleFacebookReturn();
+  }, [handleFacebookReturn]);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   if (!__DEV__ || Platform.OS !== 'web') {
     return (
@@ -100,7 +120,8 @@ export default function TestLive() {
     const params = new URLSearchParams({ client_id: META.appId, redirect_uri: `${window.location.origin}/test-live`, response_type: 'token' });
     if (META.configId) params.set('config_id', META.configId);
     else params.set('scope', META.scopes.join(','));
-    window.location.href = `https://www.facebook.com/v22.0/dialog/oauth?${params.toString()}`;
+    // eslint-disable-next-line react-hooks/immutability -- The OAuth login redirect: navigating by assigning window.location.href is the intended navigation, not React state.
+    window.location.href = `${META.dialog}?${params.toString()}`;
   };
 
   const ytStart = async () => {
@@ -108,7 +129,7 @@ export default function TestLive() {
     say('YouTube par live bana raha hoon (Unlisted)…');
     try {
       const s = await startYouTube(ytToken, { title: 'Test live - Cricket with Moosa', privacy: 'unlisted' });
-      live.current.yt = s;
+      setLive((x) => ({ ...x, yt: s }));
       setCmd((x) => ({ ...x, yt: ffmpegLine(s.url, 'YouTube') }));
       say(`YouTube live ban gaya: ${s.watchUrl}  — ab neeche wali ffmpeg line chalayein.`);
     } catch (e) {
@@ -122,7 +143,7 @@ export default function TestLive() {
     say(`Facebook par live bana raha hoon (${t.name})…`);
     try {
       const s = await startFacebook(t, 'Test live - Cricket with Moosa');
-      live.current.fb = s;
+      setLive((x) => ({ ...x, fb: s }));
       setCmd((x) => ({ ...x, fb: ffmpegLine(s.url, 'Facebook') }));
       say(`Facebook live ban gaya: ${s.watchUrl}  — ab neeche wali ffmpeg line chalayein.`);
     } catch (e) {
@@ -131,22 +152,22 @@ export default function TestLive() {
   };
 
   const end = async (which: 'yt' | 'fb') => {
-    const s = live.current[which];
+    const s = live[which];
     if (!s) return;
     await s.end();
-    live.current[which] = undefined;
+    setLive((x) => ({ ...x, [which]: undefined }));
     say(`${which === 'yt' ? 'YouTube' : 'Facebook'} live khatam kar diya.`);
   };
 
   const btn = (label: string, onPress: () => void, on = true) => (
-    <Pressable disabled={!on} onPress={onPress} style={{ backgroundColor: on ? c.primary : c.surface2, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 999 }}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={!on} onPress={onPress} style={{ backgroundColor: on ? c.primary : c.surface2, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 999 }}>
       <Text style={{ color: on ? '#FFF' : c.muted, fontWeight: '700' }}>{label}</Text>
     </Pressable>
   );
 
   const copyBox = (line?: string) =>
     line ? (
-      <Pressable onPress={() => void navigator.clipboard.writeText(line).then(() => say('ffmpeg line copy ho gayi. Terminal mein "! " ke baad paste karein.'))}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Copy ffmpeg command" onPress={() => void navigator.clipboard.writeText(line).then(() => say('ffmpeg line copy ho gayi. Terminal mein "! " ke baad paste karein.'))}>
         <Text style={{ fontFamily: 'monospace', fontSize: 11, color: c.muted, backgroundColor: c.surface2, padding: 10, borderRadius: 10 }} numberOfLines={3}>
           {line}
         </Text>
@@ -176,9 +197,9 @@ export default function TestLive() {
             {btn('4. Khatam', () => void end('fb'), !!cmd.fb)}
           </View>
           {fbTargets.map((t) => (
-            <Pressable key={t.id} onPress={() => setFbPick(t.id)}>
+            <Pressable accessibilityRole="button" accessibilityLabel={`Select Facebook target ${t.name}`} key={t.id} onPress={() => setFbPick(t.id)}>
               <Text style={{ fontWeight: fbPick === t.id ? '800' : '500', color: fbPick === t.id ? c.primary : c.text }}>
-                {fbPick === t.id ? '◉' : '○'} {t.kind === 'page' ? 'Page' : 'Profile'}: {t.name}
+                {fbPick === t.id ? '◉' : '○'} {t.kind === 'page' ? 'Page' : 'Profile (limited)'}: {t.name}
               </Text>
             </Pressable>
           ))}

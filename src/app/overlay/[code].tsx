@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { useLocalSearchParams } from 'expo-router';
 import { Platform, View } from 'react-native';
 import { Text } from '@/ui/Text';
@@ -13,9 +14,12 @@ export default function Overlay() {
   const { code, design, pos } = useLocalSearchParams<{ code: string; design?: string; pos?: string }>();
   const live = useLive(code);
 
-  if (Platform.OS === 'web' && typeof document !== 'undefined') {
-    document.body.style.background = 'transparent';
-  }
+  // The OBS browser source sits over the camera picture: keep the page transparent.
+  useEffect(() => {
+    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+      document.body.style.background = 'transparent';
+    }
+  }, []);
 
   return (
     <View style={{ flex: 1, justifyContent: pos === 'top' ? 'flex-start' : 'flex-end', padding: 24, paddingTop: pos === 'top' ? 140 : 24, backgroundColor: 'transparent' }}>

@@ -30,7 +30,7 @@ export default function HighlightsMatches() {
             const first = st.innings[0];
             const line = st.result ? resultLine(m, st) : first ? `${m.setup.teams[first.batting].short} ${String(first.runs)}/${String(first.wickets)} · innings break` : '';
             return (
-              <Pressable
+              <Pressable accessibilityRole="button" accessibilityLabel={`${m.setup.teams[0].name} vs ${m.setup.teams[1].name}`}
                 key={m.setup.id}
                 onPress={() => router.push({ pathname: '/highlights/[id]' as never, params: { id: m.setup.id } })}
                 style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, padding: space(4), borderRadius: radius.lg, borderWidth: 1, borderColor: c.line, backgroundColor: pressed ? c.surface2 : c.surface })}

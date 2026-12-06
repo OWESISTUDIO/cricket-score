@@ -35,7 +35,7 @@ export default function Player() {
   const bat = [
     ['RUNS', String(s.runs)],
     ['SR', s.balls ? strikeRate(s).toFixed(0) : '-'],
-    ['AVG', s.outs ? battingAverage(s).toFixed(1) : '-'],
+    ['AVG', battingAverage(s)?.toFixed(1) ?? '-'],
     ['4s / 6s', `${String(s.fours)} / ${String(s.sixes)}`],
   ];
   const bowl = [

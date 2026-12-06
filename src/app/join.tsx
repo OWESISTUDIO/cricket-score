@@ -46,7 +46,7 @@ export default function Join() {
         <Card style={{ gap: space(2), marginBottom: space(3) }}>
           <Text style={{ fontWeight: '800' }}>Rejoin</Text>
           {recent.map((r) => (
-            <Pressable key={r.code} onPress={() => router.replace(`/remote/${r.code}` as never)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 }}>
+            <Pressable accessibilityRole="button" accessibilityLabel={`Rejoin ${r.title}`} key={r.code} onPress={() => router.replace(`/remote/${r.code}` as never)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 }}>
               <Ionicons name="refresh-circle" size={24} color={c.primary} />
               <View style={{ flex: 1 }}>
                 <Text style={{ fontWeight: '700' }}>{r.title}</Text>

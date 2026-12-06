@@ -1,6 +1,7 @@
 package expo.modules.livestudio
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -53,6 +54,42 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
     } catch (_: IllegalArgumentException) {
       fallback
     }
+
+  /**
+   * The batting side's gallery-picked logo, decoded once per file and reused: paint() runs
+   * every frame, so decoding the file there would stall the stream. Only a local file is
+   * ever decoded — the score model only carries local logos, and anything remote (or a
+   * content:// URI this process cannot read) simply yields null and the short name is
+   * drawn instead. Nothing here ever fetches a URL.
+   */
+  private val logoCache = mutableMapOf<String, Bitmap?>()
+
+  private fun logoBitmap(path: String?): Bitmap? {
+    if (path.isNullOrBlank()) return null
+    if (!logoCache.containsKey(path)) {
+      logoCache[path] = try {
+        val file = path.removePrefix("file://")
+        if (file.startsWith("http") || file.startsWith("content://") || file.startsWith("blob:") || file.startsWith("data:")) null
+        else BitmapFactory.decodeFile(file)
+      } catch (_: Exception) {
+        null
+      }
+    }
+    return logoCache[path]
+  }
+
+  /** A logo in a white circle, centred on (cx, cy); a missing logo is the caller's problem. */
+  private fun drawLogo(bitmap: Bitmap, cx: Float, cy: Float, r: Float) {
+    fill(Color.WHITE)
+    canvas.drawCircle(cx, cy, r, paint)
+    canvas.save()
+    canvas.clipPath(Path().apply { addCircle(cx, cy, r, Path.Direction.CW) })
+    paint.reset()
+    paint.isAntiAlias = true
+    paint.isFilterBitmap = true
+    canvas.drawBitmap(bitmap, null, RectF(cx - r, cy - r, cx + r, cy + r), paint)
+    canvas.restore()
+  }
 
   /** Near-black or white, whichever contrasts more (WCAG) — same rule as the app's readableOn. */
   private fun readableOn(c: Int): Int {
@@ -218,8 +255,12 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
       lineTo(x0, y0 + topH)
       close()
     }, paint)
-    text(30f, heavyItalic, readableOn(teamColour), Paint.Align.CENTER)
-    canvas.drawText((team?.optString("short") ?: "").uppercase(), x0 + (teamW - SLANT) / 2, y0 + topH / 2 + 11f, paint)
+    val tallLogo = logoBitmap(team?.optString("logo"))
+    if (tallLogo != null) drawLogo(tallLogo, x0 + (teamW - SLANT) / 2, y0 + topH / 2, 22f)
+    else {
+      text(30f, heavyItalic, readableOn(teamColour), Paint.Align.CENTER)
+      canvas.drawText((team?.optString("short") ?: "").uppercase(), x0 + (teamW - SLANT) / 2, y0 + topH / 2 + 11f, paint)
+    }
 
     val sx = x0 + teamW + 10f
     val score = m.optString("score")
@@ -361,8 +402,12 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
       close()
     }
     canvas.drawPath(slant, paint)
-    text(36f, heavyItalic, readableOn(teamColour), Paint.Align.CENTER)
-    canvas.drawText((team?.optString("short") ?: "").uppercase(), x0 + (teamW - SLANT) / 2, y0 + barH / 2 + 13f, paint)
+    val wideLogo = logoBitmap(team?.optString("logo"))
+    if (wideLogo != null) drawLogo(wideLogo, x0 + (teamW - SLANT) / 2, y0 + barH / 2, 26f)
+    else {
+      text(36f, heavyItalic, readableOn(teamColour), Paint.Align.CENTER)
+      canvas.drawText((team?.optString("short") ?: "").uppercase(), x0 + (teamW - SLANT) / 2, y0 + barH / 2 + 13f, paint)
+    }
 
     // Score and overs
     var x = x0 + teamW + 14f

@@ -2,14 +2,14 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useMemo, useState, type ReactNode } from 'react';
-import { Image, Linking, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Image, Linking, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { playerStats } from '@/engine/stats';
 import { stateOf, useMatches } from '@/store/matches';
 import { parseJoinCode } from '@/team/protocol';
 import { Button, Screen } from '@/ui/kit';
 import { LiveCard, ResultCard } from '@/ui/MatchCards';
 import { Rise, Shine, Squish, useCountUp } from '@/ui/Motion';
-import { useUpdate } from '@/update/useUpdate';
+import { APP_VERSION, installUpdate, useUpdate } from '@/update/useUpdate';
 import { Text, TextInput } from '@/ui/Text';
 import { radius, space, useColors } from '@/ui/tokens';
 
@@ -60,7 +60,7 @@ function Hero({ totals, liveId }: { totals: { matches: number; sixes: number; wi
 
       {/* With a live match, its card below carries the actions; here only a new one. */}
       {liveId ? null : (
-        <Squish onPress={() => router.push('/new')} style={styles.cta}>
+        <Squish accessibilityRole="button" accessibilityLabel="Start a match" onPress={() => router.push('/new')} style={styles.cta}>
           <Ionicons name="add-circle" size={22} color={NAVY} />
           <Text style={{ color: NAVY, fontWeight: '800', fontSize: 16 }}>Start a match</Text>
           <Shine width={70} />
@@ -85,7 +85,40 @@ export default function Home() {
   const matches = useMatches();
   const [code, setCode] = useState('');
   const [watchOpen, setWatchOpen] = useState(false);
-  const update = useUpdate();
+  const { update, checking, checkForUpdate } = useUpdate();
+  // Feedback for a manual check ("You're on the latest version" / "Could not check").
+  const [checkNote, setCheckNote] = useState<string | null>(null);
+  // True while a tapped update is being downloaded and hash-checked before opening.
+  const [installing, setInstalling] = useState(false);
+
+  // Manual re-check, from the same place the update banner lives.
+  const onCheckForUpdate = async () => {
+    setCheckNote(null);
+    const result = await checkForUpdate();
+    if (result.status === 'none') setCheckNote(`You're on the latest version · v${APP_VERSION}`);
+    else if (result.status === 'error') setCheckNote('Could not check — tap to try again');
+  };
+
+  // Tap the banner: without a published checksum the URL opens as before; with one, the
+  // APK is downloaded and hashed first, and only opens when the hash matches.
+  const onUpdateTap = async () => {
+    if (!update || installing) return;
+    if (!update.sha256) {
+      void Linking.openURL(update.url);
+      return;
+    }
+    setInstalling(true);
+    const result = await installUpdate(update);
+    setInstalling(false);
+    if (result.status === 'blocked') {
+      Alert.alert(
+        result.reason === 'mismatch' ? 'Update blocked' : 'Could not verify update',
+        result.reason === 'mismatch'
+          ? 'The downloaded file did not match the published checksum, so it was not installed. Please try again later.'
+          : 'The update could not be checked before installing, so it was not opened. Check your connection and try again.',
+      );
+    }
+  };
   const cleanCode = code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
   const join = parseJoinCode(code);
   const canGo = cleanCode.length === 6 || !!join;
@@ -97,7 +130,7 @@ export default function Home() {
   }, [matches]);
 
   // Tools that are not in the bottom bar: each lives in one place only.
-  const tools: Array<{ icon: keyof typeof Ionicons.glyphMap; label: string; colours: [string, string]; go: () => void }> = [
+  const tools: { icon: keyof typeof Ionicons.glyphMap; label: string; colours: [string, string]; go: () => void }[] = [
     { icon: 'eye', label: 'Watch score', colours: ['#24407E', '#101B3A'], go: () => setWatchOpen(true) },
     { icon: 'qr-code-outline', label: '2nd phone', colours: ['#3A3F4B', '#1C1F26'], go: () => router.push('/join' as never) },
     { icon: 'film', label: 'Highlights', colours: ['#FFD666', '#E0A800'], go: () => router.push('/highlights' as never) },
@@ -107,17 +140,25 @@ export default function Home() {
   return (
     <Screen nav="home">
       {update ? (
-        <Squish onPress={() => void Linking.openURL(update.url)} style={styles.update}>
+        <Squish accessibilityRole="button" accessibilityLabel={`Update available, version ${update.version}`} onPress={() => void onUpdateTap()} style={styles.update}>
           <Ionicons name="arrow-down-circle" size={22} color="#1E7A4C" />
           <View style={{ flex: 1 }}>
             <Text style={{ fontWeight: '800' }}>Update available · {update.version}</Text>
             <Text style={{ color: c.muted, fontSize: 12 }} numberOfLines={1}>
-              {update.notes ?? 'Tap to download the new version'}
+              {installing ? 'Downloading & checking the file…' : update.notes ?? 'Tap to download the new version'}
             </Text>
+            {update.sha256 ? null : (
+              <Text style={{ color: '#9A6A00', fontSize: 12 }}>Not integrity-checked — no checksum was published for this version.</Text>
+            )}
           </View>
           <Ionicons name="chevron-forward" size={18} color={c.muted} />
         </Squish>
-      ) : null}
+      ) : (
+        <Pressable accessibilityRole="button" accessibilityLabel="Check for update" onPress={() => void onCheckForUpdate()} style={styles.checkUpdate}>
+          <Ionicons name="refresh" size={18} color={c.muted} />
+          <Text style={{ color: c.muted, fontWeight: '700', fontSize: 13 }}>{checking ? 'Checking for updates…' : checkNote ?? 'Check for update'}</Text>
+        </Pressable>
+      )}
       <Rise i={0}>
         <Hero totals={totals} liveId={live[0]?.setup.id ?? null} />
       </Rise>
@@ -141,7 +182,7 @@ export default function Home() {
             title="Live now"
             live
             right={
-              <Pressable hitSlop={8} onPress={() => router.replace('/matches?show=live' as never)}>
+              <Pressable accessibilityRole="button" accessibilityLabel="See all live" hitSlop={8} onPress={() => router.replace('/matches?show=live' as never)}>
                 <Text style={{ color: c.primary, fontWeight: '700' }}>{live.length > 1 ? `See all live (${String(live.length)})` : 'See all live'}</Text>
               </Pressable>
             }
@@ -155,7 +196,7 @@ export default function Home() {
           <Section
             title="Recent results"
             right={
-              <Pressable hitSlop={8} onPress={() => router.replace('/matches' as never)}>
+              <Pressable accessibilityRole="button" accessibilityLabel="See all" hitSlop={8} onPress={() => router.replace('/matches' as never)}>
                 <Text style={{ color: c.primary, fontWeight: '700' }}>See all</Text>
               </Pressable>
             }
@@ -227,6 +268,7 @@ const styles = StyleSheet.create({
   cta: { marginTop: space(4), flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: GOLD, borderRadius: 999, paddingVertical: 15, overflow: 'hidden' },
   tile: { width: 54, height: 54, borderRadius: 18, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 10, shadowOffset: { width: 0, height: 6 }, elevation: 5 },
   update: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#E8F6EE', borderWidth: 1, borderColor: '#BFE6CB', borderRadius: 16, padding: 12, marginBottom: space(3) },
+  checkUpdate: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 10, marginBottom: space(3) },
   howTo: { flexDirection: 'row', borderRadius: 20, borderWidth: 1, paddingVertical: space(4) },
   step: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
 });

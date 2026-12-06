@@ -1,9 +1,12 @@
 import { Stack, router } from 'expo-router';
+import * as DocumentPicker from 'expo-document-picker';
+import * as Sharing from 'expo-sharing';
 import { useEffect, useState } from 'react';
-import { Linking, View } from 'react-native';
+import { Linking, Platform, View } from 'react-native';
 import { lastAccountProblem } from '@/accounts/errors';
 import { loadPlan, savePlan, type LivePlan } from '@/accounts/plan';
 import { setVoicePrefs, useVoicePrefs } from '@/scoring/Voice';
+import { describeImport, exportBackup, importBackup } from '@/store/backup';
 import { loadStreamKeys } from '@/store/streamKeys';
 import { AccountsGroup } from '@/team/AccountsCard';
 import { Screen } from '@/ui/kit';
@@ -25,6 +28,41 @@ export default function Settings() {
   const theme = useThemePref();
   const voice = useVoicePrefs();
   const [plan, setPlan] = useState<LivePlan | null>(null);
+  const [backupNote, setBackupNote] = useState<string | null>(null);
+
+  const doBackup = async () => {
+    setBackupNote(null);
+    try {
+      const text = exportBackup();
+      if (Platform.OS === 'web') {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+        a.download = 'cricket-with-moosa-backup.json';
+        a.click();
+        setBackupNote('Backup file downloaded.');
+        return;
+      }
+      const FS = await import('expo-file-system/legacy');
+      const uri = `${FS.cacheDirectory ?? ''}cricket-with-moosa-backup.json`;
+      await FS.writeAsStringAsync(uri, text);
+      await Sharing.shareAsync(uri, { mimeType: 'application/json', dialogTitle: 'Matches backup' });
+    } catch {
+      setBackupNote('Could not make the backup. Try again.');
+    }
+  };
+
+  const doRestore = async () => {
+    setBackupNote(null);
+    try {
+      const pick = await DocumentPicker.getDocumentAsync({ type: ['application/json', '*/*'], copyToCacheDirectory: true });
+      const file = pick.canceled ? null : pick.assets[0];
+      if (!file) return;
+      const text = Platform.OS === 'web' ? await (await fetch(file.uri)).text() : await (await import('expo-file-system/legacy')).readAsStringAsync(file.uri);
+      setBackupNote(describeImport(await importBackup(text)));
+    } catch (e) {
+      setBackupNote(e instanceof Error ? e.message : 'Could not open the backup.');
+    }
+  };
 
   useEffect(() => {
     void loadStreamKeys().then(async (k) => setPlan(await loadPlan({ youtube: !!k.youtube.trim(), facebook: !!k.facebook.trim() })));
@@ -85,6 +123,16 @@ export default function Settings() {
           </>
         ) : null}
         <Row icon="mic-circle-outline" colour={PURPLE} title="My voice clips" onPress={() => router.push('/voice' as never)} />
+      </Group>
+
+      <Group title="Backup">
+        <Row first icon="share-outline" colour={BLUE} title="Share backup" sub="Matches and tournaments as one file" onPress={() => void doBackup()} />
+        <Row icon="download-outline" colour={GREEN} title="Restore backup" sub="Adds what is missing, never overwrites" onPress={() => void doRestore()} />
+        {backupNote ? (
+          <View style={{ padding: space(4) }}>
+            <Text style={{ color: c.muted, fontSize: 12 }}>{backupNote}</Text>
+          </View>
+        ) : null}
       </Group>
 
       <Group title="Help">
