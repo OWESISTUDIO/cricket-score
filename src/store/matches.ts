@@ -4,12 +4,16 @@ import { oversText, problemWith, replay } from '@/engine/replay';
 import { rosterChangeProblem } from '@/engine/roster';
 import type { MatchEvent, MatchSetup, MatchState } from '@/engine/types';
 import { LivePublisher, newLiveCode, type LiveSnapshot, type PublicCard } from '@/live/sync';
+import { newUid } from '@/live/random';
 import { helperRoleFor, type OwnerRole } from '@/team/protocol';
+import { sanitizeSetupLogos, sanitizedSetup } from '@/team/teamLogo';
 import type { Recording } from '@/engine/clips';
 
 /**
- * Matches live on the phone first: every ball is saved the moment it is recorded, so a closed
- * app, a dead battery or no signal never loses a score. Going live only mirrors this record.
+ * Matches live on the phone first: the app tries to save every ball as it is recorded, so a
+ * closed app, a dead battery or no signal should not lose a score. Going live only mirrors
+ * this record. A save can still fail (storage full, for example) — when it does, the scorer
+ * is warned through the persist-error state below instead of being told all is well.
  */
 export interface StoredMatch {
   setup: MatchSetup;
@@ -46,6 +50,57 @@ let matches = new Map<string, StoredMatch>();
 let loaded = false;
 const listeners = new Set<() => void>();
 const publishers = new Map<string, LivePublisher>();
+/**
+ * Publishers whose final snapshot/card removal is still flushing after a match finished
+ * (see broadcast): out of `publishers`, but alive until their queued publishes go out or
+ * the grace timeout fires. A later save supersedes one — the fresh publisher sends the
+ * newer state, so the retiring one's stale queue is discarded instead of re-sent.
+ */
+const retiring = new Map<string, LivePublisher>();
+
+/**
+ * Writes are serialised through one queue (see `enqueue` below): two fast record() calls must
+ * never read the same stale state and lose a ball. Every mutation runs inside the queue and
+ * reads the match fresh at execution time, not when the caller invoked it.
+ */
+let writeQueue: Promise<void> = Promise.resolve();
+
+/** Runs `work` after every earlier queued write has finished; a failure never blocks the queue. */
+function enqueue<T>(work: () => Promise<T>): Promise<T> {
+  const run = writeQueue.then(work);
+  writeQueue = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
+/** Shown to the scorer when a save to this phone's storage fails. */
+export const PERSIST_ERROR_MESSAGE = 'Score not saved on this phone — check storage, then try again';
+
+let lastPersistError: string | null = null;
+const persistErrorListeners = new Set<() => void>();
+
+function setPersistError(message: string | null): void {
+  if (lastPersistError === message) return;
+  lastPersistError = message;
+  for (const l of persistErrorListeners) l();
+}
+
+function subscribePersistError(listener: () => void): () => void {
+  persistErrorListeners.add(listener);
+  return () => persistErrorListeners.delete(listener);
+}
+
+/** The current persist failure, if any (outside React). Null once a later save succeeds. */
+export function getPersistError(): string | null {
+  return lastPersistError;
+}
+
+/** The current persist failure, if any, for the scoring screen. */
+export function usePersistError(): string | null {
+  return useSyncExternalStore(subscribePersistError, () => lastPersistError);
+}
 
 function emit(): void {
   matches = new Map(matches); // new identity so subscribers re-render
@@ -53,12 +108,25 @@ function emit(): void {
 }
 
 async function persist(m: StoredMatch): Promise<void> {
-  await AsyncStorage.setItem(keyFor(m.setup.id), JSON.stringify(m));
-  await AsyncStorage.setItem(INDEX_KEY, JSON.stringify([...matches.keys()]));
+  // Record first, then the index. AsyncStorage has no atomic multi-key write (multiSet is
+  // not atomic either), so a crash between the two is possible: the record is then an
+  // orphan the index does not list, and loadMatches() recovers it by scanning `cwm:match:`
+  // keys when the index is damaged. Writing the index first would be worse — it could
+  // list a record that was never written.
+  try {
+    await AsyncStorage.setItem(keyFor(m.setup.id), JSON.stringify(m));
+    await AsyncStorage.setItem(INDEX_KEY, JSON.stringify([...matches.keys()]));
+  } catch (e) {
+    // The in-memory score is already updated by save(); record the failure so the scorer
+    // is warned, and let the caller decide whether the failure itself matters.
+    setPersistError(PERSIST_ERROR_MESSAGE);
+    throw e;
+  }
+  setPersistError(null);
 }
 
 /** A stored record good enough to show and replay; anything else is skipped, never shown. */
-function isUsable(m: unknown): m is StoredMatch {
+export function isUsable(m: unknown): m is StoredMatch {
   const x = m as Partial<StoredMatch> | null;
   return (
     !!x &&
@@ -88,7 +156,12 @@ export async function loadMatches(): Promise<void> {
     if (!raw) continue;
     try {
       const m: unknown = JSON.parse(raw);
-      if (isUsable(m)) matches.set(m.setup.id, m);
+      // Legacy matches may carry a pasted remote logo URL: drop it on load so it is
+      // never shown or published again (the match itself is untouched otherwise).
+      if (isUsable(m)) {
+        sanitizeSetupLogos(m.setup);
+        matches.set(m.setup.id, m);
+      }
     } catch {
       // A damaged record is skipped rather than taking the whole list down.
     }
@@ -132,7 +205,9 @@ export function stateOf(m: StoredMatch): MatchState {
 function snapshot(m: StoredMatch): LiveSnapshot {
   return {
     v: 1,
-    setup: m.setup,
+    // Only gallery-picked local logos ever leave this phone: a legacy stored match
+    // carrying a pasted remote URL must not publish it to viewers.
+    setup: sanitizedSetup(m.setup),
     events: m.events,
     designId: m.designId,
     teamColours: m.teamColours,
@@ -165,50 +240,82 @@ function broadcast(m: StoredMatch): void {
   if (!p) {
     p = new LivePublisher(m.liveCode);
     publishers.set(m.setup.id, p);
+    // A publisher still flushing a finished match's final state is superseded: the fresh
+    // publisher sends the newer state, so discard the stale queue rather than re-sending it
+    // over the top after the newer snapshot (retained messages have no newest-wins).
+    retiring.get(m.setup.id)?.close();
+    retiring.delete(m.setup.id);
   }
   p.publish(snapshot(m));
+  const finished = stateOf(m).result !== null;
   // In the public list while it is being played; out of it once there is a result.
-  if (m.public) p.card(stateOf(m).result ? null : cardFor(m));
+  if (m.public) p.card(finished ? null : cardFor(m));
+  if (finished) {
+    // The final snapshot and card removal are already queued, and no more balls can come —
+    // so stop holding the two MQTT sockets open forever for a finished match. A later save
+    // (e.g. an edit) simply creates a fresh publisher. Not close(): that discards the
+    // queue, so an offline finish's final snapshot and card removal would never go out —
+    // closeAfterFlush() waits for a connection (or a short grace timeout) and then closes.
+    p.closeAfterFlush();
+    publishers.delete(m.setup.id);
+    retiring.set(m.setup.id, p);
+  }
 }
 
 async function save(m: StoredMatch): Promise<void> {
   matches.set(m.setup.id, m);
   emit();
   broadcast(m);
-  await persist(m);
+  try {
+    await persist(m);
+  } catch {
+    // The ball is already in memory and mirrored live; only the on-phone save failed.
+    // persist() has recorded the error for the scorer — do not turn it into a rejection
+    // that would drop the ball from the caller's point of view.
+  }
 }
 
 export async function createMatch(
   setup: MatchSetup,
   look: { designId: string; teamColours: [string, string]; public?: boolean },
 ): Promise<StoredMatch> {
-  const now = Date.now();
-  const m: StoredMatch = { setup, events: [], liveCode: newLiveCode(), ...look, createdAt: now, updatedAt: now };
-  await save(m);
-  return m;
+  return enqueue(async () => {
+    const now = Date.now();
+    // Defence in depth: the new-match flow only ever sets gallery-picked local logos,
+    // but nothing else may smuggle a remote URL into a stored match either.
+    const m: StoredMatch = { setup: sanitizedSetup(setup), events: [], liveCode: newLiveCode(), ...look, createdAt: now, updatedAt: now };
+    await save(m);
+    return m;
+  });
 }
 
 /** Adds an event if the rules allow it; returns the reason if not. */
 export async function record(id: string, event: MatchEvent): Promise<string | null> {
-  const m = matches.get(id);
-  if (!m) return 'Match not found.';
-  const problem = problemWith(stateOf(m), event);
-  if (problem) return problem;
-  // Updated time must always move forward, so viewers never take an older score for newer.
-  await save({ ...m, events: [...m.events, event], times: [...timesOf(m), Date.now()], updatedAt: Math.max(Date.now(), m.updatedAt + 1) });
-  return null;
+  return enqueue(async () => {
+    const m = matches.get(id);
+    if (!m) return 'Match not found.';
+    const problem = problemWith(stateOf(m), event);
+    if (problem) return problem;
+    // Updated time must always move forward, so viewers never take an older score for newer.
+    await save({ ...m, events: [...m.events, event], times: [...timesOf(m), Date.now()], updatedAt: Math.max(Date.now(), m.updatedAt + 1) });
+    return null;
+  });
 }
 
 export async function undo(id: string): Promise<void> {
-  const m = matches.get(id);
-  if (!m || m.events.length === 0) return;
-  await save({ ...m, events: m.events.slice(0, -1), times: timesOf(m).slice(0, -1), updatedAt: Math.max(Date.now(), m.updatedAt + 1) });
+  return enqueue(async () => {
+    const m = matches.get(id);
+    if (!m || m.events.length === 0) return;
+    await save({ ...m, events: m.events.slice(0, -1), times: timesOf(m).slice(0, -1), updatedAt: Math.max(Date.now(), m.updatedAt + 1) });
+  });
 }
 
 export async function updateLook(id: string, look: Partial<Pick<StoredMatch, 'designId' | 'teamColours'>>): Promise<void> {
-  const m = matches.get(id);
-  if (!m) return;
-  await save({ ...m, ...look, updatedAt: Math.max(Date.now(), m.updatedAt + 1) });
+  return enqueue(async () => {
+    const m = matches.get(id);
+    if (!m) return;
+    await save({ ...m, ...look, updatedAt: Math.max(Date.now(), m.updatedAt + 1) });
+  });
 }
 
 /**
@@ -232,54 +339,62 @@ export function sequenceProblem(setup: MatchSetup, events: readonly MatchEvent[]
  * and the reason is returned.
  */
 export async function editEvent(id: string, index: number, next: MatchEvent | null): Promise<string | null> {
-  const m = matches.get(id);
-  if (!m) return 'Match not found.';
-  if (index < 0 || index >= m.events.length) return 'Ball not found.';
-  const events = [...m.events];
-  const times = timesOf(m);
-  if (next) events[index] = next;
-  else {
-    events.splice(index, 1);
-    times.splice(index, 1);
-  }
-  const problem = sequenceProblem(m.setup, events);
-  if (problem) return `This change is not possible: ${problem}`;
-  await save({ ...m, events, times, updatedAt: Math.max(Date.now(), m.updatedAt + 1) });
-  return null;
+  return enqueue(async () => {
+    const m = matches.get(id);
+    if (!m) return 'Match not found.';
+    if (index < 0 || index >= m.events.length) return 'Ball not found.';
+    const events = [...m.events];
+    const times = timesOf(m);
+    if (next) events[index] = next;
+    else {
+      events.splice(index, 1);
+      times.splice(index, 1);
+    }
+    const problem = sequenceProblem(m.setup, events);
+    if (problem) return `This change is not possible: ${problem}`;
+    await save({ ...m, events, times, updatedAt: Math.max(Date.now(), m.updatedAt + 1) });
+    return null;
+  });
 }
 
 /** Changes the overs of a match already started; never fewer than are already bowled. */
 export async function setOvers(id: string, overs: number): Promise<string | null> {
-  const m = matches.get(id);
-  if (!m) return 'Match not found.';
-  if (!Number.isInteger(overs) || overs < 1 || overs > 100) return 'Overs must be 1 to 100.';
-  const setup = { ...m.setup, overs };
-  const bpo = setup.rules.ballsPerOver;
-  const most = Math.max(0, ...stateOf(m).innings.map((inn) => inn.legalBalls));
-  if (most > overs * bpo) return `${String(Math.ceil(most / bpo))} overs are already bowled. It cannot be less.`;
-  const problem = sequenceProblem(setup, m.events);
-  if (problem) return `Overs not changed: ${problem}`;
-  await save({ ...m, setup, updatedAt: Math.max(Date.now(), m.updatedAt + 1) });
-  return null;
+  return enqueue(async () => {
+    const m = matches.get(id);
+    if (!m) return 'Match not found.';
+    if (!Number.isInteger(overs) || overs < 1 || overs > 100) return 'Overs must be 1 to 100.';
+    const setup = { ...m.setup, overs };
+    const bpo = setup.rules.ballsPerOver;
+    const most = Math.max(0, ...stateOf(m).innings.map((inn) => inn.legalBalls));
+    if (most > overs * bpo) return `${String(Math.ceil(most / bpo))} overs are already bowled. It cannot be less.`;
+    const problem = sequenceProblem(setup, m.events);
+    if (problem) return `Overs not changed: ${problem}`;
+    await save({ ...m, setup, updatedAt: Math.max(Date.now(), m.updatedAt + 1) });
+    return null;
+  });
 }
 
 /** A recording of the match started (or stopped) on this phone. */
 export async function noteRecording(id: string, path: string, at: number, state: 'started' | 'stopped'): Promise<void> {
-  const m = matches.get(id);
-  if (!m || !path) return;
-  const now = m.recordings ?? [];
-  const list = state === 'started' ? [...now, { path, start: at }] : now.map((x) => (x.path === path ? { ...x, end: at } : x));
-  await save({ ...m, recordings: list });
+  return enqueue(async () => {
+    const m = matches.get(id);
+    if (!m || !path) return;
+    const now = m.recordings ?? [];
+    const list = state === 'started' ? [...now, { path, start: at }] : now.map((x) => (x.path === path ? { ...x, end: at } : x));
+    await save({ ...m, recordings: list });
+  });
 }
 
 /** Turns a second phone on (with this phone's part) or off for a match. */
 export async function setTeam(id: string, team: StoredMatch['team'] | null): Promise<void> {
-  const m = matches.get(id);
-  if (!m) return;
-  const next: StoredMatch = { ...m, updatedAt: Math.max(Date.now(), m.updatedAt + 1) };
-  if (team) next.team = team;
-  else delete next.team;
-  await save(next);
+  return enqueue(async () => {
+    const m = matches.get(id);
+    if (!m) return;
+    const next: StoredMatch = { ...m, updatedAt: Math.max(Date.now(), m.updatedAt + 1) };
+    if (team) next.team = team;
+    else delete next.team;
+    await save(next);
+  });
 }
 
 /** For code outside React that follows the matches (the owner's helper link). */
@@ -292,27 +407,62 @@ export function allMatches(): StoredMatch[] {
   return [...matches.values()];
 }
 
+/**
+ * Adds already-validated matches from a backup. Unlike save(), this does not broadcast:
+ * an imported match must not go live or open MQTT publishers just because it was restored.
+ * Callers must validate with isUsable() first; records already here are never overwritten.
+ */
+export async function importStoredMatches(records: StoredMatch[]): Promise<void> {
+  for (const m of records) {
+    if (matches.has(m.setup.id)) continue;
+    // A backup made by an older build may carry a pasted remote logo URL.
+    sanitizeSetupLogos(m.setup);
+    matches.set(m.setup.id, m);
+    emit();
+    await persist(m);
+  }
+}
+
 /** Where the match is live on video now (or empty when the live ends); goes to viewers too. */
 export async function setWatch(id: string, watch: [string, string]): Promise<void> {
-  const m = matches.get(id);
-  if (!m || (m.watch?.[0] === watch[0] && m.watch?.[1] === watch[1])) return;
-  await save({ ...m, watch, updatedAt: Math.max(Date.now(), m.updatedAt + 1) });
+  return enqueue(async () => {
+    const m = matches.get(id);
+    if (!m || (m.watch?.[0] === watch[0] && m.watch?.[1] === watch[1])) return;
+    await save({ ...m, watch, updatedAt: Math.max(Date.now(), m.updatedAt + 1) });
+  });
 }
 
 /** Saves or clears the active YouTube/Facebook broadcast session for resuming on the same link. */
 export async function setLiveSession(id: string, liveSession: StoredMatch['liveSession'] | null): Promise<void> {
-  const m = matches.get(id);
-  if (!m) return;
-  const next: StoredMatch = { ...m, updatedAt: Math.max(Date.now(), m.updatedAt + 1) };
-  if (liveSession && (liveSession.yt || liveSession.fb)) next.liveSession = liveSession;
-  else delete next.liveSession;
-  await save(next);
+  return enqueue(async () => {
+    const m = matches.get(id);
+    if (!m) return;
+    const next: StoredMatch = { ...m, updatedAt: Math.max(Date.now(), m.updatedAt + 1) };
+    if (liveSession && (liveSession.yt || liveSession.fb)) next.liveSession = liveSession;
+    else delete next.liveSession;
+    await save(next);
+  });
 }
 
 export async function deleteMatch(id: string): Promise<void> {
+  // The live code is needed to clear the broker after the record is gone — and the
+  // publisher is in-memory only: a finished match (broadcast already retired it) or any
+  // match after an app restart has no publisher left, so one is created just for the clear.
+  const liveCode = matches.get(id)?.liveCode;
   matches.delete(id);
-  publishers.get(id)?.card(null);
-  publishers.get(id)?.close();
+  // Clear both retained copies before closing: the public card and the live snapshot itself.
+  // Clearing only the card left a deleted match's whole scoreboard viewable by its live code.
+  let p = publishers.get(id);
+  if (!p && liveCode) p = new LivePublisher(liveCode);
+  // A publisher still flushing a finished match's final state is superseded by the delete:
+  // its stale snapshot must not be re-sent after the clears.
+  retiring.get(id)?.close();
+  retiring.delete(id);
+  p?.card(null);
+  p?.clearState();
+  // Not close(): that discards the queue, so an offline delete's clears would never go out.
+  // closeAfterFlush() waits for a connection (or a short grace timeout) and then closes.
+  p?.closeAfterFlush();
   publishers.delete(id);
   emit();
   await AsyncStorage.removeItem(keyFor(id));
@@ -323,20 +473,22 @@ export async function deleteMatch(id: string): Promise<void> {
  * Fix a name or add a late player during a match. Ids never change, so every ball already
  * recorded stays with the right person; a player cannot be removed once added.
  */
-export async function updatePlayers(id: string, team: 0 | 1, players: Array<{ id: string | null; name: string }>): Promise<string | null> {
-  const m = matches.get(id);
-  if (!m) return 'Match not found.';
-  const cleaned = players.map((p) => ({ ...p, name: p.name.trim() })).filter((p) => p.name || p.id);
-  if (cleaned.some((p) => !p.name)) return 'Every player needs a name.';
-  const lower = cleaned.map((p) => p.name.toLowerCase());
-  if (new Set(lower).size !== lower.length) return 'Two players have the same name.';
-  const existing = m.setup.teams[team].players;
-  if (existing.some((e) => !cleaned.find((p) => p.id === e.id))) return 'A player cannot be removed.';
-  const next = cleaned.map((p) => ({ id: p.id ?? `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`, name: p.name }));
-  const problem = rosterChangeProblem(m.setup, m.events, team, next);
-  if (problem) return problem;
-  const teams = [...m.setup.teams] as typeof m.setup.teams;
-  teams[team] = { ...teams[team], players: next };
-  await save({ ...m, setup: { ...m.setup, teams }, updatedAt: Math.max(Date.now(), m.updatedAt + 1) });
-  return null;
+export async function updatePlayers(id: string, team: 0 | 1, players: { id: string | null; name: string }[]): Promise<string | null> {
+  return enqueue(async () => {
+    const m = matches.get(id);
+    if (!m) return 'Match not found.';
+    const cleaned = players.map((p) => ({ ...p, name: p.name.trim() })).filter((p) => p.name || p.id);
+    if (cleaned.some((p) => !p.name)) return 'Every player needs a name.';
+    const lower = cleaned.map((p) => p.name.toLowerCase());
+    if (new Set(lower).size !== lower.length) return 'Two players have the same name.';
+    const existing = m.setup.teams[team].players;
+    if (existing.some((e) => !cleaned.find((p) => p.id === e.id))) return 'A player cannot be removed.';
+    const next = cleaned.map((p) => ({ id: p.id ?? newUid(), name: p.name }));
+    const problem = rosterChangeProblem(m.setup, m.events, team, next);
+    if (problem) return problem;
+    const teams = [...m.setup.teams] as typeof m.setup.teams;
+    teams[team] = { ...teams[team], players: next };
+    await save({ ...m, setup: { ...m.setup, teams }, updatedAt: Math.max(Date.now(), m.updatedAt + 1) });
+    return null;
+  });
 }

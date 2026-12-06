@@ -45,9 +45,10 @@ describe('score bar on the stream', () => {
     expect(scoreModel(st, 'classic', ['#1e7a4c', '#2563a8']).banner).toBe('Need 7 off 6');
   });
 
-  it('a retirement is shown in the over but not celebrated', () => {
+  it('a retirement is not a ball: the last ball stays the one before it, and nothing is celebrated', () => {
     const st = play([open, ball(1), ball(0, { wicket: { kind: 'retired', out: 'A1' } })]);
-    expect(lastBall(st)?.label).toBe('Ret');
+    expect(lastBall(st)?.label).toBe('1');
+    expect(deliveries(st)).toBe(1);
     expect(celebrationFor(lastBall(st), P)).toBeNull();
   });
 });

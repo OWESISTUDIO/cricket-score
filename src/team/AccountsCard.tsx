@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Modal, View } from 'react-native';
 import { connectFacebook, connectYouTube, disconnectFacebook, disconnectYouTube, facebookSaved, youTubeAccount } from '@/accounts/auth';
-import { accountText } from '@/accounts/errors';
-import type { FbTarget } from '@/accounts/facebookApi';
+import { accountText, AccountError } from '@/accounts/errors';
+import { isFbTargetExpired, type FbTarget } from '@/accounts/facebookApi';
 import { loadPlan, savePlan, type LivePlan } from '@/accounts/plan';
 import { LiveSetup } from '@/camera/LiveSetup';
 import { loadStreamKeys, saveStreamKeys, type StreamKeys } from '@/store/streamKeys';
@@ -25,7 +25,10 @@ export function AccountsGroup() {
 
   useEffect(() => {
     void youTubeAccount().then(setYt);
-    void facebookSaved().then(setFb);
+    void facebookSaved().then((list) => {
+      setFb(list);
+      if (list.some(isFbTargetExpired)) setNote(accountText('Facebook', new AccountError('expired')));
+    });
     void loadStreamKeys().then(async (k) => {
       setKeys(k);
       setPlan(await loadPlan({ youtube: !!k.youtube.trim(), facebook: !!k.facebook.trim() }));
@@ -66,7 +69,11 @@ export function AccountsGroup() {
           colour="#1877F2"
           title="Facebook"
           sub={fb.length ? fb.map((t) => t.name).join(', ') : 'Not connected'}
-          right={action('fb', fb.length > 0, () => void run('fb', async () => setFb((await connectFacebook()) ?? [])), () => void run('fb', async () => {
+          right={action('fb', fb.length > 0, () => void run('fb', async () => {
+            const result = await connectFacebook();
+            setFb(result?.targets ?? []);
+            if (result?.pagesError) setNote(accountText('Facebook', result.pagesError));
+          }), () => void run('fb', async () => {
             await disconnectFacebook();
             setFb([]);
           }))}

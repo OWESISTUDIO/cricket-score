@@ -10,6 +10,9 @@ export const GOOGLE = {
   scopes: ['https://www.googleapis.com/auth/youtube'],
 };
 
+/** Facebook Graph API version, used by every Meta URL in the app — bump in one place when Meta retires it. */
+export const META_GRAPH_VERSION = 'v22.0';
+
 export const META = {
   appId: '1442839851358172',
   /**
@@ -18,7 +21,9 @@ export const META = {
    */
   configId: '1699376455041152',
   scopes: ['public_profile', 'publish_video', 'pages_show_list', 'pages_read_engagement', 'pages_manage_posts'],
-  graph: 'https://graph.facebook.com/v22.0',
+  graph: `https://graph.facebook.com/${META_GRAPH_VERSION}`,
+  /** Facebook login dialog, versioned the same way as the Graph API. */
+  dialog: `https://www.facebook.com/${META_GRAPH_VERSION}/dialog/oauth`,
 };
 
 /** Where a person finds their own stream key, for the stream-key route. */

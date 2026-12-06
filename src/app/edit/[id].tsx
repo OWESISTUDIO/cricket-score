@@ -67,7 +67,7 @@ export default function EditMatch() {
       </Card>
 
       <Card style={{ marginBottom: space(3) }}>
-        <Pressable onPress={() => router.push({ pathname: '/players/[id]', params: { id: match.setup.id } })} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Players" onPress={() => router.push({ pathname: '/players/[id]', params: { id: match.setup.id } })} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <Ionicons name="people" size={22} color={c.primary} />
           <View style={{ flex: 1 }}>
             <Text style={{ fontWeight: '800', fontSize: 17 }}>Players</Text>
@@ -91,7 +91,7 @@ export default function EditMatch() {
           const ev = match.events[index];
           if (!ev || ev.type !== 'ball') return null;
           return (
-            <Pressable key={b.id} onPress={() => setEditing({ index, ev, over: b.over, ...(b.mark.batter ? { batter: b.mark.batter } : {}) })} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: radius.md, backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, opacity: pressed ? 0.7 : 1 })}>
+            <Pressable accessibilityRole="button" accessibilityLabel={`Edit ball ${b.over}`} key={b.id} onPress={() => setEditing({ index, ev, over: b.over, ...(b.mark.batter ? { batter: b.mark.batter } : {}) })} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: radius.md, backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, opacity: pressed ? 0.7 : 1 })}>
               <Text style={{ fontWeight: '800', width: 44, color: c.muted }}>{b.over}</Text>
               <View style={{ minWidth: 40, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, backgroundColor: b.mark.kind === 'wicket' ? c.danger : b.mark.kind === 'six' || b.mark.kind === 'four' ? c.primary : c.surface2, alignItems: 'center' }}>
                 <Text style={{ fontWeight: '800', color: b.mark.kind === 'wicket' || b.mark.kind === 'six' || b.mark.kind === 'four' ? '#FFF' : c.text }}>{b.mark.label}</Text>

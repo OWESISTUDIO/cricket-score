@@ -33,7 +33,7 @@ const fromB64url = (s: string): Uint8Array => {
   return Uint8Array.from(bin, (ch) => ch.charCodeAt(0));
 };
 
-/** A short, readable code for this phone, e.g. "K7PQ-2MXR-9D". */
+/** A short, readable code for this phone, e.g. "AB12-CD34-EF". */
 export async function deviceCode(): Promise<string> {
   let id = '';
   try {

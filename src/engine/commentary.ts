@@ -1,3 +1,4 @@
+import { oversText } from './replay';
 import type { BallMark, MatchState } from './types';
 
 /**
@@ -27,23 +28,49 @@ function line(b: BallMark, bat: string, bowl: string, n: number): string {
   }
 }
 
-export function commentary(state: MatchState, limit = 12): Array<{ over: string; text: string; kind: BallMark['kind'] }> {
+export function commentary(state: MatchState, limit = 12): { over: string; text: string; kind: BallMark['kind'] }[] {
   const names = new Map(state.setup.teams.flatMap((t) => t.players.map((p) => [p.id, p.name] as const)));
-  const out: Array<{ over: string; text: string; kind: BallMark['kind'] }> = [];
-  for (let ii = state.innings.length - 1; ii >= 0 && out.length < limit; ii--) {
-    const inn = state.innings[ii];
-    if (!inn) continue;
+  const bat = (id: string | undefined) => names.get(id ?? '') ?? 'Batter';
+  const bowl = (id: string | undefined) => names.get(id ?? '') ?? 'Bowler';
+  const bpo = state.setup.rules.ballsPerOver;
+  // Collected oldest first, then reversed. A retirement is not a ball, so it has no mark to
+  // hang a line on: it is placed from the fall of wickets, just after the last delivery
+  // bowled before it. `sort` orders by time (higher = later in the match).
+  const items: { sort: number; over: string; text: string; kind: BallMark['kind'] }[] = [];
+  state.innings.forEach((inn, ii) => {
     const overs = [...inn.overs, inn.thisOver];
-    for (let o = overs.length - 1; o >= 0 && out.length < limit; o--) {
-      const balls = overs[o] ?? [];
-      let legal = balls.filter((b) => b.legal).length;
-      for (let i = balls.length - 1; i >= 0 && out.length < limit; i--) {
-        const b = balls[i];
-        if (!b) continue;
-        const ballNo = b.legal ? legal-- : legal + 1;
-        out.push({ over: `${String(o)}.${String(ballNo)}`, text: line(b, names.get(b.batter ?? '') ?? 'Batter', names.get(b.bowler ?? '') ?? 'Bowler', o * 7 + i), kind: b.kind });
+    overs.forEach((balls, o) => {
+      let legal = 0;
+      balls.forEach((b, i) => {
+        if (b.legal) legal += 1;
+        const ballNo = b.legal ? legal : legal + 1;
+        items.push({ sort: ii * 1000000 + o * 10000 + i, over: `${String(o)}.${String(ballNo)}`, text: line(b, bat(b.batter), bowl(b.bowler), o * 7 + i), kind: b.kind });
+      });
+    });
+    // The card alone cannot tell a retirement: the batter may have returned and been out
+    // again, or be batting again — the fall of wickets carries the dismissal.
+    for (const f of inn.fallOfWickets) {
+      if (f.dismissal !== 'retired') continue;
+      const overNo = Math.floor(f.balls / bpo);
+      const target = f.balls % bpo;
+      const marks = overs[overNo] ?? [];
+      let legal = 0;
+      let pos = -1; // index of the last delivery bowled before the retirement
+      for (let i = 0; i < marks.length; i++) {
+        if (marks[i]?.legal) legal += 1;
+        if (legal <= target) pos = i;
+        else break;
       }
+      items.push({
+        sort: ii * 1000000 + overNo * 10000 + pos + 0.5,
+        over: oversText(f.balls, bpo),
+        text: `${bat(f.player)} retires.`,
+        kind: 'wicket',
+      });
     }
-  }
-  return out;
+  });
+  return items
+    .sort((a, b) => b.sort - a.sort)
+    .slice(0, limit)
+    .map(({ over, text, kind }) => ({ over, text, kind }));
 }

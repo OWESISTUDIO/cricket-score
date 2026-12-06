@@ -12,6 +12,7 @@ import { prepareLive, resumePrepared, serializeSessions } from '@/accounts/prepa
 import type { LiveSession } from '@/accounts/youtubeApi';
 import { deliveries, momentFor, scoreModel } from '@/design/scoreModel';
 import { liveUrl } from '@/live/links';
+import { useTeamChat } from '@/live/teamChat';
 import { ScoringPanel, type ScoreActions } from '@/scoring/ScoringPanel';
 import { setVoicePrefs, useVoiceCommentary, useVoicePrefs } from '@/scoring/Voice';
 import { usePro } from '@/pro/license';
@@ -20,6 +21,7 @@ import { getMatch, noteRecording, setLiveSession, setWatch as saveWatch, stateOf
 import { loadStreamKeys, saveStreamKeys, type StreamKeys } from '@/store/streamKeys';
 import { joinCode, type CamOrder, type CameraAdCatalog } from '@/team/protocol';
 import { registerLocalCamera, useCamState } from '@/team/host';
+import { TeamChatPanel } from '@/team/TeamChatPanel';
 import { Choices, Group, Row, RowButton, Toggle } from '@/ui/SettingsKit';
 import { Text, TextInput } from '@/ui/Text';
 import { useColors } from '@/ui/tokens';
@@ -124,6 +126,13 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   // The last 4 / 6 / wicket: when it was scored and how it looks, for the replay wipe.
   const lastMoment = useRef<{ at: number; label: string; colour: string; accent: string; sub: string; how: string } | null>(null);
   const pro = usePro();
+  // Private team chat with the scorer: its own MQTT topic, never on the stream.
+  const chat = useTeamChat(match.liveCode, 'camera');
+  const { markRead } = chat;
+  const [chatOpen, setChatOpen] = useState(false);
+  useEffect(() => {
+    if (chatOpen) markRead();
+  }, [chatOpen, markRead]);
   const askReplay = () => {
     if (!remote && !pro.active) {
       router.push('/pro' as never);
@@ -140,9 +149,17 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   }, []);
   // Two-finger pinch on the picture: any level between 1x and the camera's most (1.3x, 2.7x…).
   const zoomNow = useRef(zoom);
-  zoomNow.current = zoom;
+  // The pinch handler reads the latest zoom through this ref; sync it after render.
+  useEffect(() => {
+    zoomNow.current = zoom;
+  }, [zoom]);
   const pinch = useRef<{ d0: number; z0: number } | null>(null);
   const lastSent = useRef(0);
+  // The handlers below only run on touch (pinch / tap); the useMemo factory only creates them
+  // once. The ref reads and Date.now() calls inside are event-time, never render-time. The
+  // manual memoization is intentional — the responder must be created once — and the compiler
+  // cannot preserve it because the handlers legitimately close over refs.
+  /* eslint-disable react-hooks/refs, react-hooks/purity, react-hooks/preserve-manual-memoization */
   const pinchResponder = useMemo(
     () =>
       PanResponder.create({
@@ -183,6 +200,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
       }),
     [],
   );
+  /* eslint-enable react-hooks/refs, react-hooks/purity, react-hooks/preserve-manual-memoization */
   const graphicTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const showGraphic = (g: Graphic | null, seconds?: number) => {
     if (graphicTimer.current) clearTimeout(graphicTimer.current);
@@ -195,6 +213,9 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   useEffect(() => {
     if (localCameraMatch) return registerLocalCamera(localCameraMatch);
   }, [localCameraMatch]);
+  // Each local-control delivery is a new command; applying it (replay, graphic, ad, slate,
+  // ticker) is intentional sync of external state, once per delivery.
+  /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     if (!localCameraMatch || !localControl) return;
     if (localControl.replayStopAt) stopReplay();
@@ -215,7 +236,12 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   // Each delivery is a new command. A score render must not replay it.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [localCameraMatch, localControl]);
+  /* eslint-enable react-hooks/set-state-in-effect */
   // Remote controls sent from the owner's "sirf scoring" phone (replay, scorecard/graphics, break slate, ticker).
+  // Each cam object is a new command; applying it is intentional sync of external state, once
+  // per delivery. The helpers (askReplay and friends) are recreated every render by design, so
+  // they stay out of the dependency array — adding them would re-apply the commands on each render.
+  /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     const cam = remote?.cam;
     if (!cam) return;
@@ -243,7 +269,9 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
     if (cam.ticker) {
       setTicker({ tickerOn: cam.ticker.on, tickerText: cam.ticker.text, tickerPos: cam.ticker.pos });
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- askReplay is intentionally not a dep (see above).
   }, [remote?.cam, adsState.ads]);
+  /* eslint-enable react-hooks/set-state-in-effect */
   // The addresses the stream is sent to, fixed when "Live" is pressed (accounts make new ones).
   const [liveUrls, setLiveUrls] = useState<[string, string]>(['', '']);
   const [watch, setWatch] = useState<[string, string]>(['', '']);
@@ -257,10 +285,12 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   const [dest, setDest] = useState<Record<Dest, DestState>>({ youtube: 'off', facebook: 'off' });
   const streamStates = useRef<Record<Dest, DestState>>({ youtube: 'off', facebook: 'off' });
   const [message, setMessage] = useState<string | null>(null);
-  const onAdImageError = useCallback(() => {
+  // Plain function, not useCallback: the compiler cannot preserve a manual memoization here,
+  // and it auto-memoizes the handler itself when it compiles this component.
+  const onAdImageError = () => {
     setActiveBroadcastAd(null);
     setMessage('Could not load this sponsor image.');
-  }, []);
+  };
 
   function updateDestinations(next: Record<Dest, DestState>) {
     streamStates.current = next;
@@ -299,8 +329,14 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   // The camera starts only once the screen has really turned the chosen way (it used to start
   // mid-turn and stay the wrong shape); if a phone will not turn, it starts anyway after a moment.
   const [waited, setWaited] = useState(false);
-  useEffect(() => {
+  // When the way round changes, the camera waits again for the screen to turn. Adjusted while
+  // rendering on the way change; the effect below only runs the timer.
+  const [prevWay, setPrevWay] = useState(way);
+  if (prevWay !== way) {
+    setPrevWay(way);
     setWaited(false);
+  }
+  useEffect(() => {
     const t = setTimeout(() => setWaited(true), 2500);
     return () => clearTimeout(t);
   }, [way]);
@@ -360,6 +396,9 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   }, [count, state, model.palette]);
 
   const camOrder = remote?.cam ?? null;
+  // Orders from the owner's phone (go live / stop, stream addresses, notes). Applying each
+  // new transport is intentional sync of external state, once per delivery.
+  /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     if (!camOrder) return;
     const transport = JSON.stringify([camOrder.transportAt, camOrder.live, camOrder.urls]);
@@ -378,7 +417,8 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
       connectedOnce.current = false;
       setStreaming(false);
     }
-  }, [camOrder]);
+  }, [camOrder, streaming]);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   useEffect(() => {
     void loadStreamKeys().then(async (k) => {
@@ -496,6 +536,10 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   const [liveSince, setLiveSince] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const isLive = streaming && (dest.youtube === 'live' || dest.facebook === 'live');
+  // The live clock starts when the stream goes live and resets when it stops. The setState
+  // calls run only on the isLive flip, not on every render — and the start time has to come
+  // from Date.now() at that moment, so it cannot be adjusted while rendering instead.
+  /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     if (!isLive) {
       setLiveSince(null);
@@ -505,6 +549,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
     const tick = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(tick);
   }, [isLive]);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   // Leaving the camera: the whole match into the gallery, when that is switched on.
   const saveFullRef = useRef(false);
@@ -519,6 +564,18 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
     };
   }, [match.setup.id]);
 
+  // The video frame on screen, from the window size and the chosen way round. The tap handler
+  // reads it through videoRef; this has to live above the early return so the sync effect is
+  // not called conditionally.
+  const W = winW;
+  const H = winH;
+  const aspect = upright ? 9 / 16 : 16 / 9;
+  const video = useMemo(() => (W / H > aspect ? { w: H * aspect, h: H, x: (W - H * aspect) / 2, y: 0 } : { w: W, h: W / aspect, x: 0, y: (H - W / aspect) / 2 }), [W, H, aspect]);
+  // The tap handler reads the video frame through this ref; sync it after render.
+  useEffect(() => {
+    videoRef.current = video;
+  }, [video]);
+
   if (!granted) {
     return (
       <Center>
@@ -532,16 +589,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   // Instant replay on: the camera records by itself while it is open.
   const recordOnly = !remote && pro.active && (plan?.record ?? true);
   const on = (d: Dest) => (remote ? !!(camOrder?.urls[d === 'youtube' ? 0 : 1]) : !!plan && plan[d] !== 'off');
-  const dot = (d: Dest) => {
-    const s = dest[d];
-    return s === 'live' ? '#2EE07A' : s === 'connecting' || s === 'retrying' ? '#FFC93C' : s === 'failed' ? '#FF5A5A' : 'rgba(255,255,255,0.45)';
-  };
   const panelSide = !upright;
-  const W = winW;
-  const H = winH;
-  const aspect = upright ? 9 / 16 : 16 / 9;
-  const video = W / H > aspect ? { w: H * aspect, h: H, x: (W - H * aspect) / 2, y: 0 } : { w: W, h: W / aspect, x: 0, y: (H - W / aspect) / 2 };
-  videoRef.current = video;
 
   // ---- status of each platform: one clear chip each, tap for the reason or to set it up ----
   type ChipState = { text: string; colour: string };
@@ -649,6 +697,17 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   const renderSettingsTool = () => <Tool icon="settings-sharp" label="Settings" onPress={() => setSettings(true)} />;
   const renderGraphicsTool = () => <Tool icon="easel" label="Graphics" tone={graphic ? RED : undefined} onPress={() => setGraphicsOpen(true)} />;
   const renderScoreTool = () => <Tool icon="create" label="Score" onPress={() => setScoring(true)} />;
+  /** Chat with the scorer: a dot (and count) when unread lines are waiting. */
+  const renderChatTool = () => (
+    <View style={{ alignItems: 'center' }}>
+      <Tool icon="chatbubbles" label="Chat" active={chatOpen} onPress={() => setChatOpen((v) => !v)} />
+      {chat.unread > 0 && !chatOpen ? (
+        <View style={{ position: 'absolute', top: -2, right: 2, minWidth: 16, height: 16, borderRadius: 8, backgroundColor: RED, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}>
+          <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 10 }}>{chat.unread > 9 ? '9+' : String(chat.unread)}</Text>
+        </View>
+      ) : null}
+    </View>
+  );
   const teamCode = match.team ? joinCode(match.liveCode, match.team.secret) : '';
   const activeAd = adsState.breakSlate ? null : adsState.ads.find((ad) => ad.id === adsState.activeAdId);
 
@@ -867,6 +926,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
               {renderReplayTool()}
               {renderLiveButton()}
               {renderScoreTool()}
+              {renderChatTool()}
             </View>
           ) : null}
         </>
@@ -892,6 +952,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
               {renderLiveButton()}
               {renderReplayTool()}
               {renderScoreTool()}
+              {renderChatTool()}
             </ScrollView>
           ) : null}
         </>
@@ -1008,7 +1069,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
               <TextInput
                 value={adsState.tickerText}
                 onChangeText={(t) => setTicker({ tickerText: t })}
-                placeholder="Live cricket match kelye rabta karen: 03214929041"
+                placeholder="Live cricket match"
                 placeholderTextColor="#8A8A93"
                 style={{ borderWidth: 1, borderColor: '#D6D4CC', borderRadius: 10, padding: 10, fontSize: 13, color: '#111', backgroundColor: '#FAF9F5' }}
               />
@@ -1063,6 +1124,11 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
             );
           })}
         </Group>
+      </Sheet>
+
+      {/* Private team chat with the scorer — app UI only, never on the stream. */}
+      <Sheet visible={chatOpen} title="Team chat — scorer" onClose={() => setChatOpen(false)}>
+        <TeamChatPanel chat={chat} active={chatOpen} />
       </Sheet>
 
       <Sheet visible={settings} title="Live settings" onClose={() => setSettings(false)}>
@@ -1259,10 +1325,12 @@ async function saveFullVideo(matchId: string): Promise<void> {
   const m = getMatch(matchId);
   const pieces = (m?.recordings ?? []).filter((r) => r.end && r.end > r.start);
   if (!m || !pieces.length) return;
-  const plan = pieces.map((r) => ({ path: r.path, segments: [[0, (r.end ?? r.start) - r.start]] as Array<[number, number]> }));
+  const plan = pieces.map((r) => ({ path: r.path, segments: [[0, (r.end ?? r.start) - r.start]] as [number, number][] }));
   const first = pieces[0]?.path ?? '';
   const dir = first.slice(0, first.lastIndexOf('/'));
   const out = await makeHighlightsMany(plan, `${dir}/full-match-${String(Date.now())}.mp4`);
   const perm = await MediaLibrary.requestPermissionsAsync(true).catch(() => null);
-  if (perm?.granted) await MediaLibrary.saveToLibraryAsync(`file://${out}`);
+  // saveToLibraryAsync was removed from the main entry in expo-media-library 58 (it throws);
+  // Asset.create is the replacement.
+  if (perm?.granted) await MediaLibrary.Asset.create(`file://${out}`);
 }

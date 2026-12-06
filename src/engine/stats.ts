@@ -1,8 +1,16 @@
 import type { MatchState } from './types';
 
 /**
- * Career numbers across every match on this phone. Players are matched by name (ignoring case
- * and extra spaces) because each match has its own player ids.
+ * Career numbers across every match on this phone.
+ *
+ * Identity is the known weak spot, kept name-based on purpose so old matches (which have no
+ * stable player ids — every match mints its own) still add up. Players are grouped by
+ * (team name, player name): two "Ahmed"s on opposing teams in the same match stay separate,
+ * and the same name on the same-named team still merges across matches, as before. That is
+ * not real identity — the same person on a renamed team splits, and two different players
+ * who share a name AND a team still merge. Fixing that properly needs a stable player id
+ * carried across matches, which is a product decision plus a migration of saved matches,
+ * and is out of scope here.
  */
 export interface PlayerStats {
   name: string;
@@ -23,11 +31,13 @@ export interface PlayerStats {
 }
 
 const key = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
+/** One player on one side: the team name is part of the identity, so same-name players on opposing teams never merge. */
+const playerKey = (teamName: string, name: string) => `${key(teamName)}\n${key(name)}`;
 
 export function playerStats(states: readonly MatchState[]): PlayerStats[] {
   const all = new Map<string, PlayerStats>();
-  const get = (name: string): PlayerStats => {
-    const k = key(name);
+  const get = (teamName: string, name: string): PlayerStats => {
+    const k = playerKey(teamName, name);
     let s = all.get(k);
     if (!s) {
       s = { name: name.trim(), matches: 0, innings: 0, runs: 0, balls: 0, fours: 0, sixes: 0, outs: 0, highest: 0, highestNotOut: false, wickets: 0, ballsBowled: 0, runsConceded: 0, bestWickets: 0, bestRuns: -1 };
@@ -39,12 +49,16 @@ export function playerStats(states: readonly MatchState[]): PlayerStats[] {
   for (const st of states) {
     const names = new Map(st.setup.teams.flatMap((t) => t.players.map((p) => [p.id, p.name] as const)));
     const played = new Set<string>();
+    // Best bowling is judged per match, so both innings of the same match are added up first.
+    const matchBowling = new Map<string, { wickets: number; runs: number }>();
     for (const inn of st.innings) {
+      const battingTeam = st.setup.teams[inn.batting]?.name ?? '';
+      const bowlingTeam = st.setup.teams[inn.batting === 0 ? 1 : 0]?.name ?? '';
       for (const b of inn.batters) {
         const n = names.get(b.player);
         if (!n) continue;
-        const s = get(n);
-        played.add(key(n));
+        const s = get(battingTeam, n);
+        played.add(playerKey(battingTeam, n));
         s.innings += 1;
         s.runs += b.runs;
         s.balls += b.balls;
@@ -59,16 +73,24 @@ export function playerStats(states: readonly MatchState[]): PlayerStats[] {
       for (const b of inn.bowlers) {
         const n = names.get(b.player);
         if (!n) continue;
-        const s = get(n);
-        played.add(key(n));
+        const s = get(bowlingTeam, n);
+        played.add(playerKey(bowlingTeam, n));
         s.wickets += b.wickets;
         s.ballsBowled += b.balls;
         s.runsConceded += b.runs;
-        // bestRuns -1 means no spell recorded yet.
-        if (s.bestRuns < 0 || b.wickets > s.bestWickets || (b.wickets === s.bestWickets && b.runs < s.bestRuns)) {
-          s.bestWickets = b.wickets;
-          s.bestRuns = b.runs;
-        }
+        const agg = matchBowling.get(playerKey(bowlingTeam, n)) ?? { wickets: 0, runs: 0 };
+        agg.wickets += b.wickets;
+        agg.runs += b.runs;
+        matchBowling.set(playerKey(bowlingTeam, n), agg);
+      }
+    }
+    for (const [k, agg] of matchBowling) {
+      const s = all.get(k);
+      if (!s) continue;
+      // bestRuns -1 means no spell recorded yet.
+      if (s.bestRuns < 0 || agg.wickets > s.bestWickets || (agg.wickets === s.bestWickets && agg.runs < s.bestRuns)) {
+        s.bestWickets = agg.wickets;
+        s.bestRuns = agg.runs;
       }
     }
     for (const k of played) {
@@ -79,6 +101,7 @@ export function playerStats(states: readonly MatchState[]): PlayerStats[] {
   return [...all.values()];
 }
 
-export const battingAverage = (s: PlayerStats) => (s.outs ? s.runs / s.outs : s.runs);
+/** No dismissals yet means no average — null, not the runs total (which reads like an average). */
+export const battingAverage = (s: PlayerStats): number | null => (s.outs ? s.runs / s.outs : null);
 export const strikeRate = (s: PlayerStats) => (s.balls ? (s.runs * 100) / s.balls : 0);
 export const economy = (s: PlayerStats, ballsPerOver = 6) => (s.ballsBowled ? (s.runsConceded * ballsPerOver) / s.ballsBowled : 0);

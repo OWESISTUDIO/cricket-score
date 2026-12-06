@@ -31,7 +31,7 @@ export function CommentaryFeed({ setup, events }: { setup: MatchSetup; events: r
         <Row key={it.id} it={it} c={c} />
       ))}
       {items.length > shown ? (
-        <Pressable onPress={() => setShown((n) => n + PAGE)} style={{ padding: space(4), alignItems: 'center', borderTopWidth: 1, borderTopColor: c.line }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Show more" onPress={() => setShown((n) => n + PAGE)} style={{ padding: space(4), alignItems: 'center', borderTopWidth: 1, borderTopColor: c.line }}>
           <Text style={{ color: c.primary, fontWeight: '800' }}>Show more ({items.length - shown})</Text>
         </Pressable>
       ) : null}

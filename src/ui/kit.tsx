@@ -5,6 +5,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { readableOn } from '@/design/themes';
+import { sanitizeLogoUrl } from '@/team/teamLogo';
 import { BottomNav, SideRail, useWide, type Tab } from './Nav';
 import { Text, TextInput } from './Text';
 import { radius, space, useColors } from './tokens';
@@ -116,7 +117,7 @@ export function Button({
   const fg = { primary: c.onPrimary, secondary: c.text, danger: readableOn(c.danger), ghost: c.primary }[tone];
   const off = disabled === true || busy;
   return (
-    <Pressable
+    <Pressable accessibilityLabel={title}
       accessibilityRole="button"
       accessibilityState={{ disabled: off, busy }}
       disabled={off}
@@ -176,7 +177,7 @@ export function Choice<T extends string | number>({
   value,
   onChange,
 }: {
-  options: Array<{ value: T; label: string }>;
+  options: { value: T; label: string }[];
   value: T;
   onChange: (v: T) => void;
 }) {
@@ -186,7 +187,7 @@ export function Choice<T extends string | number>({
       {options.map((o) => {
         const on = o.value === value;
         return (
-          <Pressable
+          <Pressable accessibilityLabel={o.label}
             key={String(o.value)}
             accessibilityRole="radio"
             accessibilityState={{ selected: on }}
@@ -269,15 +270,21 @@ export function TeamDot({ name, colour, size = 40, logoUrl }: { name: string; co
     .slice(0, 2)
     .map((w) => w[0]?.toUpperCase() ?? '')
     .join('');
+  // Only a gallery-picked local logo is ever shown: a remote URL (e.g. from a spoofed
+  // snapshot) is treated as no logo, never fetched. A stored file that is gone (a backup
+  // restored on another phone carries the URI, not the file) falls back to the initials.
+  const logo = sanitizeLogoUrl(logoUrl);
+  const [failedFor, setFailedFor] = useState<string | null>(null);
+  const showLogo = !!logo && failedFor !== logo;
   return (
     <View style={{ width: size, height: size, borderRadius: size / 2, overflow: 'hidden', backgroundColor: colour, alignItems: 'center', justifyContent: 'center' }}>
-      {logoUrl ? <Image source={{ uri: logoUrl }} style={{ width: size, height: size }} contentFit="cover" /> : <Text style={{ color: readableOn(colour), fontWeight: '800', fontSize: size * 0.36 }}>{initials || '?'}</Text>}
+      {showLogo && logo ? <Image source={{ uri: logo }} onError={() => setFailedFor(logo)} style={{ width: size, height: size }} contentFit="cover" /> : <Text style={{ color: readableOn(colour), fontWeight: '800', fontSize: size * 0.36 }}>{initials || '?'}</Text>}
     </View>
   );
 }
 
 /** Pill tabs: Overview / Scorecard / Commentary. */
-export function Segmented<T extends string>({ options, value, onChange }: { options: Array<{ value: T; label: string }>; value: T; onChange: (v: T) => void }) {
+export function Segmented<T extends string>({ options, value, onChange }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void }) {
   const c = useColors();
   return (
     // One track with the choice lit inside it; labels always stay on one line.
@@ -285,7 +292,7 @@ export function Segmented<T extends string>({ options, value, onChange }: { opti
       {options.map((o) => {
         const on = o.value === value;
         return (
-          <Pressable
+          <Pressable accessibilityLabel={o.label}
             key={o.value}
             accessibilityRole="tab"
             accessibilityState={{ selected: on }}

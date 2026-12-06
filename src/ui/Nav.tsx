@@ -9,7 +9,7 @@ import { radius, space, useColors } from './tokens';
 
 export type Tab = 'home' | 'matches' | 'tournaments' | 'players' | 'settings';
 
-const TABS: Array<{ id: Tab; label: string; icon: keyof typeof Ionicons.glyphMap; on: keyof typeof Ionicons.glyphMap; href: string }> = [
+const TABS: { id: Tab; label: string; icon: keyof typeof Ionicons.glyphMap; on: keyof typeof Ionicons.glyphMap; href: string }[] = [
   { id: 'home', label: 'Home', icon: 'home-outline', on: 'home', href: '/' },
   { id: 'matches', label: 'Matches', icon: 'baseball-outline', on: 'baseball', href: '/matches' },
   { id: 'tournaments', label: 'Tournaments', icon: 'trophy-outline', on: 'trophy', href: '/tournaments' },
@@ -33,7 +33,7 @@ export function BottomNav({ active }: { active: Tab }) {
   const item = (t: (typeof TABS)[number]) => {
     const on = t.id === active;
     return (
-      <Squish key={t.id} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => !on && (t.id === 'settings' ? router.push(t.href as never) : go(t.href))} box={{ flex: 1 }} style={{ alignItems: 'center', paddingVertical: 8 }}>
+      <Squish accessibilityLabel={t.label} key={t.id} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => !on && (t.id === 'settings' ? router.push(t.href as never) : go(t.href))} box={{ flex: 1 }} style={{ alignItems: 'center', paddingVertical: 8 }}>
         <View style={{ width: 40, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.primarySoft : 'transparent' }}>
           <Ionicons name={on ? t.on : t.icon} size={20} color={on ? c.primary : c.muted} />
         </View>
@@ -82,7 +82,7 @@ export function SideRail({ active }: { active: Tab }) {
   return (
     <View style={{ width: 232, paddingVertical: space(6), paddingHorizontal: space(4), gap: space(2), borderRightWidth: 1, borderRightColor: c.line }}>
       <Brand />
-      <Pressable
+      <Pressable accessibilityRole="button" accessibilityLabel="New match"
         onPress={() => router.push('/new')}
         style={({ pressed }) => ({ marginTop: space(6), marginBottom: space(4), flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: c.primary, borderRadius: radius.pill, paddingVertical: 12, paddingHorizontal: 18, opacity: pressed ? 0.9 : 1 })}
       >
@@ -92,7 +92,7 @@ export function SideRail({ active }: { active: Tab }) {
       {TABS.map((t) => {
         const on = t.id === active;
         return (
-          <Pressable
+          <Pressable accessibilityRole="button" accessibilityLabel={t.label}
             key={t.id}
             onPress={() => !on && go(t.href)}
             style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11, paddingHorizontal: 14, borderRadius: radius.md, backgroundColor: on ? c.primarySoft : 'transparent' }}

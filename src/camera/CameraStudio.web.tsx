@@ -5,15 +5,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { Text, TextInput } from '@/ui/Text';
 import { deliveries, momentFor, scoreModel, type Moment } from '@/design/scoreModel';
+import { useTeamChat } from '@/live/teamChat';
 import { ScoringPanel } from '@/scoring/ScoringPanel';
+import { TeamChatPanel } from '@/team/TeamChatPanel';
 import { stateOf, type StoredMatch } from '@/store/matches';
 import { drawCelebration, drawScore, FRAME } from './drawScore';
+import { OverlayCapture } from './OverlayCapture';
+import { readRelay, saveRelay } from './relay';
 
 /** Full HD out; everything is drawn in FRAME (1280×720) units and scaled up, so it stays sharp. */
 const OUT = { w: 1920, h: 1080 };
 const K = OUT.w / FRAME.w;
-import { OverlayCapture } from './OverlayCapture';
-import { readRelay, saveRelay } from './relay';
 
 type LiveStatus =
   | { kind: 'off' }
@@ -40,9 +42,31 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
   const state = useMemo(() => stateOf(match), [match]);
   const model = useMemo(() => scoreModel(state, match.designId, match.teamColours), [state, match.designId, match.teamColours]);
   const modelRef = useRef(model);
-  modelRef.current = model;
+  // The paint loop reads the latest scoreboard through this ref; sync it after render.
+  useEffect(() => {
+    modelRef.current = model;
+  }, [model]);
   // The scoreboard picture in the match's design (same as the app); drawn over the camera.
   const overlayImg = useRef<HTMLImageElement | null>(null);
+  // The batting side's logo for the canvas fallback below: the PNG above is the normal path,
+  // but when it is missing drawScore paints the bar itself, and it needs the image loaded.
+  // Only a local logo ever reaches the model, so this never fetches a remote URL.
+  const logoImg = useRef<HTMLImageElement | null>(null);
+  useEffect(() => {
+    const uri = model.team.logo;
+    if (!uri) {
+      logoImg.current = null;
+      return;
+    }
+    const img = new Image();
+    img.onload = () => {
+      logoImg.current = img;
+    };
+    img.onerror = () => {
+      logoImg.current = null;
+    };
+    img.src = uri;
+  }, [model.team.logo]);
   const onImage = useCallback((uri: string | null) => {
     if (!uri) {
       overlayImg.current = null;
@@ -59,6 +83,13 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
   const [scoring, setScoring] = useState(true);
   const [relay, setRelay] = useState(readRelay);
   const [askRelay, setAskRelay] = useState(false);
+  // Private team chat with the scorer: its own MQTT topic, never on the stream.
+  const chat = useTeamChat(match.liveCode, 'camera');
+  const { markRead } = chat;
+  const [chatOpen, setChatOpen] = useState(false);
+  useEffect(() => {
+    if (chatOpen) markRead();
+  }, [chatOpen, markRead]);
   const [landscape, setLandscape] = useState(() => window.innerWidth > window.innerHeight);
 
   // Celebration: started whenever a new 4 / 6 / wicket is recorded (never on undo).
@@ -79,10 +110,14 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
-  // Camera (re)starts when the facing side changes.
+  // Camera (re)starts when the facing side changes; a failed start clears when it changes.
+  const [prevFacing, setPrevFacing] = useState(facing);
+  if (prevFacing !== facing) {
+    setPrevFacing(facing);
+    setCameraError(null);
+  }
   useEffect(() => {
     let cancelled = false;
-    setCameraError(null);
     navigator.mediaDevices
       .getUserMedia({ video: { facingMode: facing, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: true })
       .then((stream) => {
@@ -136,7 +171,7 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
         ctx.drawImage(v, (FRAME.w - w) / 2, (FRAME.h - h) / 2, w, h);
       }
       if (overlayImg.current) ctx.drawImage(overlayImg.current, 0, 0, FRAME.w, FRAME.h);
-      else drawScore(ctx, modelRef.current);
+      else drawScore(ctx, modelRef.current, logoImg.current);
       const c = celebration.current;
       if (c) {
         const t = (now - c.start) / CELEBRATE_MS;
@@ -257,6 +292,7 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
           </Text>
         </View>
         <View style={{ flex: 1 }} />
+        <Ctl label={chat.unread > 0 && !chatOpen ? `Chat (${String(chat.unread)})` : 'Chat'} onPress={() => setChatOpen((v) => !v)} />
         <Ctl label="⟲ Camera" onPress={() => setFacing((f) => (f === 'environment' ? 'user' : 'environment'))} />
         {live ? <Ctl label="■ Stop live" tone="#FF3B30" onPress={stopLive} /> : <Ctl label="● Go live" tone="#1E7A4C" onPress={startLive} />}
       </View>
@@ -274,6 +310,16 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
       ) : null}
 
       {/* Scoring drawer: the stream keeps running underneath. */}
+      {chatOpen ? (
+        <View style={{ position: 'absolute', left: 14, bottom: 18, width: 340, maxWidth: '92%', maxHeight: '62%', backgroundColor: 'rgba(12,20,17,0.95)', borderRadius: 16, padding: 12 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
+            <Text style={{ color: '#ECF3EE', fontWeight: '900', fontSize: 16, flex: 1 }}>Team chat — scorer</Text>
+            <Ctl label="✕" onPress={() => setChatOpen(false)} />
+          </View>
+          <TeamChatPanel chat={chat} active={chatOpen} />
+        </View>
+      ) : null}
+
       {scoring ? (
         <View style={{ position: 'absolute', ...panelStyle, backgroundColor: 'rgba(12,20,17,0.93)', borderTopLeftRadius: 20, borderTopRightRadius: landscape ? 0 : 20, borderBottomLeftRadius: landscape ? 20 : 0 }}>
           <ScrollView contentContainerStyle={{ padding: 14, gap: 10 }}>

@@ -47,10 +47,12 @@ export function Squish({ children, style, box, scaleTo = 0.95, ...rest }: Pressa
       {...rest}
       style={box}
       onPressIn={(e) => {
+        // eslint-disable-next-line react-hooks/immutability -- Reanimated shared value: assigning .value in a press handler is the documented way to drive the animation.
         s.value = withSpring(scaleTo, { damping: 15, stiffness: 400 });
         rest.onPressIn?.(e);
       }}
       onPressOut={(e) => {
+        // eslint-disable-next-line react-hooks/immutability -- Reanimated shared value: assigning .value in a press handler is the documented way to drive the animation.
         s.value = withSpring(1, { damping: 12, stiffness: 300 });
         rest.onPressOut?.(e);
       }}

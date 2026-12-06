@@ -1,16 +1,15 @@
 import { Ionicons } from '@expo/vector-icons';
 import { type ReactNode, useRef, useState } from 'react';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Alert, Modal, Platform, Pressable, ScrollView, Vibration, View } from 'react-native';
 import { Text } from '@/ui/Text';
 import type { DismissalKind, Extra, MatchEvent, MatchState, NoBallRunsFrom, PlayerId } from '@/engine/types';
 import { readableOn } from '@/design/themes';
-import { record, undo, type StoredMatch } from '@/store/matches';
+import { record, undo, usePersistError, type StoredMatch } from '@/store/matches';
 import { Button, Choice, Label } from '@/ui/kit';
 import { ResultCard } from './ResultCard';
 import { radius, space, useColors, type Colors } from '@/ui/tokens';
 
-const DISMISSALS: Array<{ value: DismissalKind; label: string }> = [
+const DISMISSALS: { value: DismissalKind; label: string }[] = [
   { value: 'bowled', label: 'Bowled' },
   { value: 'caught', label: 'Caught' },
   { value: 'lbw', label: 'LBW' },
@@ -43,6 +42,8 @@ export function ScoringPanel({ match, state, compact, actions }: { match: Stored
   const c = useColors();
   const [sheet, setSheet] = useState<Sheet>(null);
   const [message, setMessage] = useState<string | null>(null);
+  // Stays on screen until a later save succeeds: the last ball may not be on this phone.
+  const persistError = usePersistError();
   // The ball just undone, so a stray tap on Undo can be put back in one touch.
   const [undone, setUndone] = useState<MatchEvent | null>(null);
   const names = new Map(match.setup.teams.flatMap((t) => t.players.map((p) => [p.id, p.name] as const)));
@@ -75,7 +76,7 @@ export function ScoringPanel({ match, state, compact, actions }: { match: Stored
     main = (
       <PickOne
         title="New batter"
-        players={batting.players.filter((p) => !inn.order.includes(p.id)).map((p) => p.id)}
+        players={batting.players.filter((p) => !inn.order.includes(p.id) || inn.batters.find((b) => b.player === p.id)?.out?.kind === 'retired').map((p) => p.id)}
         name={name}
         askStrike={!!inn.striker || !!inn.nonStriker}
         onPick={(p, onStrike) => send({ type: 'batter', player: p, onStrike })}
@@ -108,7 +109,7 @@ export function ScoringPanel({ match, state, compact, actions }: { match: Stored
       {undone ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(3), backgroundColor: c.surface2, borderRadius: radius.md, padding: space(3) }}>
           <Text style={{ flex: 1, color: c.text }}>Last ball undone.</Text>
-          <Pressable
+          <Pressable accessibilityLabel="Redo"
             accessibilityRole="button"
             hitSlop={8}
             onPress={async () => {
@@ -119,6 +120,11 @@ export function ScoringPanel({ match, state, compact, actions }: { match: Stored
           >
             <Text style={{ color: c.primary, fontWeight: '800' }}>Redo</Text>
           </Pressable>
+        </View>
+      ) : null}
+      {persistError ? (
+        <View style={{ backgroundColor: c.dangerSoft, borderRadius: radius.md, padding: space(3) }}>
+          <Text style={{ color: c.danger, fontWeight: '700', textAlign: 'center' }}>{persistError}</Text>
         </View>
       ) : null}
       {message ? (
@@ -243,7 +249,7 @@ function BottomSheet({ open, onClose, title, children }: { open: boolean; onClos
   const c = useColors();
   return (
     <Modal visible={open} transparent animationType="slide" onRequestClose={onClose} supportedOrientations={['portrait', 'landscape']}>
-      <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)' }} onPress={onClose} />
+      <Pressable accessibilityRole="button" accessibilityLabel="Close" style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)' }} onPress={onClose} />
       {/* At most most of the screen tall, and scrolling inside, so the last choices are reachable. */}
       <View style={{ backgroundColor: c.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: '88%', maxWidth: 720, width: '100%', alignSelf: 'center' }}>
         <ScrollView contentContainerStyle={{ padding: space(5), paddingBottom: space(8), gap: space(3) }} keyboardShouldPersistTaps="handled">
@@ -374,7 +380,7 @@ function WicketSheet({
 }
 
 /** Players as a tidy two-column list: number and name on one line, one tap each. */
-function PlayerGrid({ players, value, onPick, exclude }: { players: Array<{ id: PlayerId; name: string }>; value?: string; onPick: (id: PlayerId) => void; exclude?: string[] }) {
+function PlayerGrid({ players, value, onPick, exclude }: { players: { id: PlayerId; name: string }[]; value?: string; onPick: (id: PlayerId) => void; exclude?: string[] }) {
   const c = useColors();
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 8 }}>
@@ -461,7 +467,7 @@ function PickOpeners({ state, onDone }: { state: MatchState; onDone: (e: MatchEv
 
   const picked = (label: string, id: string, clear: () => void) =>
     id ? (
-      <Pressable onPress={clear} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6, paddingHorizontal: 12, borderRadius: radius.pill, backgroundColor: c.primarySoft }}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${label} ${nameOf(id)}`} onPress={clear} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6, paddingHorizontal: 12, borderRadius: radius.pill, backgroundColor: c.primarySoft }}>
         <Text style={{ color: c.muted, fontSize: 12 }}>{label}</Text>
         <Text style={{ color: c.primary, fontWeight: '700', fontSize: 13 }}>{nameOf(id)}</Text>
         <Ionicons name="close" size={14} color={c.primary} />
@@ -516,7 +522,7 @@ function PickOpeners({ state, onDone }: { state: MatchState; onDone: (e: MatchEv
                     {nameOf(id)}
                   </Text>
                 </View>
-                <Pressable onPress={change} hitSlop={8}>
+                <Pressable accessibilityRole="button" accessibilityLabel={`Change ${role}`} onPress={change} hitSlop={8}>
                   <Text style={{ color: c.primary, fontWeight: '700' }}>Change</Text>
                 </Pressable>
               </View>

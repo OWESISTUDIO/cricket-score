@@ -15,7 +15,7 @@ type Fetch = typeof fetch;
 const YT = 'https://www.googleapis.com/youtube/v3';
 
 function youTubeError(status: number, body: unknown): AccountError {
-  const err = (body as { error?: { errors?: Array<{ reason?: string }>; message?: string } } | null)?.error;
+  const err = (body as { error?: { errors?: { reason?: string }[]; message?: string } } | null)?.error;
   const reason = err?.errors?.[0]?.reason ?? '';
   if (status === 401) return new AccountError('expired', reason);
   if (/liveStreamingNotEnabled|livePermissionBlocked|insufficientLivePermissions|liveBroadcastNotEnabled/i.test(reason)) return new AccountError('not-enabled', reason);
@@ -34,9 +34,23 @@ async function call<T>(f: Fetch, token: string, method: string, path: string, bo
   return json as T;
 }
 
+/** Deletes a broadcast left behind when a later step of starting it failed. */
+export async function deleteYouTubeBroadcast(id: string, token: string, f: Fetch = fetch): Promise<void> {
+  await call(f, token, 'DELETE', `/liveBroadcasts?id=${encodeURIComponent(id)}`);
+}
+
+/** Deletes a stream left behind when binding it to its broadcast failed. */
+export async function deleteYouTubeStream(id: string, token: string, f: Fetch = fetch): Promise<void> {
+  await call(f, token, 'DELETE', `/liveStreams?id=${encodeURIComponent(id)}`);
+}
+
+type CreatedStream = { id: string; cdn: { ingestionInfo: { ingestionAddress: string; streamName: string } } };
+
 /**
  * Makes a broadcast on the signed-in channel, a stream for it, binds the two and returns the
- * RTMP address. The broadcast starts when video arrives and is ended explicitly.
+ * RTMP address. The broadcast starts when video arrives and is ended explicitly. If making the
+ * stream or binding fails, what was already made is deleted (best effort, stream first) so a
+ * retry does not leave empty broadcasts on the channel; the original failure is still thrown.
  */
 export async function startYouTube(token: string, opts: { title: string; privacy: Privacy }, f: Fetch = fetch): Promise<LiveSession> {
   const title = opts.title.trim().slice(0, 100) || 'Cricket live';
@@ -45,14 +59,21 @@ export async function startYouTube(token: string, opts: { title: string; privacy
     status: { privacyStatus: opts.privacy, selfDeclaredMadeForKids: false },
     contentDetails: { enableAutoStart: true, enableAutoStop: false, latencyPreference: 'low', monitorStream: { enableMonitorStream: false } },
   });
-  const stream = await call<{ id: string; cdn: { ingestionInfo: { ingestionAddress: string; streamName: string } } }>(
-    f,
-    token,
-    'POST',
-    '/liveStreams?part=snippet,cdn,contentDetails',
-    { snippet: { title }, cdn: { ingestionType: 'rtmp', resolution: 'variable', frameRate: 'variable' }, contentDetails: { isReusable: false } },
-  );
-  await call(f, token, 'POST', `/liveBroadcasts/bind?id=${encodeURIComponent(broadcast.id)}&part=id,contentDetails&streamId=${encodeURIComponent(stream.id)}`);
+  let stream: CreatedStream | undefined;
+  try {
+    stream = await call<CreatedStream>(
+      f,
+      token,
+      'POST',
+      '/liveStreams?part=snippet,cdn,contentDetails',
+      { snippet: { title }, cdn: { ingestionType: 'rtmp', resolution: 'variable', frameRate: 'variable' }, contentDetails: { isReusable: false } },
+    );
+    await call(f, token, 'POST', `/liveBroadcasts/bind?id=${encodeURIComponent(broadcast.id)}&part=id,contentDetails&streamId=${encodeURIComponent(stream.id)}`);
+  } catch (e) {
+    if (stream) await deleteYouTubeStream(stream.id, token, f).catch(() => undefined);
+    await deleteYouTubeBroadcast(broadcast.id, token, f).catch(() => undefined);
+    throw e;
+  }
   const info = stream.cdn.ingestionInfo;
   const url = `${info.ingestionAddress.replace(/\/$/, '')}/${info.streamName}`;
   const watchUrl = `https://youtu.be/${broadcast.id}`;

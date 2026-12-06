@@ -106,7 +106,7 @@ export default function ProScreen() {
       ) : null}
 
       {pro.active ? (
-        <Pressable onPress={() => void Share.share({ message })} style={{ alignSelf: 'center', padding: 8 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Share phone code" onPress={() => void Share.share({ message })} style={{ alignSelf: 'center', padding: 8 }}>
           <Text style={{ color: c.muted }}>Phone code: {pro.device}</Text>
         </Pressable>
       ) : null}

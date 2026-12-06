@@ -57,6 +57,27 @@ describe('loading saved matches', () => {
   });
 });
 
+describe('creating a tournament', () => {
+  it('rejects an empty name, one team, blank or duplicate team names, and overs outside 1-100', async () => {
+    const store = await import('../src/store/tournaments');
+    await expect(store.createTournament('Cup', 5, ['A'])).rejects.toThrow(/at least two teams/);
+    await expect(store.createTournament('Cup', 5, ['A', ' ', 'B'])).rejects.toThrow(/name/);
+    await expect(store.createTournament('Cup', 5, ['A', 'a'])).rejects.toThrow(/different/);
+    await expect(store.createTournament('Cup', 5, ['A', ' A  ', 'B'])).rejects.toThrow(/different/);
+    await expect(store.createTournament('Cup', 0, ['A', 'B'])).rejects.toThrow(/Overs/);
+    await expect(store.createTournament('Cup', 101, ['A', 'B'])).rejects.toThrow(/Overs/);
+    await expect(store.createTournament('  ', 5, ['A', 'B'])).rejects.toThrow(/name/);
+  });
+
+  it('creates a round robin for valid teams', async () => {
+    const store = await import('../src/store/tournaments');
+    const t = await store.createTournament('Cup', 5, ['Alpha', 'Beta', 'Gamma']);
+    expect(t.teams).toHaveLength(3);
+    expect(t.fixtures).toHaveLength(3);
+    expect(t.overs).toBe(5);
+  });
+});
+
 describe('loading saved tournaments', () => {
   it('sets unreadable data aside instead of letting the next save erase it', async () => {
     disk.set('cwm:tournaments', '{broken');

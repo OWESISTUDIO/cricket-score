@@ -6,22 +6,24 @@ import { battingFirstAfter } from '@/engine/summary';
 import { useState } from 'react';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Image } from 'expo-image';
-import { Pressable, View } from 'react-native';
+import { Alert, Pressable, View } from 'react-native';
 import { Text } from '@/ui/Text';
 import { DEFAULT_RULES, type MatchSetup, type TeamSetup } from '@/engine/types';
 import { DesignPicker } from '@/design/DesignPicker';
-import { readableOn } from '@/design/themes';
-import { DESIGNS, TEAM_COLOURS } from '@/design/themes';
+import { readableOn , DESIGNS, TEAM_COLOURS } from '@/design/themes';
 import { TossCoin } from '@/scoring/TossCoin';
 import { ColorPicker } from '@/ui/ColorPicker';
 import { createMatch, setTeam, useMatches } from '@/store/matches';
 import { getRandomBytes } from 'expo-crypto';
 import { newSecret } from '@/team/protocol';
+import { pickTeamLogo } from '@/team/logoPicker';
+import { sanitizeLogoUrl } from '@/team/teamLogo';
+import { newUid } from '@/live/random';
 import { Button, Card, Field, Label, Screen } from '@/ui/kit';
-import { Choices, Group, Row, Toggle as RowToggle } from '@/ui/SettingsKit';
+import { Group, Row, Toggle as RowToggle } from '@/ui/SettingsKit';
 import { radius, space, useColors } from '@/ui/tokens';
 
-const uid = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+const uid = newUid;
 
 /** "Lahore Qalandars" → "LQ"; one word → first three letters. */
 function shortName(name: string): string {
@@ -65,13 +67,14 @@ export default function NewMatch() {
   const [phones, setPhones] = useState<'one' | 'both' | 'score'>('one');
   const [isPublic, setIsPublic] = useState(true);
   const [showPlayers, setShowPlayers] = useState<[boolean, boolean]>([false, false]);
-  const [showRules, setShowRules] = useState(false);
   const last = useMatches()[0];
   const fillFromLast = () => {
     if (!last) return;
     const f = formFromMatch(last);
     setNames(f.names);
-    setLogos([last.setup.teams[0].logoUrl ?? '', last.setup.teams[1].logoUrl ?? '']);
+    // A legacy last match may carry a pasted remote logo URL: only a local
+    // gallery logo is carried forward, anything else starts empty.
+    setLogos([sanitizeLogoUrl(last.setup.teams[0].logoUrl) ?? '', sanitizeLogoUrl(last.setup.teams[1].logoUrl) ?? '']);
     setPlayers(f.players);
     setCount(f.count);
     setOvers(f.overs);
@@ -106,7 +109,7 @@ export default function NewMatch() {
       buildTeam(names[0] ?? '', players[0] ?? '', count, 'Team A'),
       buildTeam(names[1] ?? '', players[1] ?? '', count, 'Team B'),
     ];
-    teams.forEach((team, i) => { const logoUrl = logos[i]?.trim(); if (logoUrl) team.logoUrl = logoUrl; });
+    teams.forEach((team, i) => { const logoUrl = sanitizeLogoUrl(logos[i]); if (logoUrl) team.logoUrl = logoUrl; });
     const setup: MatchSetup = {
       id: uid(),
       title: `${teams[0].name} vs ${teams[1].name}`,
@@ -124,10 +127,19 @@ export default function NewMatch() {
   const teamStep = (i: 0 | 1) => {
     const fallback = i === 0 ? 'Team A' : 'Team B';
     const shown = names[i]?.trim() || fallback;
+    // Logos only ever come from the gallery picker, so this is always a local
+    // image URI — but a legacy value is still checked before it is shown.
+    const logo = sanitizeLogoUrl(logos[i]);
+    const pickLogo = async () => {
+      const res = await pickTeamLogo();
+      if (res.ok) setLogos((all) => all.map((v, k) => (k === i ? res.uri : v)));
+      else if (res.reason === 'denied') Alert.alert('Gallery permission', 'Allow gallery access in the phone settings to choose a team logo.');
+      else if (res.reason === 'failed') Alert.alert('Could not pick a logo', 'Try again.');
+    };
     return (
       <View style={{ gap: space(4) }}>
         {i === 0 && last ? (
-          <Pressable onPress={fillFromLast} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'center', paddingVertical: 8, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: pressed ? c.surface2 : c.surface, borderWidth: 1, borderColor: c.line })}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Use same teams as last match" onPress={fillFromLast} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'center', paddingVertical: 8, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: pressed ? c.surface2 : c.surface, borderWidth: 1, borderColor: c.line })}>
             <Ionicons name="refresh" size={16} color={c.primary} />
             <Text style={{ fontWeight: '600', fontSize: 13 }}>
               Same as last match ({last.setup.teams[0].short} vs {last.setup.teams[1].short})
@@ -137,11 +149,23 @@ export default function NewMatch() {
         {/* The team as it will look: its badge in its colour. */}
         <View style={{ alignItems: 'center', gap: 8, paddingVertical: space(2) }}>
           <View style={{ width: 92, height: 92, borderRadius: 46, overflow: 'hidden', backgroundColor: colours[i], alignItems: 'center', justifyContent: 'center', borderWidth: 4, borderColor: c.surface, shadowColor: colours[i], shadowOpacity: 0.45, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 8 }}>
-            {logos[i] ? <Image source={{ uri: logos[i] }} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : <Text style={{ color: readableOn(colours[i]), fontWeight: '900', fontSize: 28, letterSpacing: 1 }}>{shortName(shown)}</Text>}
+            {logo ? <Image source={{ uri: logo }} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : <Text style={{ color: readableOn(colours[i]), fontWeight: '900', fontSize: 28, letterSpacing: 1 }}>{shortName(shown)}</Text>}
           </View>
           <Text style={{ fontWeight: '800', fontSize: 20 }} numberOfLines={1}>
             {shown}
           </Text>
+          {/* Logos come from the gallery only — there is no link field anywhere. */}
+          <Pressable accessibilityRole="button" accessibilityLabel={`Choose logo for ${shown} from gallery`} onPress={() => void pickLogo()} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: pressed ? c.surface2 : c.surface, borderWidth: 1, borderColor: c.line })}>
+            <Ionicons name="image-outline" size={16} color={c.primary} />
+            <Text style={{ fontWeight: '600', fontSize: 13 }}>{logo ? 'Change logo from gallery' : 'Choose logo from gallery'}</Text>
+          </Pressable>
+          {logo ? (
+            <Pressable accessibilityRole="button" accessibilityLabel={`Remove logo for ${shown}`} onPress={() => setLogos((all) => all.map((v, k) => (k === i ? '' : v)))} hitSlop={8}>
+              <Text style={{ color: c.danger, fontWeight: '700', fontSize: 13 }}>Remove logo</Text>
+            </Pressable>
+          ) : (
+            <Text style={{ color: c.muted, fontSize: 12 }}>Optional — shows on the score bar and the live stream.</Text>
+          )}
         </View>
         <Card style={{ gap: space(1) }}>
           <Field
@@ -151,12 +175,11 @@ export default function NewMatch() {
             onChangeText={(t) => setNames((all) => all.map((v, k) => (k === i ? t : v)))}
             error={tried && i === 1 ? errors.team : undefined}
           />
-          <Field label="Team logo image URL (optional)" placeholder="https://…/team-logo.png" value={logos[i] ?? ''} onChangeText={(url) => setLogos((all) => all.map((v, k) => k === i ? url : v))} autoCapitalize="none" keyboardType="url" />
           <Label>Colour</Label>
           <ColorPicker value={colours[i]} presets={TEAM_COLOURS} onChange={(col) => setColours((cur) => (i === 0 ? [col, cur[1]] : [cur[0], col]))} />
         </Card>
         <Card style={{ gap: space(2) }}>
-          <Pressable onPress={() => setShowPlayers((s) => (i === 0 ? [!s[0], s[1]] : [s[0], !s[1]]))} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Players for team ${i + 1}`} onPress={() => setShowPlayers((s) => (i === 0 ? [!s[0], s[1]] : [s[0], !s[1]]))} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <Ionicons name="people" size={20} color={c.primary} />
             <View style={{ flex: 1 }}>
               <Text style={{ fontWeight: '700' }}>Players</Text>
@@ -220,7 +243,7 @@ export default function NewMatch() {
                   {OVERS.map((o) => {
                     const on = overs === o;
                     return (
-                      <Pressable key={o} onPress={() => setOvers(o)} style={{ width: 52, height: 46, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: on ? c.primary : c.surface2 }}>
+                      <Pressable accessibilityRole="button" accessibilityLabel={`${o} overs`} key={o} onPress={() => setOvers(o)} style={{ width: 52, height: 46, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: on ? c.primary : c.surface2 }}>
                         <Text style={{ color: on ? c.onPrimary : c.text, fontWeight: '800', fontSize: 16 }}>{o}</Text>
                       </Pressable>
                     );
@@ -255,7 +278,7 @@ export default function NewMatch() {
           <View style={{ gap: space(4) }}>
             {!tossDone ? (
               <>
-                <Pressable onPress={() => setTossOpen(true)} style={({ pressed }) => ({ alignItems: 'center', gap: 10, paddingVertical: space(5), transform: [{ scale: pressed ? 0.97 : 1 }] })}>
+                <Pressable accessibilityRole="button" accessibilityLabel="Toss the coin" onPress={() => setTossOpen(true)} style={({ pressed }) => ({ alignItems: 'center', gap: 10, paddingVertical: space(5), transform: [{ scale: pressed ? 0.97 : 1 }] })}>
                   <LinearGradient colors={['#FFE08A', '#F2B705', '#B8860B']} start={{ x: 0.2, y: 0 }} end={{ x: 0.8, y: 1 }} style={{ width: 132, height: 132, borderRadius: 66, alignItems: 'center', justifyContent: 'center', borderWidth: 5, borderColor: '#FFF3C4', shadowColor: '#B8860B', shadowOpacity: 0.5, shadowRadius: 18, shadowOffset: { width: 0, height: 10 }, elevation: 10 }}>
                     <Text style={{ color: '#7A5A00', fontWeight: '900', fontSize: 30 }}>TOSS</Text>
                   </LinearGradient>
@@ -263,7 +286,7 @@ export default function NewMatch() {
                   <Text style={{ color: c.muted, fontSize: 13 }}>The winner then picks bat or bowl</Text>
                 </Pressable>
                 {manualToss === 'off' ? (
-                  <Pressable onPress={() => setManualToss('winner')} style={{ alignSelf: 'center', padding: 8 }}>
+                  <Pressable accessibilityRole="button" accessibilityLabel="Set toss manually" onPress={() => setManualToss('winner')} style={{ alignSelf: 'center', padding: 8 }}>
                     <Text style={{ color: c.primary, fontWeight: '700' }}>Toss done on the ground? Set it</Text>
                   </Pressable>
                 ) : (
@@ -272,7 +295,7 @@ export default function NewMatch() {
                     <View style={{ flexDirection: 'row', gap: space(3) }}>
                       {manualToss === 'winner'
                         ? ([0, 1] as const).map((i) => (
-                            <Pressable key={i} onPress={() => { setTossWinner(i); setManualToss('choice'); }} style={({ pressed }) => ({ flex: 1, alignItems: 'center', gap: 8, padding: space(4), borderRadius: radius.lg, borderWidth: 1, borderColor: c.line, backgroundColor: pressed ? c.surface2 : c.surface })}>
+                            <Pressable accessibilityRole="button" accessibilityLabel={`Toss winner: ${teamName(i)}`} key={i} onPress={() => { setTossWinner(i); setManualToss('choice'); }} style={({ pressed }) => ({ flex: 1, alignItems: 'center', gap: 8, padding: space(4), borderRadius: radius.lg, borderWidth: 1, borderColor: c.line, backgroundColor: pressed ? c.surface2 : c.surface })}>
                               <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: colours[i], alignItems: 'center', justifyContent: 'center' }}>
                                 <Text style={{ color: readableOn(colours[i]), fontWeight: '900' }}>{shortName(teamName(i))}</Text>
                               </View>
@@ -282,7 +305,7 @@ export default function NewMatch() {
                             </Pressable>
                           ))
                         : (['bat', 'bowl'] as const).map((v) => (
-                            <Pressable key={v} onPress={() => { setTossChose(v); setTossDone(true); setManualToss('off'); }} style={({ pressed }) => ({ flex: 1, alignItems: 'center', gap: 6, paddingVertical: space(4), borderRadius: radius.lg, borderWidth: 2, borderColor: colours[tossWinner], backgroundColor: pressed ? c.surface2 : c.surface })}>
+                            <Pressable accessibilityRole="button" accessibilityLabel={v === 'bat' ? 'Bat first' : 'Bowl first'} key={v} onPress={() => { setTossChose(v); setTossDone(true); setManualToss('off'); }} style={({ pressed }) => ({ flex: 1, alignItems: 'center', gap: 6, paddingVertical: space(4), borderRadius: radius.lg, borderWidth: 2, borderColor: colours[tossWinner], backgroundColor: pressed ? c.surface2 : c.surface })}>
                               <Ionicons name={v === 'bat' ? 'baseball' : 'ellipse'} size={22} color={colours[tossWinner]} />
                               <Text style={{ fontWeight: '800' }}>{v === 'bat' ? 'Bat' : 'Bowl'}</Text>
                             </Pressable>
@@ -303,7 +326,7 @@ export default function NewMatch() {
                 <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                   <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: colours[battingFirst] }} />
                   <Text style={{ flex: 1, fontWeight: '700' }}>{teamName(battingFirst)} bat first</Text>
-                  <Pressable onPress={() => { setTossDone(false); setManualToss('off'); }} hitSlop={8}>
+                  <Pressable accessibilityRole="button" accessibilityLabel="Toss again" onPress={() => { setTossDone(false); setManualToss('off'); }} hitSlop={8}>
                     <Text style={{ color: c.primary, fontWeight: '700' }}>Toss again</Text>
                   </Pressable>
                 </Card>

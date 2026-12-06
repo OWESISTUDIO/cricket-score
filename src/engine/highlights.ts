@@ -41,7 +41,7 @@ export function highlights(setup: MatchSetup, events: readonly MatchEvent[]): Mo
   const name = (id: string | undefined) => names.get(id ?? '') ?? 'Player';
   const bpo = setup.rules.ballsPerOver;
   const out: Moment[] = [];
-  const prev: Array<Snap | undefined> = [];
+  const prev: (Snap | undefined)[] = [];
   let hadResult = false;
 
   const check = (cur: InningsState, was: Snap | undefined, k: number) => {
@@ -51,7 +51,7 @@ export function highlights(setup: MatchSetup, events: readonly MatchEvent[]): Mo
       const m = lastMark(cur);
       if (m?.kind === 'six') add('six', 'Six', `${name(m.batter)} hits ${name(m.bowler)} for six.`);
       if (m?.kind === 'four') add('four', 'Four', `${name(m.batter)} hits ${name(m.bowler)} for four.`);
-      if (m?.kind === 'wicket') {
+      if (m?.kind === 'wicket' && m?.dismissal !== 'retired') {
         const fell = cur.batters.find((b) => b.out && !was?.batters.get(b.player)?.out);
         add('wicket', 'Wicket', `${name(fell?.player ?? m.batter)} out (${String(fell?.runs ?? 0)}) — wicket for ${name(m.bowler)}. Score ${String(cur.runs)}/${String(cur.wickets)}.`);
       }

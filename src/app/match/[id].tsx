@@ -14,14 +14,14 @@ import { TeamSheet } from '@/team/TeamSheet';
 import { record, stateOf, useMatch } from '@/store/matches';
 import { MatchCentre } from '@/scoring/MatchCentre';
 import { MatchPlayers } from '@/scoring/MatchPlayers';
-import { setVoicePrefs, useVoiceCommentary, useVoicePrefs, VoiceControls } from '@/scoring/Voice';
+import { setVoicePrefs, useVoiceCommentary, useVoicePrefs } from '@/scoring/Voice';
 import { QrCode } from '@/ui/QrCode';
 import { DEFAULT_RULES, type MatchEvent, type MatchSetup } from '@/engine/types';
+import { Backdrop, Button, Empty, Screen, Segmented } from '@/ui/kit';
+import { radius, space, useColors } from '@/ui/tokens';
 
 const NO_EVENTS: MatchEvent[] = [];
 const EMPTY_SETUP: MatchSetup = { id: '', title: '', overs: 1, battingFirst: 0, rules: DEFAULT_RULES, teams: [{ name: '', short: '', players: [] }, { name: '', short: '', players: [] }] };
-import { Backdrop, Button, Empty, Screen, Segmented } from '@/ui/kit';
-import { radius, space, useColors } from '@/ui/tokens';
 
 /** Scoring only: the full keypad with no camera. "Live camera" switches to live + scoring. */
 export default function Scoring() {
@@ -88,7 +88,7 @@ export default function Scoring() {
     Alert.alert('End match?', 'The match stops now with no result.', [{ text: 'Cancel', style: 'cancel' }, { text: 'End match', style: 'destructive', onPress: go }]);
   };
 
-  const sheetRows: Array<{ key: string; icon: keyof typeof Ionicons.glyphMap; colour: string; label: string; sub: string; onPress: () => void }> = [
+  const sheetRows: { key: string; icon: keyof typeof Ionicons.glyphMap; colour: string; label: string; sub: string; onPress: () => void }[] = [
     { key: 'link', icon: 'link', colour: '#2F6FE4', label: 'Live score link', sub: 'Anyone can follow the score', onPress: () => void share() },
     { key: 'qr', icon: 'qr-code', colour: '#101B3A', label: 'QR code', sub: 'Scan to follow the score', onPress: () => setQrOpen(true) },
     { key: 'obs', icon: 'desktop', colour: '#6C4BD8', label: 'OBS / Streamlabs', sub: 'Score overlay for a computer stream', onPress: () => setObsOpen(true) },
@@ -214,7 +214,7 @@ export default function Scoring() {
                 </Text>
               ))}
             </View>
-            <Pressable onPress={() => setObsOpen(false)} style={{ alignSelf: 'center', padding: 6 }}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => setObsOpen(false)} style={{ alignSelf: 'center', padding: 6 }}>
               <Text style={{ color: c.muted, fontWeight: '600' }}>Close</Text>
             </Pressable>
           </View>
@@ -231,7 +231,7 @@ export default function Scoring() {
             <QrCode value={liveUrl(match.liveCode)} size={240} />
             <Text style={{ fontWeight: '800', fontSize: 22, letterSpacing: 3 }}>{match.liveCode}</Text>
             <Button title="Share link" icon={<Ionicons name="share-social" size={18} color="#FFFFFF" />} onPress={() => void share()} />
-            <Pressable onPress={() => setQrOpen(false)} style={{ padding: 6 }}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => setQrOpen(false)} style={{ padding: 6 }}>
               <Text style={{ color: c.muted, fontWeight: '600' }}>Close</Text>
             </Pressable>
           </View>

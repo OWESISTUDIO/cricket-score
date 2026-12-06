@@ -4,7 +4,7 @@ import { Pressable, View } from 'react-native';
 import { Text } from '@/ui/Text';
 import { battingAverage, economy, playerStats, strikeRate } from '@/engine/stats';
 import { stateOf, useMatches } from '@/store/matches';
-import { Card, Empty, Screen, Segmented, Title } from '@/ui/kit';
+import { Card, Empty, Screen, Segmented } from '@/ui/kit';
 import { radius, space, useColors } from '@/ui/tokens';
 import { LinearGradient } from 'expo-linear-gradient';
 
@@ -45,7 +45,7 @@ export default function Stats() {
       ) : (
         <View style={{ gap: space(4) }}>
           {/* The leader, as a highlight card */}
-          <Pressable onPress={() => router.push(`/player/${encodeURIComponent(lead.name)}` as never)}>
+          <Pressable accessibilityRole="button" accessibilityLabel={lead.name} onPress={() => router.push(`/player/${encodeURIComponent(lead.name)}` as never)}>
           <LinearGradient colors={[c.primaryTop, c.primaryBottom]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ borderRadius: radius.xl, padding: space(5), gap: 6 }}>
             <View style={{ alignSelf: 'flex-start', backgroundColor: 'rgba(255,255,255,0.2)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 }}>
               <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 11, letterSpacing: 1 }}>{tab === 'bat' ? 'TOP BATTER' : 'TOP BOWLER'}</Text>
@@ -61,7 +61,7 @@ export default function Stats() {
               {(tab === 'bat'
                 ? [
                     ['MATCHES', String(lead.matches)],
-                    ['AVG', battingAverage(lead).toFixed(1)],
+                    ['AVG', battingAverage(lead)?.toFixed(1) ?? '-'],
                     ['SR', strikeRate(lead).toFixed(0)],
                   ]
                 : [
@@ -92,7 +92,7 @@ export default function Stats() {
                 ))}
               </View>
               {rest.map((s, i) => (
-                <Pressable key={s.name} onPress={() => router.push(`/player/${encodeURIComponent(s.name)}` as never)} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', paddingHorizontal: space(4), paddingVertical: space(3), borderTopWidth: 1, borderTopColor: c.line, backgroundColor: pressed ? c.surface2 : 'transparent' })}>
+                <Pressable accessibilityRole="button" accessibilityLabel={s.name} key={s.name} onPress={() => router.push(`/player/${encodeURIComponent(s.name)}` as never)} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', paddingHorizontal: space(4), paddingVertical: space(3), borderTopWidth: 1, borderTopColor: c.line, backgroundColor: pressed ? c.surface2 : 'transparent' })}>
                   <Text style={{ width: 28, color: i < 2 ? c.accent : c.muted, fontWeight: '800' }}>{i + 2}</Text>
                   <View style={{ flex: 1 }}>
                     <Text style={{ fontWeight: '700' }} numberOfLines={1}>

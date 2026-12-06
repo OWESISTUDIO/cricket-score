@@ -4,7 +4,7 @@ import * as SecureStore from 'expo-secure-store';
 import * as WebBrowser from 'expo-web-browser';
 import { GOOGLE, META } from './config';
 import { AccountError } from './errors';
-import { facebookTargets, type FbTarget } from './facebookApi';
+import { facebookTargets, type FacebookTargetsResult, type FbTarget } from './facebookApi';
 
 /* ---------------------------------------------------------------------------------------------
  * YouTube: the phone's own Google sign-in. Google keeps the login; we only ask for a fresh token.
@@ -76,7 +76,12 @@ export const FB_REDIRECT = `fb${META.appId}://authorize`;
 async function readTargets(): Promise<FbTarget[]> {
   try {
     const raw = await SecureStore.getItemAsync(FB_TARGETS);
-    return raw ? (JSON.parse(raw) as FbTarget[]) : [];
+    const list = raw ? (JSON.parse(raw) as FbTarget[]) : [];
+    // Old saves were stored profile-first with no `limited` flag: same order and marking as new ones.
+    return [
+      ...list.filter((t) => t.kind === 'page'),
+      ...list.filter((t) => t.kind !== 'page').map((t) => ({ ...t, limited: t.limited ?? true })),
+    ];
   } catch {
     return [];
   }
@@ -86,21 +91,25 @@ export function facebookSaved(): Promise<FbTarget[]> {
   return readTargets();
 }
 
-/** Logs in through Facebook, then lists the profile and Pages. Null when the person backs out. */
-export async function connectFacebook(): Promise<FbTarget[] | null> {
+/** Logs in through Facebook, then lists Pages first and the profile last. Null when the person backs out. */
+export async function connectFacebook(): Promise<FacebookTargetsResult | null> {
   const state = Crypto.randomUUID();
   const params = new URLSearchParams({ client_id: META.appId, redirect_uri: FB_REDIRECT, response_type: 'token', state });
   if (META.configId) params.set('config_id', META.configId);
   else params.set('scope', META.scopes.join(','));
-  const r = await WebBrowser.openAuthSessionAsync(`https://www.facebook.com/v22.0/dialog/oauth?${params.toString()}`, FB_REDIRECT);
+  const r = await WebBrowser.openAuthSessionAsync(`${META.dialog}?${params.toString()}`, FB_REDIRECT);
   if (r.type !== 'success') return null;
   const back = new URLSearchParams(r.url.includes('#') ? r.url.split('#')[1] : (r.url.split('?')[1] ?? ''));
   if (back.get('error')) throw new AccountError(back.get('error') === 'access_denied' ? 'denied' : 'signin', back.get('error_description') ?? '');
   const token = back.get('access_token');
   if (!token || back.get('state') !== state) throw new AccountError('signin');
-  const targets = await facebookTargets(token);
-  await SecureStore.setItemAsync(FB_TARGETS, JSON.stringify(targets));
-  return targets;
+  // Facebook's implicit login answers expires_in (seconds); without it the expiry stays unknown
+  // and the token is never treated as expired. No silent refresh is attempted (see report).
+  const expiresIn = Number(back.get('expires_in') ?? '');
+  const expiresAt = Number.isFinite(expiresIn) && expiresIn > 0 ? Date.now() + expiresIn * 1000 : undefined;
+  const result = await facebookTargets(token, fetch, expiresAt);
+  await SecureStore.setItemAsync(FB_TARGETS, JSON.stringify(result.targets));
+  return result;
 }
 
 export async function disconnectFacebook(): Promise<void> {

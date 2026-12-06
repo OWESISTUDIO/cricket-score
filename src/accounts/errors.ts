@@ -1,5 +1,5 @@
 /** Why going live through a connected account did not work, said plainly to the scorer. */
-export type AccountReason = 'signin' | 'expired' | 'not-enabled' | 'denied' | 'no-target' | 'network' | 'broadcast-ended' | 'other';
+export type AccountReason = 'signin' | 'expired' | 'not-enabled' | 'denied' | 'no-target' | 'network' | 'broadcast-ended' | 'pages' | 'other';
 
 export class AccountError extends Error {
   constructor(
@@ -41,6 +41,8 @@ export function accountText(platform: 'YouTube' | 'Facebook', e: unknown): strin
       return `Could not reach ${platform}. Check your internet and go live again.`;
     case 'broadcast-ended':
       return `The previous ${platform} broadcast has ended or is unavailable. Start a new live when ready.`;
+    case 'pages':
+      return 'Facebook Pages could not be loaded. Check your connection or reconnect Facebook — only your profile is shown.';
     default:
       return `Could not start the ${platform} live. Try again, or use a stream key.`;
   }

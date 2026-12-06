@@ -76,13 +76,13 @@ export default function Matches() {
       {picked && whose === 'mine' ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: space(3), backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 8 }}>
           <Text style={{ flex: 1, fontWeight: '800' }}>{picked.size} selected</Text>
-          <Pressable hitSlop={8} onPress={() => setPicked(new Set(visible.map((m) => m.setup.id)))}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Select all" hitSlop={8} onPress={() => setPicked(new Set(visible.map((m) => m.setup.id)))}>
             <Text style={{ color: c.primary, fontWeight: '700' }}>All</Text>
           </Pressable>
-          <Pressable hitSlop={8} onPress={removePicked} style={{ backgroundColor: c.primary, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999 }}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Delete selected" hitSlop={8} onPress={removePicked} style={{ backgroundColor: c.primary, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999 }}>
             <Text style={{ color: '#FFF', fontWeight: '800' }}>Delete</Text>
           </Pressable>
-          <Pressable hitSlop={8} onPress={() => setPicked(null)}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Cancel selection" hitSlop={8} onPress={() => setPicked(null)}>
             <Ionicons name="close" size={20} color={c.muted} />
           </Pressable>
         </View>
@@ -119,7 +119,7 @@ export default function Matches() {
       </View>
       </>
       )}
-      <Pressable onPress={() => router.push('/stats' as never)} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: space(5), padding: space(4), borderRadius: radius.lg, borderWidth: 1, borderColor: c.line, backgroundColor: pressed ? c.surface2 : c.surface })}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Player rankings" onPress={() => router.push('/stats' as never)} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: space(5), padding: space(4), borderRadius: radius.lg, borderWidth: 1, borderColor: c.line, backgroundColor: pressed ? c.surface2 : c.surface })}>
         <Ionicons name="podium" size={20} color={c.primary} />
         <View style={{ flex: 1 }}>
           <Text style={{ fontWeight: '700' }}>Player rankings</Text>
@@ -140,7 +140,7 @@ function EveryoneList({ cards, connected }: { cards: PublicCard[]; connected: bo
   return (
     <View style={{ gap: space(2), marginTop: space(2) }}>
       {cards.map((x) => (
-        <Pressable key={x.code} onPress={() => router.push(`/live/${x.code}`)} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: pressed ? '#16244A' : '#101B3A', borderRadius: 18, paddingHorizontal: space(4), paddingVertical: 14 })}>
+        <Pressable accessibilityRole="button" accessibilityLabel={`${x.teams[0].name} vs ${x.teams[1].name}`} key={x.code} onPress={() => router.push(`/live/${x.code}`)} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: pressed ? '#16244A' : '#101B3A', borderRadius: 18, paddingHorizontal: space(4), paddingVertical: 14 })}>
           <View style={{ width: 4, alignSelf: 'stretch', borderRadius: 2, backgroundColor: x.teams[0].colour }} />
           <View style={{ flex: 1, gap: 3 }}>
             <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 15 }} numberOfLines={1}>

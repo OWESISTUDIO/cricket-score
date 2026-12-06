@@ -10,11 +10,10 @@ import {
   facebookSaved,
   youTubeAccount,
   type LivePlan,
-  type Route,
 } from '@/accounts/auth';
 import { KEY_PAGES } from '@/accounts/config';
-import { accountText } from '@/accounts/errors';
-import type { FbTarget } from '@/accounts/facebookApi';
+import { accountText, AccountError } from '@/accounts/errors';
+import { isFbTargetExpired, type FbTarget } from '@/accounts/facebookApi';
 import type { StreamKeys } from '@/store/streamKeys';
 import { Choices, Group, Row, RowButton, Toggle } from '@/ui/SettingsKit';
 import { Text, TextInput } from '@/ui/Text';
@@ -49,7 +48,10 @@ export function LiveSetup({
 
   useEffect(() => {
     void youTubeAccount().then(setYtEmail);
-    void facebookSaved().then(setTargets);
+    void facebookSaved().then((list) => {
+      setTargets(list);
+      if (list.some(isFbTargetExpired)) setNote(accountText('Facebook', new AccountError('expired')));
+    });
   }, []);
 
   const linkYouTube = async () => {
@@ -69,11 +71,13 @@ export function LiveSetup({
     setBusy('fb');
     setNote(null);
     try {
-      const list = await connectFacebook();
-      if (list) {
+      const result = await connectFacebook();
+      if (result) {
+        const list = result.targets;
         setTargets(list);
         const pick = list.find((t) => t.id === p.fbTargetId) ?? list.find((t) => t.kind === 'page') ?? list[0];
         setP((x) => ({ ...x, fbTargetId: pick.id }));
+        if (result.pagesError) setNote(accountText('Facebook', result.pagesError));
       }
     } catch (e) {
       setNote(accountText('Facebook', e));
@@ -132,7 +136,7 @@ export function LiveSetup({
                         icon={t.kind === 'page' ? 'flag-outline' : 'person-outline'}
                         colour={on ? '#1877F2' : '#B5B5BC'}
                         title={t.name}
-                        sub={t.kind === 'page' ? 'Page' : 'Profile'}
+                        sub={t.kind === 'page' ? 'Page' : 'Profile — limited live'}
                         onPress={() => setP({ ...p, fbTargetId: t.id })}
                         right={<Ionicons name={on ? 'radio-button-on' : 'radio-button-off'} size={22} color={on ? c.primary : c.muted} />}
                       />

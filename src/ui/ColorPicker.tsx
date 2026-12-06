@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Modal, PanResponder, Pressable, View, type LayoutChangeEvent } from 'react-native';
 import { readableOn } from '@/design/themes';
 import { Text, TextInput } from './Text';
@@ -37,14 +37,17 @@ const HUES = ['#FF0000', '#FFFF00', '#00FF00', '#00FFFF', '#0000FF', '#FF00FF', 
 function Slider({ colors, value, onChange }: { colors: string[]; value: number; onChange: (v: number) => void }) {
   const width = useRef(1);
   const set = (x: number) => onChange(Math.max(0, Math.min(1, x / width.current)));
-  const pan = useRef(
+  // Created once, like useRef(PanResponder.create(...)).current — but as state so the render
+  // never reads a ref; the handlers still only run on touch.
+  // eslint-disable-next-line react-hooks/refs -- width.current is read only inside the PanResponder grant/move callbacks (user touch), never during render.
+  const [pan] = useState(() =>
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
       onPanResponderGrant: (e) => set(e.nativeEvent.locationX),
       onPanResponderMove: (e) => set(e.nativeEvent.locationX),
     }),
-  ).current;
+  );
   return (
     <View
       onLayout={(e: LayoutChangeEvent) => (width.current = e.nativeEvent.layout.width)}
@@ -82,12 +85,17 @@ export function ColorPicker({ value, presets, onChange }: { value: string; prese
   const [open, setOpen] = useState(false);
   const [hsl, setHsl] = useState<[number, number, number]>(() => hexToHsl(value) ?? [0, 0.8, 0.5]);
   const [hex, setHex] = useState(value);
-  useEffect(() => {
+  // When the picker opens (or the colour changes while it is open), put the sliders and the
+  // hex box on that colour. Adjusted while rendering on the open/value change, so no effect
+  // has to set state after the fact.
+  const [prev, setPrev] = useState({ open, value });
+  if (prev.open !== open || prev.value !== value) {
+    setPrev({ open, value });
     if (open) {
       setHsl(hexToHsl(value) ?? [0, 0.8, 0.5]);
       setHex(value);
     }
-  }, [open, value]);
+  }
   const current = hslToHex(hsl[0], Math.max(hsl[1], 0.55), hsl[2]);
   const custom = !presets.includes(value.toUpperCase()) && !presets.includes(value);
 
@@ -147,10 +155,10 @@ export function ColorPicker({ value, presets, onChange }: { value: string; prese
               />
             </View>
             <View style={{ flexDirection: 'row', gap: 10 }}>
-              <Pressable onPress={() => setOpen(false)} style={{ flex: 1, paddingVertical: 14, borderRadius: radius.pill, backgroundColor: c.surface2, alignItems: 'center' }}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Cancel" onPress={() => setOpen(false)} style={{ flex: 1, paddingVertical: 14, borderRadius: radius.pill, backgroundColor: c.surface2, alignItems: 'center' }}>
                 <Text style={{ fontWeight: '700' }}>Cancel</Text>
               </Pressable>
-              <Pressable
+              <Pressable accessibilityRole="button" accessibilityLabel="Use this colour"
                 onPress={() => {
                   onChange(current);
                   setOpen(false);

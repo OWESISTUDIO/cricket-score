@@ -100,6 +100,7 @@ export function DesignPreview({ designId, names, shorts, colours }: { designId: 
 
   const play = (kind: Kind) => {
     setAdded((a) => (a.length >= 8 ? [kind] : [...a, kind]));
+    // eslint-disable-next-line react-hooks/purity -- Event handler: the timestamp is a nonce so tapping the same kind twice replays the sweep.
     setPlaying({ kind, n: Date.now() });
     t.value = 0;
     t.value = withTiming(2.2, { duration: 3300, easing: Easing.linear });

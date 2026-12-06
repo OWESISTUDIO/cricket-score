@@ -35,9 +35,9 @@ export const recorded = (m: Moment, recordings: readonly Recording[]) => recordi
 export function moments(setup: MatchSetup, events: readonly MatchEvent[], times: readonly number[] | undefined, kinds: readonly MomentKind[] = ['six', 'four', 'wicket']): Moment[] {
   if (!times?.length) return [];
   // Who was batting at each event, for both teams' moments.
-  const batting: Array<0 | 1> = [];
+  const batting: (0 | 1)[] = [];
   // The state after each event; who faced ball i is the striker after event i - 1.
-  const after: Array<{ striker: PlayerId | null; bowler: PlayerId | null }> = [];
+  const after: { striker: PlayerId | null; bowler: PlayerId | null }[] = [];
   replay(setup, events, (st) => {
     batting.push(st.current.batting);
     after.push({ striker: st.current.striker, bowler: st.current.bowler });
@@ -68,15 +68,15 @@ export const AFTER_MS = 4000;
  * Which pieces to cut from which recording: each moment becomes [at - before, at + after] in
  * that recording's own time, overlapping pieces are joined, and recordings with nothing are left out.
  */
-export function cutPlan(list: readonly Moment[], recordings: readonly Recording[], before = BEFORE_MS, after = AFTER_MS): Array<{ path: string; segments: Array<[number, number]> }> {
-  const out: Array<{ path: string; segments: Array<[number, number]> }> = [];
+export function cutPlan(list: readonly Moment[], recordings: readonly Recording[], before = BEFORE_MS, after = AFTER_MS): { path: string; segments: [number, number][] }[] {
+  const out: { path: string; segments: [number, number][] }[] = [];
   for (const r of recordings) {
     const end = r.end ?? Number.POSITIVE_INFINITY;
     const raw = list
       .filter((m) => m.at >= r.start && m.at <= end)
       .map((m) => [Math.max(0, m.at - r.start - before), Math.min(m.at - r.start + after, end - r.start)] as [number, number])
       .sort((a, b) => a[0] - b[0]);
-    const merged: Array<[number, number]> = [];
+    const merged: [number, number][] = [];
     for (const s of raw) {
       const last = merged[merged.length - 1];
       if (last && s[0] <= last[1]) last[1] = Math.max(last[1], s[1]);
@@ -107,7 +107,7 @@ const BOWLERS_WICKET: readonly DismissalKind[] = ['bowled', 'caught', 'lbw', 'st
 const sameName = (a: string, b: string) => a.trim().replace(/\s+/g, ' ').toLowerCase() === b.trim().replace(/\s+/g, ' ').toLowerCase();
 
 export function playerClips(
-  matches: ReadonlyArray<{ setup: MatchSetup; events: readonly MatchEvent[]; times?: readonly number[] }>,
+  matches: readonly { setup: MatchSetup; events: readonly MatchEvent[]; times?: readonly number[] }[],
   name: string,
   side: 'bat' | 'bowl',
 ): PlayerClip[] {

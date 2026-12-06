@@ -54,7 +54,7 @@ function chip(ctx: CanvasRenderingContext2D, c: Chip, x: number, y: number, size
   return w;
 }
 
-export function drawScore(ctx: CanvasRenderingContext2D, m: ScoreModel): void {
+export function drawScore(ctx: CanvasRenderingContext2D, m: ScoreModel, logo?: CanvasImageSource | null): void {
   const p = m.palette;
   const barH = 84;
   const stripH = m.strip.length ? 30 : 0;
@@ -86,11 +86,28 @@ export function drawScore(ctx: CanvasRenderingContext2D, m: ScoreModel): void {
   slanted(ctx, x0, y0, teamW, barH);
   ctx.fillStyle = m.team.colour;
   ctx.fill();
-  ctx.fillStyle = m.team.text;
-  ctx.font = font(900, 36, true);
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(m.team.short.toUpperCase(), x0 + (teamW - SLANT) / 2, y0 + barH / 2 + 2);
+  // The batting side's gallery-picked logo, in a white circle; the short name when there is none.
+  // `logo` is only ever a local image the app loaded itself (see CameraStudio.web) — a remote
+  // logo URL never reaches here, because the score model only carries local logos.
+  if (logo) {
+    const cx = x0 + (teamW - SLANT) / 2;
+    const cy = y0 + barH / 2;
+    const r = 26;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fill();
+    ctx.clip();
+    ctx.drawImage(logo, cx - r, cy - r, r * 2, r * 2);
+    ctx.restore();
+  } else {
+    ctx.fillStyle = m.team.text;
+    ctx.font = font(900, 36, true);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(m.team.short.toUpperCase(), x0 + (teamW - SLANT) / 2, y0 + barH / 2 + 2);
+  }
 
   // Score and overs
   let x = x0 + teamW + 14;

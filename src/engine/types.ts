@@ -14,7 +14,11 @@ export interface Player {
 export interface TeamSetup {
   name: string;
   short: string;
-  /** Optional publicly reachable logo image URL, shared with remote scoreboards. */
+  /**
+   * Gallery-picked local logo image, never a remote URL: the scorer chooses it from
+   * the device gallery and it is stored as a local file URI (see `src/team/teamLogo.ts`).
+   * Anything remote is treated as absent wherever the logo is read.
+   */
   logoUrl?: string;
   players: Player[];
 }
@@ -146,11 +150,13 @@ export interface InningsState {
   /** Balls of the over in progress (and the last completed over until the next ball). */
   thisOver: BallMark[];
   overs: BallMark[][];
-  fallOfWickets: Array<{ wicket: number; runs: number; balls: number; player: PlayerId }>;
+  fallOfWickets: { wicket: number; runs: number; balls: number; player: PlayerId; dismissal?: DismissalKind }[];
   /** What the scorer must do next before another ball can be recorded. */
   needs: 'openers' | 'batter' | 'bowler' | null;
   lastOverBowler: PlayerId | null;
   closed: boolean;
+  /** Closed by declaration (an 'end-innings' event with reason 'declared'). NRR charges a declared innings its full quota of overs. */
+  declared?: boolean;
 }
 
 export type Result =

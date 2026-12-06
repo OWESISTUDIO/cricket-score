@@ -40,6 +40,9 @@ export default function RootLayout() {
     // Icon font loads with the rest, so a slow first fetch is waited for (or skipped) here
     // instead of surfacing as an error from inside an icon.
     ...Ionicons.font,
+    // MaterialCommunityIcons is used too (ErrorBoundary's cricket icon); without it the icon
+    // can render as an empty box on phones that never loaded the font elsewhere.
+    ...MaterialCommunityIcons.font,
   });
 
   useEffect(() => {
@@ -105,6 +108,14 @@ export default function RootLayout() {
         <Stack.Screen name="match/[id]" options={{ title: 'Scoring' }} />
         <Stack.Screen name="live/[code]" options={{ title: 'Live' }} />
         <Stack.Screen name="overlay/[code]" options={{ headerShown: false, contentStyle: { backgroundColor: 'transparent' } }} />
+        <Stack.Screen name="remote/[code]" options={{ title: 'Join' }} />
+        <Stack.Screen name="camera/[id]" options={{ headerShown: false }} />
+        <Stack.Screen name="scorecard/[id]" options={{ title: 'Scorecard' }} />
+        <Stack.Screen name="edit/[id]" options={{ title: 'Edit match' }} />
+        <Stack.Screen name="players/[id]" options={{ title: 'Players' }} />
+        <Stack.Screen name="highlights/[id]" options={{ title: 'Highlights' }} />
+        <Stack.Screen name="tournaments/[id]" options={{ title: 'Tournament' }} />
+        <Stack.Screen name="test-live" options={{ title: 'Live test (laptop)' }} />
       </Stack>
       ) : (
         <View style={{ flex: 1, backgroundColor: '#05070F' }} />
@@ -116,7 +127,7 @@ export default function RootLayout() {
 
 /**
  * If a screen fails to draw, the scorer sees this instead of a blank page — and is told the
- * score is safe, because every ball is saved the moment it is recorded.
+ * score is kept on this phone, and the app tries to save every ball as it is scored.
  */
 export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   const c = useColors();
@@ -126,12 +137,12 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
       <MaterialCommunityIcons name="cricket" size={48} color={c.primary} />
       <Text style={{ color: c.text, fontSize: 20, fontWeight: '800', textAlign: 'center' }}>Something went wrong</Text>
       <Text style={{ color: c.muted, textAlign: 'center', maxWidth: 360 }}>
-        Fikar na karein — aap ka score phone mein mehfooz hai. Har ball usi waqt save hoti hai.
+        Fikar na karein — aap ka score is phone par rakha hai, aur app har ball ko score hotay hi save karnay ki koshish karti hai.
       </Text>
-      <Pressable onPress={() => void retry()} style={{ backgroundColor: c.primary, paddingHorizontal: 22, paddingVertical: 12, borderRadius: 999, marginTop: 8 }}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Try again" onPress={() => void retry()} style={{ backgroundColor: c.primary, paddingHorizontal: 22, paddingVertical: 12, borderRadius: 999, marginTop: 8 }}>
         <Text style={{ color: c.onPrimary, fontWeight: '800' }}>Try again</Text>
       </Pressable>
-      <Pressable onPress={() => router.replace('/')} style={{ paddingHorizontal: 22, paddingVertical: 10 }}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Go to Home" onPress={() => router.replace('/')} style={{ paddingHorizontal: 22, paddingVertical: 10 }}>
         <Text style={{ color: c.primary, fontWeight: '700' }}>Go to Home</Text>
       </Pressable>
     </View>

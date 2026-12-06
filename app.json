@@ -8,7 +8,13 @@
     "scheme": ["cricketwithmoosa", "fb1442839851358172"],
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "icon": "./assets/expo.icon",
+      "bundleIdentifier": "com.owesistudio.cricketwithmoosa",
+      "infoPlist": {
+        "NSCameraUsageDescription": "QR code scan karne aur camera phone se match live stream karne ke liye camera chahiye.",
+        "NSMicrophoneUsageDescription": "Match live stream karte waqt audio record karne ke liye microphone chahiye.",
+        "NSPhotoLibraryAddUsageDescription": "Scorecard ki tasveerein gallery mein save karne ke liye."
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -69,6 +75,12 @@
         }
       ],
       "expo-screen-orientation",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Team ka logo gallery se choose karne ke liye gallery ki permission chahiye."
+        }
+      ],
       [
         "expo-media-library",
         {

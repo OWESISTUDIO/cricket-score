@@ -106,7 +106,7 @@ export function LaunchIntro({ ready = true }: { ready?: boolean }) {
 
   return (
     <Animated.View style={[StyleSheet.absoluteFill, styles.root, stage]}>
-      <Pressable style={StyleSheet.absoluteFill} onPress={() => setShow(false)}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Dismiss intro" style={StyleSheet.absoluteFill} onPress={() => setShow(false)}>
         {/* Night stadium, then the brand red. */}
         <LinearGradient colors={['#05070F', '#0D1430', '#1B0A14']} style={StyleSheet.absoluteFill} />
         <Animated.View style={[StyleSheet.absoluteFill, redBg]}>

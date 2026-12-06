@@ -11,7 +11,7 @@ import { useCamState } from './host';
 import { OwnerLivePanel } from './OwnerLivePanel';
 import { joinCode, newSecret, type OwnerRole } from './protocol';
 
-const ROLES: Array<{ role: OwnerRole; icon: keyof typeof Ionicons.glyphMap; title: string; mine: string; theirs: string }> = [
+const ROLES: { role: OwnerRole; icon: keyof typeof Ionicons.glyphMap; title: string; mine: string; theirs: string }[] = [
   { role: 'both', icon: 'videocam', title: 'Stream + score', mine: 'This phone streams and scores', theirs: 'The other phone only scores' },
   { role: 'score', icon: 'create', title: 'Score only', mine: 'This phone only scores', theirs: 'The other phone streams (on your account) and can score too' },
 ];
@@ -27,6 +27,9 @@ export function TeamSheet({ match, visible, onClose }: { match: StoredMatch; vis
   const team = match.team;
   const code = team ? joinCode(match.liveCode, team.secret) : '';
   const link = code ? `${webBase()}/remote/${code}` : '';
+  // "Seen X seconds ago": a wall-clock freshness display, re-evaluated when the sheet
+  // re-renders on store updates.
+  // eslint-disable-next-line react-hooks/purity -- Date.now() here is a freshness display, not render output that must be deterministic.
   const seen = cam.seenAt ? Math.round((Date.now() - cam.seenAt) / 1000) : null;
 
   const choose = (role: OwnerRole) => void setTeam(match.setup.id, { secret: team?.secret ?? newSecret(getRandomBytes), ownerRole: role });

@@ -5,6 +5,7 @@ import { loadBroadcastAds, useBroadcastAds } from '@/store/broadcastAds';
 import { stateOf, type StoredMatch } from '@/store/matches';
 import { Text, TextInput } from '@/ui/Text';
 import { radius, space, useColors } from '@/ui/tokens';
+import { TeamChat } from './TeamChatPanel';
 import type { CameraAdCatalog, CameraControl } from './protocol';
 
 export function BroadcastControls({ match: m, catalog, send, refreshCatalog, connected, status }: {
@@ -168,6 +169,12 @@ export function BroadcastControls({ match: m, catalog, send, refreshCatalog, con
     ) : (
       <Text style={{ color: c.muted, fontSize: 12 }}>Add an image or video under Graphics on the camera phone. It will appear here.</Text>
     )}
+    {/* Private team chat with the camera phone — its own MQTT topic, never shown to viewers or on the stream. */}
+    {m ? (
+      <View style={{ borderTopWidth: 1, borderTopColor: c.line, paddingTop: space(3) }}>
+        <TeamChat code={m.liveCode} role="scorer" />
+      </View>
+    ) : null}
   </View>
   );
 }

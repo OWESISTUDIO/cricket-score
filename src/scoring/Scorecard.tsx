@@ -7,6 +7,7 @@ import { CONDENSED, TABULAR } from '@/design/type';
 import { dismissalText, economy, yetToBat } from '@/engine/cardText';
 import { oversText } from '@/engine/replay';
 import type { InningsState, MatchState } from '@/engine/types';
+import { sanitizeLogoUrl } from '@/team/teamLogo';
 import { radius, space, useColors } from '@/ui/tokens';
 
 const sr = (runs: number, balls: number) => (balls > 0 ? ((runs * 100) / balls).toFixed(1) : '-');
@@ -63,7 +64,7 @@ export function InningsCard({ state, inn, colour, part = 'all', animate = true }
 
       {/* Broadcast team header */}
       <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#F4F7FB', borderBottomWidth: 1, borderBottomColor: CARD.line, paddingHorizontal: space(4), paddingVertical: 12, gap: 10 }}>
-        {activeTeam.logoUrl ? <Image source={{ uri: activeTeam.logoUrl }} style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: '#FFFFFF' }} contentFit="contain" /> : <View style={{ backgroundColor: band, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 }}>
+        {sanitizeLogoUrl(activeTeam.logoUrl) ? <Image source={{ uri: sanitizeLogoUrl(activeTeam.logoUrl) }} style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: '#FFFFFF' }} contentFit="contain" /> : <View style={{ backgroundColor: band, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 }}>
           <Text style={[cond, { color: bandText, fontWeight: '900', fontSize: 12, letterSpacing: 1 }]}>{activeTeam.short.toUpperCase()}</Text>
         </View>}
         <View style={{ flex: 1 }}>

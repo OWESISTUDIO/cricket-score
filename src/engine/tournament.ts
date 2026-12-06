@@ -43,7 +43,7 @@ export interface TableRow {
 
 /** Circle method: every team meets every other once; with an odd count one team rests each round. */
 export function roundRobin(teamIds: readonly string[], makeId: () => string): Fixture[] {
-  const ids: Array<string | null> = [...teamIds];
+  const ids: (string | null)[] = [...teamIds];
   if (ids.length % 2 === 1) ids.push(null);
   const n = ids.length;
   const fixtures: Fixture[] = [];
@@ -59,9 +59,14 @@ export function roundRobin(teamIds: readonly string[], makeId: () => string): Fi
   return fixtures;
 }
 
+/** Team names compared ignoring case and extra spaces, so "Team  A" still matches "team a". */
+const norm = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
+
 /**
  * Points: win 2, tie or no result (abandoned) 1 each, loss 0. NRR = runs scored per over − runs conceded per
- * over, where a side bowled out is charged its full quota of overs (the standard rule).
+ * over, where a side bowled out or that declared is charged its full quota of overs (the standard rule).
+ * A match's teams are matched to the fixture's teams by name, never by position; a match whose teams
+ * do not match the fixture is left out of the table rather than credited to the wrong team.
  */
 export function pointsTable(t: Tournament, matchOf: (matchId: string) => MatchState | undefined): TableRow[] {
   const rows = new Map(t.teams.map((team) => [team.id, { team, played: 0, won: 0, lost: 0, tied: 0, noResult: 0, points: 0, nrr: 0 }]));
@@ -76,16 +81,25 @@ export function pointsTable(t: Tournament, matchOf: (matchId: string) => MatchSt
   for (const f of t.fixtures) {
     const st = f.matchId ? matchOf(f.matchId) : undefined;
     if (!st?.result) continue;
-    const side = [f.home, f.away] as const; // match team 0 = home, 1 = away
     const home = rows.get(f.home);
     const away = rows.get(f.away);
     if (!home || !away) continue;
+    // Match the match's teams to the fixture's teams by name, not by position: the scorer
+    // may have entered the sides in either order (toss, batting first). If a match's teams
+    // do not match the fixture's teams, skip it — crediting the wrong team is worse than
+    // leaving the fixture out of the table.
+    const byName = new Map(
+      [f.home, f.away].map((id) => [norm(rows.get(id)?.team.name ?? ''), id] as const),
+    );
+    const side = st.setup.teams.map((tm) => byName.get(norm(tm.name)));
+    if (side[0] === undefined || side[1] === undefined || side[0] === side[1]) continue;
+    const pair = side as [string, string];
     home.played += 1;
     away.played += 1;
     const r = st.result;
     if (r.kind === 'won') {
-      const winner = rows.get(side[r.winner]);
-      const loser = rows.get(side[r.winner === 0 ? 1 : 0]);
+      const winner = rows.get(pair[r.winner]);
+      const loser = rows.get(pair[r.winner === 0 ? 1 : 0]);
       if (winner) {
         winner.won += 1;
         winner.points += 2;
@@ -102,11 +116,12 @@ export function pointsTable(t: Tournament, matchOf: (matchId: string) => MatchSt
     const bpo = st.setup.rules.ballsPerOver;
     const quota = st.setup.overs * bpo;
     for (const inn of st.innings) {
-      const batting = side[inn.batting];
-      const bowling = side[inn.batting === 0 ? 1 : 0];
+      const batting = pair[inn.batting];
+      const bowling = pair[inn.batting === 0 ? 1 : 0];
       const size = st.setup.teams[inn.batting].players.length;
       const allOut = inn.wickets >= (st.setup.rules.lastManStands ? size : size - 1);
-      const overs = (allOut ? quota : inn.legalBalls) / bpo;
+      // A side bowled out — or that declared — is charged its full quota of overs (standard rule).
+      const overs = (allOut || inn.declared ? quota : inn.legalBalls) / bpo;
       acc(batting).for += inn.runs;
       acc(batting).oversFor += overs;
       acc(bowling).against += inn.runs;
@@ -127,8 +142,8 @@ export function pointsTable(t: Tournament, matchOf: (matchId: string) => MatchSt
 }
 
 export interface Leaders {
-  batters: Array<{ name: string; runs: number; balls: number }>;
-  bowlers: Array<{ name: string; wickets: number; runs: number }>;
+  batters: { name: string; runs: number; balls: number }[];
+  bowlers: { name: string; wickets: number; runs: number }[];
   /** Highest total of player-of-the-match scores across finished matches. */
   series: { name: string; score: number } | null;
 }

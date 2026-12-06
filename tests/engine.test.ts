@@ -299,7 +299,7 @@ describe('tournament', () => {
     const st = play(s, [...first, { type: 'openers', striker: 'B1', nonStriker: 'B2', bowler: 'A1' }, ball(6, { boundary: true }), ball(1)]);
     const t = {
       id: 't', name: 'Cup', overs: 1, createdAt: 0,
-      teams: [{ id: 'x', name: 'X', short: 'X' }, { id: 'y', name: 'Y', short: 'Y' }],
+      teams: [{ id: 'x', name: 'Team A', short: 'X' }, { id: 'y', name: 'Team B', short: 'Y' }],
       fixtures: [{ id: 'f', round: 1, home: 'x', away: 'y', matchId: 'm' }],
     };
     const table = pointsTable(t, () => st);

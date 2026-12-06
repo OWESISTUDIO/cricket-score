@@ -55,7 +55,7 @@ export function LiveCard({ m, width, compact, onLongPress, selected }: { m: Stor
   const target = st.target;
   const need = target ? target - inn.runs : null;
   const left = m.setup.overs * bpo - inn.legalBalls;
-  const sides: Array<0 | 1> = [m.setup.battingFirst, m.setup.battingFirst === 0 ? 1 : 0];
+  const sides: (0 | 1)[] = [m.setup.battingFirst, m.setup.battingFirst === 0 ? 1 : 0];
   const chips = started ? scoreModel(st, m.designId, m.teamColours).chips : [];
 
   // The short form used in lists: who plays whom, how many overs, the score; a tap opens it.
@@ -63,7 +63,7 @@ export function LiveCard({ m, width, compact, onLongPress, selected }: { m: Stor
     const t0 = m.setup.teams[sides[0]];
     const t1 = m.setup.teams[sides[1]];
     return (
-      <Squish onPress={() => router.push(`/match/${m.setup.id}`)} {...(onLongPress ? { onLongPress } : {})} box={{ width }} scaleTo={0.98} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#101B3A', borderWidth: 2, borderColor: selected ? '#FFC93C' : 'transparent', borderRadius: 18, paddingHorizontal: space(4), paddingVertical: 14 }}>
+      <Squish accessibilityRole="button" accessibilityLabel={`${t0.name} vs ${t1.name}`} onPress={() => router.push(`/match/${m.setup.id}`)} {...(onLongPress ? { onLongPress } : {})} box={{ width }} scaleTo={0.98} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#101B3A', borderWidth: 2, borderColor: selected ? '#FFC93C' : 'transparent', borderRadius: 18, paddingHorizontal: space(4), paddingVertical: 14 }}>
         <View style={{ width: 4, alignSelf: 'stretch', borderRadius: 2, backgroundColor: m.teamColours[inn.batting] }} />
         <View style={{ flex: 1, gap: 3 }}>
           <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 15 }} numberOfLines={1}>
@@ -90,7 +90,7 @@ export function LiveCard({ m, width, compact, onLongPress, selected }: { m: Stor
   return (
     <LinearGradient colors={['#14224A', '#0B1226']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ width, borderRadius: 24, overflow: 'hidden' }}>
       <LinearGradient colors={[m.teamColours[sides[0]], m.teamColours[sides[1]]]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ height: 5 }} />
-      <Pressable onPress={() => router.push(`/match/${m.setup.id}`)} style={{ padding: compact ? space(4) : space(5), gap: compact ? space(2) : space(3) }}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`${m.setup.teams[0].name} vs ${m.setup.teams[1].name}`} onPress={() => router.push(`/match/${m.setup.id}`)} style={{ padding: compact ? space(4) : space(5), gap: compact ? space(2) : space(3) }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <View style={styles.livePill}>
             <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: '#FFF' }} />
@@ -151,11 +151,11 @@ export function LiveCard({ m, width, compact, onLongPress, selected }: { m: Stor
         )}
 
         <View style={{ flexDirection: 'row', gap: space(3), marginTop: space(1) }}>
-          <Squish onPress={() => router.push(`/match/${m.setup.id}`)} box={{ flex: 1 }} style={[styles.cardBtn, compact ? { paddingVertical: 9 } : null, { backgroundColor: '#FFF' }]}>
+          <Squish accessibilityRole="button" accessibilityLabel="Score" onPress={() => router.push(`/match/${m.setup.id}`)} box={{ flex: 1 }} style={[styles.cardBtn, compact ? { paddingVertical: 9 } : null, { backgroundColor: '#FFF' }]}>
             <Ionicons name="create" size={18} color={NAVY} />
             <Text style={{ color: NAVY, fontWeight: '800' }}>Score</Text>
           </Squish>
-          <Squish onPress={() => router.push(`/camera/${m.setup.id}`)} box={{ flex: 1 }} style={[styles.cardBtn, compact ? { paddingVertical: 9 } : null, { backgroundColor: '#E5383B' }]}>
+          <Squish accessibilityRole="button" accessibilityLabel="Live camera" onPress={() => router.push(`/camera/${m.setup.id}`)} box={{ flex: 1 }} style={[styles.cardBtn, compact ? { paddingVertical: 9 } : null, { backgroundColor: '#E5383B' }]}>
             <Ionicons name="videocam" size={18} color="#FFF" />
             <Text style={{ color: '#FFF', fontWeight: '800' }}>Live camera</Text>
           </Squish>
@@ -171,10 +171,10 @@ export function ResultCard({ m, wide, onLongPress, selected }: { m: StoredMatch;
   const st = stateOf(m);
   const r = st.result;
   const winner = r?.kind === 'won' ? r.winner : null;
-  const sides: Array<0 | 1> = [m.setup.battingFirst, m.setup.battingFirst === 0 ? 1 : 0];
+  const sides: (0 | 1)[] = [m.setup.battingFirst, m.setup.battingFirst === 0 ? 1 : 0];
   const when = new Date(m.updatedAt);
   return (
-    <Squish onPress={() => router.push(`/match/${m.setup.id}`)} {...(onLongPress ? { onLongPress } : {})} scaleTo={0.97} style={[styles.result, wide ? { width: '100%' } : null, { backgroundColor: c.surface, borderColor: selected ? c.primary : c.line, borderWidth: selected ? 2 : 1 }]}>
+    <Squish accessibilityRole="button" accessibilityLabel={`${m.setup.teams[sides[0]].name} vs ${m.setup.teams[sides[1]].name}`} onPress={() => router.push(`/match/${m.setup.id}`)} {...(onLongPress ? { onLongPress } : {})} scaleTo={0.97} style={[styles.result, wide ? { width: '100%' } : null, { backgroundColor: c.surface, borderColor: selected ? c.primary : c.line, borderWidth: selected ? 2 : 1 }]}>
       <LinearGradient colors={[m.teamColours[sides[0]], m.teamColours[sides[1]]]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ height: 5 }} />
       <View style={{ padding: space(4), gap: space(2) }}>
         {sides.map((side) => {

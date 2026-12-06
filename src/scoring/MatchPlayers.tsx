@@ -39,7 +39,7 @@ export function MatchPlayers({ match, state }: { match: StoredMatch; state: Matc
           const bat = b ? `${String(b.runs)}${b.out ? '' : '*'} (${String(b.balls)})` : batInn ? 'Did not bat' : '';
           const bowl = w ? `${String(w.wickets)}-${String(w.runs)} (${oversText(w.balls, bpo)})` : '';
           return (
-            <Pressable
+            <Pressable accessibilityRole="button" accessibilityLabel={p.name}
               key={p.id}
               onPress={() => router.push(`/player/${encodeURIComponent(p.name)}?match=${match.setup.id}` as never)}
               style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: space(4), paddingVertical: 12, borderTopWidth: i ? 1 : 0, borderTopColor: c.line, backgroundColor: pressed ? c.surface2 : 'transparent' })}

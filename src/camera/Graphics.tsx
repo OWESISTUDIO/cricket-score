@@ -10,11 +10,12 @@ import type { MatchState } from '@/engine/types';
 import { InningsCard } from '@/scoring/Scorecard';
 import { ScoreImage } from '@/scoring/ShareImage';
 import { Text } from '@/ui/Text';
+import { TeamDot } from '@/ui/kit';
 
 export type Graphic = 'toss' | 'teams' | 'card' | 'bowling' | 'batter' | 'bowler' | 'partnership' | 'stats' | 'target' | 'summary' | 'potm';
 
 /** The graphics that make sense right now: before the toss, while batting, in a chase, at the end. */
-export function graphicsFor(state: MatchState): Array<{ id: Graphic; label: string; icon: keyof typeof Ionicons.glyphMap }> {
+export function graphicsFor(state: MatchState): { id: Graphic; label: string; icon: keyof typeof Ionicons.glyphMap }[] {
   const inn = state.current;
   const started = inn.order.length > 0;
   const firstBall = state.innings.length === 1 && !started;
@@ -64,7 +65,7 @@ function Panel({ colour, kicker, title, children, width = 620 }: { colour: strin
   );
 }
 
-function Figures({ items }: { items: Array<[string, string]> }) {
+function Figures({ items }: { items: [string, string][] }) {
   return (
     <View style={{ flexDirection: 'row', gap: 10 }}>
       {items.map(([k, v]) => (
@@ -103,6 +104,10 @@ export function GraphicView({ state, graphic, colours, designId, animateScorecar
       <View style={{ flexDirection: 'row', gap: 14 }}>
         {([0, 1] as const).map((t) => (
           <Panel key={t} colour={colours[t]} kicker="PLAYING XI" title={state.setup.teams[t].name.toUpperCase()} width={360}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <TeamDot name={state.setup.teams[t].name} colour={colours[t]} size={44} logoUrl={state.setup.teams[t].logoUrl} />
+              <Text style={{ color: 'rgba(255,255,255,0.7)', fontWeight: '700', fontSize: 14 }}>{String(state.setup.teams[t].players.length)} players</Text>
+            </View>
             {state.setup.teams[t].players.map((p, i) => (
               <Text key={p.id} style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 16 }} numberOfLines={1}>
                 <Text style={{ color: 'rgba(255,255,255,0.5)' }}>{String(i + 1).padStart(2, ' ')} </Text>

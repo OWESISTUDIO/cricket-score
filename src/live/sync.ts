@@ -1,6 +1,10 @@
 import type { MatchEvent, MatchSetup } from '@/engine/types';
 import { BROKERS } from './brokers';
 import { MqttClient } from './mqtt';
+import { randomId, randomInt } from './random';
+import { sanitizeSetupLogos } from '@/team/teamLogo';
+
+export { randomId } from './random';
 
 export { BROKERS } from './brokers';
 
@@ -39,12 +43,99 @@ export interface PublicCard {
 
 const publicTopic = (code: string) => `cricketwithmoosa/v1/public/${code.toUpperCase()}`;
 const PUBLIC_ALL = 'cricketwithmoosa/v1/public/+';
+/**
+ * A conservative cap for a published live snapshot. Public brokers silently drop messages
+ * over their size limit (and QoS 0 never tells us), so anything bigger is skipped rather
+ * than published — see LivePublisher.publish. 200_000 bytes sits under the common limits
+ * while leaving room for a long match's full event list.
+ */
+const MAX_SNAPSHOT_BYTES = 200_000;
 /** A card not refreshed for this long is a phone that went away; it leaves the list. */
 const STALE_MS = 4 * 60 * 60 * 1000;
 
-function isCard(value: unknown): value is PublicCard {
+/**
+ * Clock-skew window: how far ahead of this phone's clock a live timestamp may be before it is
+ * treated as an attack, not skew. Phones' clocks drift, so a small window is needed — but a
+ * snapshot or card dated far in the future used to win every "newest wins" comparison
+ * forever, blocking all real updates for the rest of the session (issue #2), and a
+ * future-dated card's negative age made it look fresh forever (issue #4). Both are rejected
+ * past this window.
+ *
+ * This is NOT authentication. Anyone who knows the 6-letter live code can still publish a
+ * fake snapshot or card with a *current* timestamp and it will be accepted — the public
+ * brokers have no write access control and the payload carries no signature. A real fix
+ * needs a separate write secret / owner key that the broker (or a server of ours) checks,
+ * which is a breaking protocol change: every scorer and viewer would have to upgrade
+ * together. This window only stops the far-future timestamp trick, the cheapest spoof.
+ */
+export const CLOCK_SKEW_MS = 2 * 60 * 1000;
+
+/** The only hosts a watch link may point to — the only places this app ever streams to. */
+const WATCH_HOSTS = ['youtube.com', 'youtu.be', 'facebook.com', 'fb.watch'] as const;
+
+/**
+ * A watch link is either an empty slot (that platform isn't live — the app publishes
+ * `['https://youtu.be/…', '']` when only YouTube is live) or an https URL on one of the
+ * streaming hosts above, including their subdomains (www.youtube.com, m.facebook.com).
+ * Anything else — http, javascript:/data:, an off-domain host, a lookalike domain
+ * (youtube.com.evil.com), or a userinfo/port trick (youtube.com@evil.com) — is rejected, so
+ * a spam card cannot send viewers to a phishing page. Fail-closed: an unparsable link is
+ * not a watch link.
+ */
+function isAllowedWatchUrl(link: string): boolean {
+  if (link === '') return true;
+  const match = /^https:\/\/([^/?#]+)(?:[/?#]|$)/i.exec(link);
+  if (!match) return false;
+  let host = (match[1] ?? '').toLowerCase();
+  const at = host.lastIndexOf('@');
+  if (at >= 0) host = host.slice(at + 1);
+  const colon = host.indexOf(':');
+  if (colon >= 0) host = host.slice(0, colon);
+  return WATCH_HOSTS.some((base) => host === base || host.endsWith(`.${base}`));
+}
+
+/** A watch pair is two links (YouTube, Facebook), each either empty or an allowed URL. */
+function isWatchLinks(watch: unknown): watch is [string, string] {
+  return Array.isArray(watch) && watch.length === 2 && watch.every((w) => typeof w === 'string' && isAllowedWatchUrl(w));
+}
+
+/** One team on a public card: the directory renders name and colour unconditionally, so a
+ * null or wrongly-typed team entry used to throw on render. Bounds mirror isTeam/isPlayer
+ * (short ≤ 12, name ≤ 120); colour is a short string, not a validated colour — any string
+ * the app itself wrote is one. Empty strings are allowed: they render as blank, never crash. */
+function isCardTeam(x: unknown): boolean {
+  return (
+    isRecord(x) &&
+    isStr(x.name) &&
+    x.name.length <= 120 &&
+    isStr(x.short) &&
+    x.short.length <= 12 &&
+    isStr(x.colour) &&
+    x.colour.length <= 64
+  );
+}
+
+/**
+ * A live code is 6 characters, as newLiveCode() makes them (its alphabet is a subset of
+ * A-Z0-9; join.tsx likewise only checks length 6). Upper-cased first, as the topics are.
+ */
+const LIVE_CODE_PATTERN = /^[A-Z0-9]{6}$/;
+
+export function isCard(value: unknown): value is PublicCard {
   const v = value as Partial<PublicCard> | null;
-  return !!v && v.v === 1 && typeof v.code === 'string' && typeof v.updatedAt === 'number' && Array.isArray(v.teams) && v.teams.length === 2;
+  if (!v || v.v !== 1 || typeof v.code !== 'string' || !LIVE_CODE_PATTERN.test(v.code.toUpperCase()) || !isNum(v.updatedAt) || !Array.isArray(v.teams) || v.teams.length !== 2) return false;
+  // A card dated ahead of now is not "fresh": the old freshness check (age < 4h) treated a
+  // negative age as fresh forever. Reject anything past the clock-skew window.
+  if (v.updatedAt > Date.now() + CLOCK_SKEW_MS) return false;
+  // The directory dereferences teams[0].name/.colour and calls score.replace(...) with no
+  // error boundary, so every field it touches must be the right shape here: a card with
+  // teams:[null,null] or a numeric score/title used to pass and crash the screen on render.
+  if (!v.teams.every(isCardTeam)) return false;
+  if (!isStr(v.title) || v.title.length > 200) return false;
+  if (!isStr(v.score) || v.score.length > 200) return false;
+  if (!isIntIn(v.overs, 1, 200)) return false;
+  if (v.watch !== undefined && !isWatchLinks(v.watch)) return false;
+  return true;
 }
 
 /** Everyone's live matches, newest first, as they come and go. */
@@ -92,34 +183,151 @@ export function watchDirectory(onCards: (cards: PublicCard[]) => void, onConnect
 
 const topicFor = (code: string) => `cricketwithmoosa/v1/${code.toUpperCase()}/state`;
 
-/** Crypto randomness where the platform has it (web, newer Hermes), Math.random otherwise. */
-function randomInt(max: number): number {
-  const c = (globalThis as { crypto?: { getRandomValues?: (a: Uint32Array) => Uint32Array } }).crypto;
-  if (c?.getRandomValues) return (c.getRandomValues(new Uint32Array(1))[0] ?? 0) % max;
-  return Math.floor(Math.random() * max);
-}
-
 /** Short, unambiguous match codes (no 0/O, 1/I/L). */
 export function newLiveCode(): string {
   const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
   return Array.from({ length: 6 }, () => alphabet[randomInt(alphabet.length)]).join('');
 }
 
-export const randomId = (prefix: string) => `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
+const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
+const isStr = (x: unknown): x is string => typeof x === 'string';
+const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
+const isIntIn = (x: unknown, min: number, max: number): boolean => typeof x === 'number' && Number.isInteger(x) && x >= min && x <= max;
 
+function isPlayer(x: unknown): boolean {
+  return isRecord(x) && isStr(x.id) && x.id.length > 0 && x.id.length <= 128 && isStr(x.name) && x.name.length <= 120;
+}
+
+function isTeam(x: unknown): boolean {
+  if (!isRecord(x) || !isStr(x.name) || !isStr(x.short) || x.short.length > 12 || !Array.isArray(x.players)) return false;
+  if (x.players.length === 0 || x.players.length > 30 || !x.players.every(isPlayer)) return false;
+  const ids = new Set<string>();
+  for (const p of x.players as { id: string }[]) {
+    if (ids.has(p.id)) return false;
+    ids.add(p.id);
+  }
+  if (x.logoUrl !== undefined && !isStr(x.logoUrl)) return false;
+  return true;
+}
+
+function isRules(x: unknown): boolean {
+  return (
+    isRecord(x) &&
+    isIntIn(x.ballsPerOver, 1, 12) &&
+    isIntIn(x.wideRuns, 0, 10) &&
+    isIntIn(x.noBallRuns, 0, 10) &&
+    typeof x.freeHit === 'boolean' &&
+    typeof x.lastManStands === 'boolean'
+  );
+}
+
+function isSetup(x: unknown): boolean {
+  if (
+    !isRecord(x) ||
+    !isStr(x.id) ||
+    !isStr(x.title) ||
+    !Array.isArray(x.teams) ||
+    x.teams.length !== 2 ||
+    !x.teams.every(isTeam) ||
+    !isIntIn(x.overs, 1, 200) ||
+    (x.battingFirst !== 0 && x.battingFirst !== 1) ||
+    !isRules(x.rules)
+  ) {
+    return false;
+  }
+  if (x.toss !== undefined) {
+    if (!isRecord(x.toss) || (x.toss.winner !== 0 && x.toss.winner !== 1) || (x.toss.chose !== 'bat' && x.toss.chose !== 'bowl')) return false;
+  }
+  return true;
+}
+
+const EXTRAS = new Set(['wide', 'noball', 'bye', 'legbye']);
+const DISMISSALS = new Set(['bowled', 'caught', 'lbw', 'stumped', 'runout', 'hitwicket', 'obstructing', 'handled', 'retired']);
+
+function isWicket(x: unknown): boolean {
+  return (
+    isRecord(x) &&
+    isStr(x.kind) &&
+    DISMISSALS.has(x.kind) &&
+    isStr(x.out) &&
+    (x.fielder === undefined || isStr(x.fielder))
+  );
+}
+
+function isEvent(x: unknown): boolean {
+  if (!isRecord(x) || !isStr(x.type)) return false;
+  switch (x.type) {
+    case 'openers':
+      return isStr(x.striker) && isStr(x.nonStriker) && isStr(x.bowler);
+    case 'batter':
+      return isStr(x.player) && typeof x.onStrike === 'boolean';
+    case 'bowler':
+      return isStr(x.player);
+    case 'swap':
+      return true;
+    case 'end-innings':
+      return x.reason === 'declared' || x.reason === 'abandoned';
+    case 'ball':
+      if (!isIntIn(x.runs, 0, 100)) return false;
+      if (x.extra !== undefined && (!isStr(x.extra) || !EXTRAS.has(x.extra))) return false;
+      if (x.noBallRunsFrom !== undefined && x.noBallRunsFrom !== 'bat' && x.noBallRunsFrom !== 'bye' && x.noBallRunsFrom !== 'legbye') return false;
+      if (x.boundary !== undefined && typeof x.boundary !== 'boolean') return false;
+      if (x.wicket !== undefined && !isWicket(x.wicket)) return false;
+      return true;
+    default:
+      return false;
+  }
+}
+
+/**
+ * A live snapshot from a public broker is untrusted: anyone who knows the code can publish to
+ * its topic. Validate the whole shape before `replay()` ever touches it — a malformed setup or
+ * event used to reach the engine and crash the viewer's app. Shape-valid but rule-breaking
+ * events are still refused by the engine's own checks where they apply.
+ */
 export function isSnapshot(value: unknown): value is LiveSnapshot {
   const v = value as Partial<LiveSnapshot> | null;
-  return !!v && v.v === 1 && typeof v.updatedAt === 'number' && Array.isArray(v.events) && !!v.setup;
+  if (!v || v.v !== 1 || !isNum(v.updatedAt) || !isSetup(v.setup)) return false;
+  // Far-future timestamps are the spoof in issue #2: watchLive only accepts newer snapshots,
+  // so one far-future fake would block every real update for the rest of the session. A small
+  // clock-skew window is allowed; anything past it is rejected. (This stops the timestamp
+  // trick only — see the CLOCK_SKEW_MS comment: a current-timestamp fake is still accepted,
+  // because the payload carries no signature.)
+  if (v.updatedAt > Date.now() + CLOCK_SKEW_MS) return false;
+  if (!Array.isArray(v.events) || v.events.length > 5000 || !v.events.every(isEvent)) return false;
+  if (!isStr(v.designId) || v.designId.length > 64) return false;
+  if (!Array.isArray(v.teamColours) || v.teamColours.length !== 2 || !v.teamColours.every((c) => isStr(c))) return false;
+  if (v.helper !== undefined && v.helper !== 'score' && v.helper !== 'camera') return false;
+  // Viewers open these links from the live screen, so the same allowlist as cards applies.
+  if (v.watch !== undefined && !isWatchLinks(v.watch)) return false;
+  return true;
 }
 
 /** Scorer side: keeps the latest snapshot published (and re-published after reconnects). */
 export class LivePublisher {
   private readonly clients = BROKERS.map((url) => new MqttClient({ url, clientId: randomId('cwm-s') }));
+  /** False when the latest publish() was skipped (oversize); true after a normal publish. */
+  lastPublishOk = true;
+  /** Why the latest publish() was skipped, when it was. */
+  publishError: string | undefined;
 
   constructor(private readonly code: string) {}
 
   publish(snapshot: LiveSnapshot): void {
     const payload = JSON.stringify(snapshot);
+    const bytes = new TextEncoder().encode(payload).length;
+    if (bytes > MAX_SNAPSHOT_BYTES) {
+      // QoS 0 gives no acknowledgement, and public brokers silently drop messages over
+      // their size limit — publishing this would look fine while viewers see nothing, and
+      // queuing it as retained would also replace the good snapshot. So skip it, keep the
+      // last successfully published snapshot in place, and say so instead of failing silently.
+      this.lastPublishOk = false;
+      this.publishError = `Live snapshot is ${String(bytes)} bytes, over the ${String(MAX_SNAPSHOT_BYTES)}-byte broker limit; kept the last published snapshot.`;
+      console.warn(this.publishError);
+      return;
+    }
+    this.lastPublishOk = true;
+    this.publishError = undefined;
     for (const c of this.clients) c.publish(topicFor(this.code), payload);
   }
 
@@ -127,6 +335,26 @@ export class LivePublisher {
   card(card: PublicCard | null): void {
     const payload = card ? JSON.stringify(card) : '';
     for (const c of this.clients) c.publish(publicTopic(this.code), payload);
+  }
+
+  /**
+   * Clears the retained live snapshot (publishing an empty retained message). A deleted match
+   * must not stay viewable by its code: the broker keeps the last snapshot until told otherwise.
+   * Best effort when offline — the empty message is queued and goes out on the next connection —
+   * so pair this with closeAfterFlush(), not close(): close() discards the queue, and a clear
+   * queued while offline would never reach the broker.
+   */
+  clearState(): void {
+    for (const c of this.clients) c.publish(topicFor(this.code), '');
+  }
+
+  /**
+   * Close once the queued publishes have gone out (or a short grace timeout) — see
+   * MqttClient.closeAfterFlush. Use after a clear or a final publish so an offline
+   * delete/finish is not silently dropped by an immediate close().
+   */
+  closeAfterFlush(graceMs?: number): void {
+    for (const c of this.clients) c.closeAfterFlush(graceMs);
   }
 
   close(): void {
@@ -157,6 +385,10 @@ export function watchLive(
             const parsed: unknown = JSON.parse(payload);
             if (isSnapshot(parsed) && parsed.updatedAt > newest) {
               newest = parsed.updatedAt;
+              // A remote logo URL in a snapshot is treated as no logo: the viewer's
+              // phone must never fetch an arbitrary URL a stranger published to this
+              // public topic. The snapshot itself stays viewable.
+              sanitizeSetupLogos(parsed.setup);
               onSnapshot(parsed);
             }
           } catch {

@@ -1,56 +1,137 @@
-# Welcome to your Expo app 👋
+# Cricket with Moosa
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+An Expo / React Native cricket scoring and live-streaming app (Android + web).
+A scorer scores a match ball by ball; a camera phone streams the match live to
+YouTube or Facebook with broadcast score/graphics overlays, sponsor ads,
+replay, a ticker and a break slate. Other people can join and score remotely
+from a web/phone join page and watch live matches.
+
+- Source: https://github.com/OWESISTUDIO/cricket-with-moosa
+- Production web app: https://owesistudio.github.io/cricket-live/
+- **Real handoff / current state: [`Muse-AI-Handoff.md`](Muse-AI-Handoff.md)**
+  — read that first before changing anything; it records what is verified,
+  what is still untested, and the known limitations.
+
+## Features
+
+- **Ball-by-ball scoring** — full scoring engine (`src/engine`), scorecard,
+  commentary, highlights, tournament points tables, career stats and
+  player-of-the-match.
+- **Remote join** — scorers join a match from the web or another phone with a
+  6-character live code (`src/app/remote/[code].tsx`); live state syncs over
+  MQTT (`src/live`).
+- **Camera phone streaming** — the camera phone (`src/camera`) streams to
+  YouTube/Facebook with score-bar graphics, sponsor ads, replay, ticker and
+  break slate, controlled from the scorer's broadcast panel
+  (`src/team/BroadcastControls.tsx`).
+- **Live overlays** — scorecard and graphics are captured as a static PNG and
+  composited into the stream by the custom native Android module
+  `modules/live-studio`. The overlay is a single static image, so graphics do
+  not animate inside the stream.
+- **Live directory** — public list of live matches to watch by code.
+- **Pro** — signed (Ed25519) activation codes, tied to one phone.
+- **In-app updates** — checks a hosted `version.json` and offers a newer APK.
+
+## Requirements
+
+- Node.js 20+ and npm. (The repo pins no Node version — no `.nvmrc` or
+  `engines` field — so use a current Node 20.)
+- Android is the supported target. The iOS config in `app.json` now has a
+  `bundleIdentifier` and the camera/microphone/photo-library usage
+  descriptions (see [iOS](#ios) below), but iOS has not been build-tested and
+  still needs an iOS Google Sign-In client ID before a build/submit.
 
 ## Get started
 
 1. Install dependencies
 
    ```bash
-   npm install
+   npm ci
    ```
 
-2. Start the app
+2. Start the dev server
 
    ```bash
    npx expo start
    ```
 
-In the output, you'll find options to open the app in a
+   Then open the app in a development build, an Android emulator, or on the
+   web (`npm run web`). Expo Go does not include the app's native modules, so
+   after adding a library with native code use a development build
+   (`npx expo run:android` or `eas build --profile development`).
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+Routes live in `src/app/` (Expo Router, file-based routing). Non-route code
+lives outside `src/app/` — see [`AGENTS.md`](AGENTS.md) for the working rules,
+including the requirement to check the versioned Expo SDK docs before touching
+Expo/EAS APIs.
 
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+## Building
 
-## Get a fresh project
+- **Android (EAS, recommended):** `npx eas-cli@latest build` (see
+  [`AGENTS.md`](AGENTS.md) — run EAS CLI via `npx eas-cli@latest`, not bare
+  `eas`). There is no `eas.json` in the repo yet, so build profiles still
+  need to be set up.
+- **Web (GitHub Pages):** the production site is served from the
+  `/cricket-live` sub-path, so export with the base URL set:
 
-When you're ready, run:
+  ```bash
+  WEB_BASE=/cricket-live npx expo export --platform web
+  ```
+
+  Without `WEB_BASE` the export uses the default root base URL. The web
+  build is deployed from the separate repo
+  `OWESISTUDIO/cricket-live` — see `Muse-AI-Handoff.md`.
+
+## iOS
+
+The iOS config is now present in `app.json`: `bundleIdentifier`
+`com.owesistudio.cricketwithmoosa` (same as the Android package) and
+`infoPlist` usage descriptions for the camera (QR-code scanning and the
+camera-phone live stream), the microphone (recording/streaming audio) and
+the photo library (saving scorecard images). No `ios/` directory is
+created — native files are generated from `app.json` (Continuous Native
+Generation).
+
+Two things are still open before an iOS build/submit:
+
+- **iOS has NOT been build-tested here** — there is no Mac/Xcode on this
+  machine, so the first iOS build (e.g. `eas build --platform ios`) is
+  still unverified.
+- **TODO (FAISAL): add the iOS Google Sign-In client ID.** Google Sign-In
+  is currently configured with Android and web client IDs only
+  (`src/accounts/config.ts`, `src/accounts/auth.ts` — `GoogleSignin.configure`
+  passes `webClientId`). No iOS client ID has been invented or added: create
+  an iOS OAuth client for the bundle ID in Google Cloud Console, then add
+  its client ID to the config (and to the `@react-native-google-signin/google-signin`
+  plugin config if it needs an `iosClientId` field) before building for iOS.
+
+## Checks and tests
 
 ```bash
-npm run reset-project
+npm run check    # typecheck (tsc --noEmit) + tests (vitest run)
+npm test         # vitest run only
+npm run typecheck
+npm run lint     # expo lint (currently reports errors on a clean tree — see Muse-AI-Handoff.md)
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+Run `npm run check` (and lint) before declaring a task done. CI runs the same
+`npm run check` on every push and pull request to `main`
+(`.github/workflows/ci.yml`).
 
-### Other setup steps
+## Notes
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+- A browser cannot stream its own camera in this workflow — it controls the
+  connected camera phone.
+- Live recovery / resuming the same YouTube/Facebook broadcast is platform-
+  and session-dependent; it is not guaranteed.
+- Current version: 1.0.21 / Android versionCode 21 (see `app.json`).
 
-## Learn more
+## License
 
-To learn more about developing your project with Expo, look at the following resources:
-
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+Proprietary — Copyright (c) 2026 OWESISTUDIO. All rights reserved. See
+[`LICENSE`](LICENSE). This code is not open source: viewing the public
+repository does not grant permission to use, copy, modify, distribute or
+sell it. `package.json` keeps `"private": true` so the package can never be
+published to npm by accident. To hide the source entirely, change the
+GitHub repository visibility to Private (a GitHub setting, not a code
+change).

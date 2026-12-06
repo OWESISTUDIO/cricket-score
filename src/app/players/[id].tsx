@@ -15,7 +15,7 @@ export default function Players() {
   const c = useColors();
   const match = useMatch(id);
   const [team, setTeam] = useState<0 | 1>(0);
-  const [rows, setRows] = useState<Array<{ id: string | null; name: string }> | null>(null);
+  const [rows, setRows] = useState<{ id: string | null; name: string }[] | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const clips = useClips();
   if (!match) return <Screen><Empty emoji="🔎" title="Match not found" text="It may have been deleted." /></Screen>;

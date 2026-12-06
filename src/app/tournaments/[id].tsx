@@ -10,9 +10,10 @@ import { DEFAULT_RULES, type MatchSetup } from '@/engine/types';
 import { createMatch, stateOf, useMatches } from '@/store/matches';
 import { linkFixture, useTournament } from '@/store/tournaments';
 import { Card, Empty, Screen, Segmented } from '@/ui/kit';
+import { newUid } from '@/live/random';
 import { radius, space, useColors } from '@/ui/tokens';
 
-const uid = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+const uid = newUid;
 
 /** Each team keeps one colour across the whole tournament. */
 const colourOf = (t: Tournament, tid: string) => TEAM_COLOURS[(Math.max(0, t.teams.findIndex((x) => x.id === tid)) * 5) % TEAM_COLOURS.length] ?? '#D62828';
@@ -113,7 +114,7 @@ export default function TournamentPage() {
                       </View>
                     );
                     return (
-                      <Pressable key={f.id} onPress={() => void openFixture(t, f, m?.setup.id)} style={({ pressed }) => ({ backgroundColor: pressed ? c.surface2 : c.surface, borderWidth: 1, borderColor: c.line, borderRadius: radius.lg, padding: space(3), gap: 8 })}>
+                      <Pressable accessibilityRole="button" accessibilityLabel={`${team(f.home)?.name ?? ""} vs ${team(f.away)?.name ?? ""}`} key={f.id} onPress={() => void openFixture(t, f, m?.setup.id)} style={({ pressed }) => ({ backgroundColor: pressed ? c.surface2 : c.surface, borderWidth: 1, borderColor: c.line, borderRadius: radius.lg, padding: space(3), gap: 8 })}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                           {side(f.home)}
                           <Text style={{ color: c.muted, fontWeight: '700', fontSize: 12 }}>vs</Text>
@@ -188,7 +189,7 @@ export default function TournamentPage() {
               <Card key={title} style={{ padding: 0, overflow: 'hidden' }}>
                 <Text style={{ color: c.muted, fontWeight: '800', fontSize: 12, letterSpacing: 1, paddingHorizontal: space(4), paddingVertical: space(3), backgroundColor: c.surface2 }}>{title}</Text>
                 {rows.map(([n, big, small], i) => (
-                  <Pressable key={n} onPress={() => router.push(`/player/${encodeURIComponent(n)}` as never)} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', paddingHorizontal: space(4), paddingVertical: 12, borderTopWidth: i ? 1 : 0, borderTopColor: c.line, backgroundColor: pressed ? c.surface2 : 'transparent' })}>
+                  <Pressable accessibilityRole="button" accessibilityLabel={n} key={n} onPress={() => router.push(`/player/${encodeURIComponent(n)}` as never)} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', paddingHorizontal: space(4), paddingVertical: 12, borderTopWidth: i ? 1 : 0, borderTopColor: c.line, backgroundColor: pressed ? c.surface2 : 'transparent' })}>
                     <Text style={{ width: 22, color: i === 0 ? c.accent : c.muted, fontWeight: '900' }}>{i + 1}</Text>
                     <Text style={{ flex: 1, fontWeight: '700' }} numberOfLines={1}>
                       {n}
