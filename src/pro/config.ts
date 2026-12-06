@@ -37,6 +37,20 @@ export function readSigned(payload: string, publicKey = PRO_PUBLIC_KEY): ProConf
 let config: ProConfig = DEFAULT_CONFIG;
 const listeners = new Set<() => void>();
 
+/** Set once startProConfig() has created its clients; a second call is a no-op. */
+let started = false;
+/**
+ * How long a fresh install waits, after starting, for the brokers to send their retained
+ * configs before trusting one. Two seconds is enough for a connect + subscribe + retained
+ * delivery on a normal link, and the prices only sit on the defaults meanwhile — the app
+ * itself never waits on this.
+ */
+const FRESH_INSTALL_WAIT_MS = 2000;
+/** While true, arrivals are collected in pendingBest instead of being applied at once. */
+let collecting = false;
+/** Highest-issued valid signed config seen during the collection window, with its payload. */
+let pendingBest: { cfg: ProConfig; payload: string } | null = null;
+
 /** True if the signed ProConfig lists this phone code as revoked. */
 export function isDeviceRevoked(device: string, cfg: ProConfig = config): boolean {
   const clean = device.trim().toUpperCase();
@@ -54,12 +68,34 @@ const set = (c: ProConfig) => {
 
 /** Loads the saved config, then listens for a newer one on the relays. */
 export async function startProConfig(): Promise<void> {
+  // Set synchronously, before the first await: a second call — including one made while
+  // the first is still loading the saved config — must not create a second set of clients.
+  if (started) return;
+  started = true;
+  let saved: ProConfig | null = null;
   try {
-    const saved = await AsyncStorage.getItem(KEY);
-    const c = saved ? readSigned(saved) : null;
-    if (c) set(c);
+    const raw = await AsyncStorage.getItem(KEY);
+    saved = raw ? readSigned(raw) : null;
+    if (saved) set(saved);
   } catch {
     // Keep the defaults.
+  }
+  // Fresh install (nothing valid saved): the first retained config to arrive would win,
+  // even if it is stale — old prices back, and a revoked phone briefly Pro again until a
+  // newer config happens to arrive. So collect what the brokers send for a short window
+  // and apply only the newest seen, instead of trusting the first one. A config that
+  // arrives after the window still applies at once if it is newer, so a slow broker only
+  // costs a brief stale period, never a permanently stale config.
+  collecting = !saved;
+  if (collecting) {
+    setTimeout(() => {
+      collecting = false;
+      if (pendingBest && pendingBest.cfg.issued > config.issued) {
+        set(pendingBest.cfg);
+        void AsyncStorage.setItem(KEY, pendingBest.payload);
+      }
+      pendingBest = null;
+    }, FRESH_INSTALL_WAIT_MS);
   }
   for (const url of BROKERS) {
     const client = new MqttClient({
@@ -67,7 +103,14 @@ export async function startProConfig(): Promise<void> {
       clientId: randomId('cwm-p'),
       onMessage: (_topic, payload) => {
         const c = readSigned(payload);
-        if (c && c.issued > config.issued) {
+        if (!c) return;
+        if (collecting) {
+          if (c.issued > config.issued && (!pendingBest || c.issued > pendingBest.cfg.issued)) {
+            pendingBest = { cfg: c, payload };
+          }
+          return;
+        }
+        if (c.issued > config.issued) {
           set(c);
           void AsyncStorage.setItem(KEY, payload);
         }

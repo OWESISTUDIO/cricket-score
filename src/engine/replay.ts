@@ -61,6 +61,7 @@ function newInnings(batting: 0 | 1): Working {
     needs: 'openers',
     lastOverBowler: null,
     closed: false,
+    declared: false,
     overConceded: 0,
   };
 }
@@ -148,12 +149,18 @@ export function problemWith(state: MatchState, e: MatchEvent): string | null {
     case 'batter':
       if (inn.needs !== 'batter') return 'No new batter is needed now.';
       if (!battingIds.has(e.player)) return 'The batter must be from the batting team.';
-      if (inn.order.includes(e.player)) return 'This batter has already batted.';
+      if (!e.onStrike && inn.nonStriker) return 'The non-striker is already in.';
+      if (inn.order.includes(e.player)) {
+        // Retired hurt may return; a batter who was dismissed may not.
+        const card = inn.batters.find((b) => b.player === e.player);
+        if (card?.out?.kind !== 'retired') return 'This batter has already batted.';
+      }
       return null;
     case 'bowler':
       if (inn.needs === 'openers') return 'Choose the openers first.';
       if (!bowlingIds.has(e.player)) return 'The bowler must be from the other team.';
       if (e.player === inn.lastOverBowler) return 'A bowler cannot bowl two overs in a row.';
+      if (inn.bowler && inn.legalBalls % setup.rules.ballsPerOver !== 0) return 'The bowler can only change at the start of an over.';
       return null;
     case 'swap':
       if (!inn.striker || !inn.nonStriker) return 'Both batters are not in.';
@@ -164,8 +171,9 @@ export function problemWith(state: MatchState, e: MatchEvent): string | null {
       if (inn.needs === 'openers') return 'Choose the openers and bowler first.';
       if (inn.needs === 'batter') return 'Choose the new batter first.';
       if (inn.needs === 'bowler') return 'Choose the bowler for the new over first.';
-      if (!Number.isInteger(e.runs) || e.runs < 0 || e.runs > 7) return 'Runs must be 0 to 7.';
+      if (!Number.isInteger(e.runs) || e.runs < 0 || e.runs > 100) return 'Runs must be 0 to 100.';
       if (e.boundary && e.runs !== 4 && e.runs !== 6) return 'A boundary is 4 or 6.';
+      if (e.extra === 'wide' && e.boundary) return 'A wide cannot be a boundary.';
       if (e.boundary && e.runs === 6 && e.extra && !(e.extra === 'noball' && (e.noBallRunsFrom ?? 'bat') === 'bat')) {
         return 'A six comes only off the bat.';
       }
@@ -196,8 +204,9 @@ export function problemWith(state: MatchState, e: MatchEvent): string | null {
 function retire(setup: MatchSetup, inn: Working, w: Wicket, bowler: PlayerId): void {
   inn.wickets += 1;
   batterCard(inn, w.out).out = { ...w, bowler };
-  inn.fallOfWickets.push({ wicket: inn.wickets, runs: inn.runs, balls: inn.legalBalls, player: w.out });
-  inn.thisOver.push({ label: 'Ret', legal: false, runs: 0, kind: 'wicket', batter: w.out, bowler, dismissal: 'retired' });
+  inn.fallOfWickets.push({ wicket: inn.wickets, runs: inn.runs, balls: inn.legalBalls, player: w.out, dismissal: 'retired' });
+  // No mark in thisOver: retiring is not a ball, and anything that counts the marks in the
+  // over (highlights, delivery counts, the over display) must not see it as one.
   if (inn.striker === w.out) inn.striker = null;
   if (inn.nonStriker === w.out) inn.nonStriker = null;
   if (isLastManAlone(setup, inn) && !inn.striker && inn.nonStriker) {
@@ -266,7 +275,7 @@ function applyBall(setup: MatchSetup, inn: Working, e: BallEvent): void {
     const outCard = batterCard(inn, w.out);
     outCard.out = { ...w, bowler };
     if (BOWLER_WICKETS.has(w.kind)) bowl.wickets += 1;
-    inn.fallOfWickets.push({ wicket: inn.wickets, runs: inn.runs, balls: inn.legalBalls, player: w.out });
+    inn.fallOfWickets.push({ wicket: inn.wickets, runs: inn.runs, balls: inn.legalBalls, player: w.out, dismissal: w.kind });
     if (inn.striker === w.out) inn.striker = null;
     if (inn.nonStriker === w.out) inn.nonStriker = null;
     // Last man standing: the survivor keeps (or takes) the strike.
@@ -302,7 +311,11 @@ function shouldClose(setup: MatchSetup, inn: Working, target: number | null): bo
 function resultOf(setup: MatchSetup, first: Working, second: Working): Result {
   const target = first.runs + 1;
   if (second.runs >= target) {
-    return { kind: 'won', winner: second.batting, by: 'wickets', margin: allOutAt(setup, second) - second.wickets };
+    // Wickets in hand are always players − 1: even with last-man-stands, the last man alone
+    // is the final wicket, not a wicket in hand — so the margin is the wickets remaining,
+    // not the dismissals left before the innings would end.
+    const size = setup.teams[second.batting].players.length;
+    return { kind: 'won', winner: second.batting, by: 'wickets', margin: size - 1 - second.wickets };
   }
   if (second.runs === first.runs) return { kind: 'tie' };
   return { kind: 'won', winner: first.batting, by: 'runs', margin: first.runs - second.runs };
@@ -335,7 +348,11 @@ export function replay(
         bowlerCard(inn, e.bowler);
         break;
       case 'batter':
-        batterCard(inn, e.player);
+        {
+          const card = batterCard(inn, e.player);
+          // A retired-hurt batter returns: they are not out any more.
+          if (card.out?.kind === 'retired') card.out = undefined;
+        }
         if (e.onStrike) {
           if (inn.striker) inn.nonStriker = inn.striker;
           inn.striker = e.player;
@@ -357,6 +374,7 @@ export function replay(
         break;
       case 'end-innings':
         inn.closed = true;
+        if (e.reason === 'declared') inn.declared = true;
         if (e.reason === 'abandoned') result = { kind: 'abandoned' };
         break;
     }

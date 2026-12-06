@@ -1,7 +1,7 @@
 export interface ProConfig {
   v: 1;
   issued: number;
-  plans: Array<{ days: number; price: string; label: string }>;
+  plans: { days: number; price: string; label: string }[];
   pay: { jazzcash?: string; easypaisa?: string; name?: string; whatsapp?: string };
   note?: string;
   revoked?: string[];
@@ -13,8 +13,8 @@ export const DEFAULT_CONFIG: ProConfig = {
   v: 1,
   issued: 0,
   plans: [
-    { days: 30, price: 'Rs 500', label: '1 month' },
-    { days: 365, price: 'Rs 4,000', label: '1 year' },
+    { days: 30, price: 'Rs 3,000', label: '1 month' },
+    { days: 365, price: 'Rs 20,000', label: '1 year' },
   ],
   pay: {},
 };

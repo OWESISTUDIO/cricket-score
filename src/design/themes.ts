@@ -194,7 +194,7 @@ export const DESIGNS: Design[] = [
 ];
 
 /** Colour themes that can go on any design (the design keeps its shape). */
-export const PALETTES: Array<{ id: string; name: string; palette: Palette }> = [
+export const PALETTES: { id: string; name: string; palette: Palette }[] = [
   { id: 'navy', name: 'Navy Gold', palette: { bg: '#0A1430', panel: '#15244B', text: '#FFFFFF', muted: '#A7B4D4', accent: '#F4C430', four: '#1A6FD1', six: '#7E3FD8', wicket: '#D7263D' } },
   { id: 'midnight', name: 'Midnight', palette: { bg: '#0B0B0F', panel: '#1A1A22', text: '#FFFFFF', muted: '#9C9CAD', accent: '#FFFFFF', four: '#3D8BFD', six: '#B76BFF', wicket: '#FF5C5C' } },
   { id: 'forest', name: 'Forest', palette: { bg: '#0E2A1F', panel: '#174332', text: '#F1F8F4', muted: '#9CC3AE', accent: '#7ED957', four: '#3FA9F5', six: '#F2C94C', wicket: '#FF6B5B' } },

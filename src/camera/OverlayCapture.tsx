@@ -5,6 +5,7 @@ import { ScoreBar } from '@/design/ScoreBar';
 import type { MatchState } from '@/engine/types';
 import { Text } from '@/ui/Text';
 import { GraphicView, type Graphic } from './Graphics';
+import { overlaySignature, sizeChanged } from './overlaySignature';
 
 /** A TV graphic shown on the live video, only when the scorer chooses. */
 export type { Graphic } from './Graphics';
@@ -67,27 +68,74 @@ export function OverlayCapture({
   // A graphic is laid out at its natural size, then scaled to fit the frame (and grown if small).
   const [measured, setMeasured] = useState<{ g: Graphic; w: number; h: number } | null>(null);
   const [loadedImage, setLoadedImage] = useState<string | null>(null);
+  // A sponsor image that failed to load is skipped, never waited on: the overlay is
+  // captured without it instead of stalling until an error callback clears the ad.
+  const [failedAdImage, setFailedAdImage] = useState<string | null>(null);
+  const adShown = adImageUri && adImageUri !== failedAdImage ? adImageUri : null;
+  // The latest onImage, read through a ref so a new callback identity from the caller
+  // does not retrigger a capture (the caller's API is unchanged). Synced in an effect:
+  // assigning a ref during render is flagged by the compiler ("cannot access refs
+  // during render"). The ref is only read inside the snapshot timer, long after the
+  // effect has run, so it is always fresh when it is used.
+  const onImageRef = useRef(onImage);
+  useEffect(() => {
+    onImageRef.current = onImage;
+  });
+  // Signature of the last frame actually handed to onImage. A capture is only scheduled
+  // when this differs, so re-renders with nothing new to show cost no snapshot.
+  const capturedRef = useRef<string | null>(null);
+  // Last graphic size actually measured, so onLayout can tell a real size change
+  // from the layout passes that fire with the same size.
+  const measuredRef = useRef<{ g: Graphic; w: number; h: number } | null>(null);
   const natural = measured && measured.g === graphic ? measured : null;
   const fit = natural ? Math.min((w - 60) / natural.w, (h - 60) / natural.h, 2.2) : 1;
 
   useEffect(() => {
     if (graphic && !natural) return; // wait until the graphic has been measured
-    if (adImageUri && loadedImage !== adImageUri) return;
+    if (adShown && loadedImage !== adShown) return;
+    const signature = overlaySignature({
+      state,
+      designId,
+      teamColours,
+      w,
+      h,
+      scale,
+      graphic,
+      natural,
+      hideBar,
+      badge,
+      tickerText: ticker?.text,
+      tickerPos: ticker?.pos,
+      adImageUri: adShown,
+      adLoaded: !adShown || loadedImage === adShown,
+      breakTitle: breakSlate?.title,
+      breakScore: breakSlate?.score,
+    });
+    // Nothing the frame shows actually changed: skip the snapshot. The signature is
+    // only marked captured when a snapshot is delivered below, never when one is
+    // scheduled — a cancelled timer must not swallow the update it stood for.
+    if (signature === capturedRef.current) return;
     const mine = ++turn.current;
     const t = setTimeout(() => {
       snapshot(frame.current, { width: w, height: h }, scale)
         .then((uri) => {
-          if (mine === turn.current) onImage(uri);
+          if (mine === turn.current) {
+            capturedRef.current = signature;
+            onImageRef.current(uri);
+          }
         })
         .catch(() => {
-          if (mine === turn.current) onImage(null);
+          if (mine === turn.current) {
+            capturedRef.current = signature;
+            onImageRef.current(null);
+          }
         });
-    }, 150);
+    }, 300);
     return () => {
       turn.current += 1;
       clearTimeout(t);
     };
-  }, [state, designId, teamColours, upright, w, h, onImage, scale, graphic, natural, hideBar, badge, ticker?.text, ticker?.pos, adImageUri, loadedImage, breakSlate?.title, breakSlate?.score]);
+  }, [state, designId, teamColours, upright, w, h, scale, graphic, natural, hideBar, badge, ticker?.text, ticker?.pos, adShown, loadedImage, breakSlate?.title, breakSlate?.score]);
 
   const tickerNode = ticker?.text ? (
     <View
@@ -133,9 +181,22 @@ export function OverlayCapture({
               </View>
             ) : null}
           </View>
-        ) : adImageUri ? (
+        ) : adShown ? (
           <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: '#05070F', alignItems: 'center', justifyContent: 'center' }}>
-            <Image key={adImageUri} source={{ uri: adImageUri }} onLoad={() => setLoadedImage(adImageUri)} onError={onAdImageError} style={{ width: '100%', height: '100%' }} resizeMode="contain" />
+            <Image
+              key={adShown}
+              source={{ uri: adShown }}
+              onLoad={() => setLoadedImage(adShown)}
+              // A failed sponsor image is dropped from the overlay (the capture then
+              // proceeds without it) instead of stalling the whole frame. The caller
+              // is still told, so it can clear the ad and show its message.
+              onError={() => {
+                setFailedAdImage(adShown);
+                onAdImageError?.();
+              }}
+              style={{ width: '100%', height: '100%' }}
+              resizeMode="contain"
+            />
             <View style={{ position: 'absolute', top: 20, right: 20, backgroundColor: 'rgba(16,27,58,0.88)', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 8, borderWidth: 1, borderColor: '#FFC93C' }}>
               <Text style={{ color: '#FFC93C', fontWeight: '900', fontSize: 13, letterSpacing: 1.5 }}>SPONSOR</Text>
             </View>
@@ -156,8 +217,13 @@ export function OverlayCapture({
           <View
             onLayout={(e) => {
               const { width, height } = e.nativeEvent.layout;
-              // Re-measured whenever the card grows (a new batter) or another graphic is chosen.
-              if (width > 0 && height > 0 && (!natural || Math.abs(natural.w - width) > 1 || Math.abs(natural.h - height) > 1)) setMeasured({ g: graphic, w: width, h: height });
+              // Re-measured only when the size actually changed (a new batter grows the
+              // card, or another graphic is chosen) — layout fires on every pass, and a
+              // needless setMeasured would re-render and re-capture the same frame.
+              if (sizeChanged(measuredRef.current, graphic, width, height)) {
+                measuredRef.current = { g: graphic, w: width, h: height };
+                setMeasured({ g: graphic, w: width, h: height });
+              }
             }}
             style={{ transform: [{ scale: fit }], opacity: natural ? 1 : 0 }}
           >
@@ -165,7 +231,7 @@ export function OverlayCapture({
                 an entrance flip would be frozen halfway through inside that PNG. */}
             <GraphicView state={state} graphic={graphic} colours={teamColours} designId={designId} animateScorecard={false} />
           </View>
-        ) : hideBar || breakSlate || adImageUri ? null : (
+        ) : hideBar || breakSlate || adShown ? null : (
           <ScoreBar state={state} designId={designId} teamColours={teamColours} still />
         )}
         {tickerNode && ticker?.pos === 'bottom' ? tickerNode : null}

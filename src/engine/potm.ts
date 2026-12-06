@@ -50,7 +50,7 @@ export function playerOfTheMatch(state: MatchState, top = 3): PotmPick[] {
     }
   }
 
-  const picks: Array<PotmPick & { wkts: number; runs: number; at: number }> = [];
+  const picks: (PotmPick & { wkts: number; runs: number; at: number })[] = [];
   for (const [player, t] of tally) {
     const who = order.get(player);
     if (!who) continue;

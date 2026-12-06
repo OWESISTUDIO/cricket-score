@@ -101,7 +101,7 @@ export default function VoiceStudio() {
                 <Text style={{ fontWeight: '800', fontSize: 16, flex: 1 }}>{KINDS[k].title}</Text>
                 <RecordButton small label={list.length ? 'More' : 'Record'} onDone={(uri) => addLine(k, uri)} />
               </View>
-              <Text style={{ color: c.muted, fontSize: 13, fontStyle: 'italic' }}>"{KINDS[k].say}"</Text>
+              <Text style={{ color: c.muted, fontSize: 13, fontStyle: 'italic' }}>&ldquo;{KINDS[k].say}&rdquo;</Text>
               {list.map((uri, i) => (
                 <View key={uri} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: c.surface2, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 8 }}>
                   <Pressable accessibilityLabel="Play" onPress={() => void playClip(uri)} hitSlop={6}>

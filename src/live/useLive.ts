@@ -17,13 +17,30 @@ export function useLive(code: string | undefined): LiveView {
   const [snapshot, setSnapshot] = useState<LiveSnapshot | null>(null);
   const [connected, setConnected] = useState(false);
 
+  // A new code means a new match: drop the old scoreboard while rendering, so the screen
+  // shows "connecting" instead of the previous match's score. (Adjusting state during
+  // render is the documented replacement for resetting it in an effect.)
+  const [prevCode, setPrevCode] = useState(code);
+  if (prevCode !== code) {
+    setPrevCode(code);
+    setSnapshot(null);
+  }
+
   useEffect(() => {
     if (!code) return;
-    setSnapshot(null);
     return watchLive(code, setSnapshot, setConnected);
   }, [code]);
 
-  const state = useMemo(() => (snapshot ? replay(snapshot.setup, snapshot.events) : null), [snapshot]);
+  // A snapshot is shape-checked in isSnapshot, but a rule-breaking event sequence can still
+  // surprise the engine — never let a bad snapshot take the viewer screen down with it.
+  const state = useMemo(() => {
+    if (!snapshot) return null;
+    try {
+      return replay(snapshot.setup, snapshot.events);
+    } catch {
+      return null;
+    }
+  }, [snapshot]);
 
   if (snapshot && state) return { status: 'live', snapshot, state, connected };
   return connected ? { status: 'waiting' } : { status: 'connecting' };

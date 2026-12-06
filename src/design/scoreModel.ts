@@ -1,5 +1,6 @@
 import { chase, oversText } from '@/engine/replay';
 import type { BallMark, MatchState } from '@/engine/types';
+import { sanitizeLogoUrl } from '@/team/teamLogo';
 import { designById, readableOn, type Layout, type Palette } from './themes';
 
 /**
@@ -18,11 +19,13 @@ export interface ScoreModel {
   palette: Palette;
   layout: Layout;
   corner: number;
-  team: { short: string; name: string; colour: string; text: string };
+  team: { short: string; name: string; colour: string; text: string; /** Gallery-picked local logo, or null: never a remote URL. */ logo: string | null };
   opponent: string;
+  /** The other side's gallery-picked local logo, or null. */
+  opponentLogo: string | null;
   score: string;
   overs: string;
-  batters: Array<{ name: string; runs: number; balls: number; onStrike: boolean }>;
+  batters: { name: string; runs: number; balls: number; onStrike: boolean }[];
   bowler: { name: string; figures: string } | null;
   chips: Chip[];
   /** The line under the bar: result, free hit, or what the chase needs. */
@@ -83,8 +86,9 @@ export function scoreModel(state: MatchState, designId: string, teamColours: [st
     palette: p,
     layout: d.layout,
     corner: d.shape === 'pill' ? 999 : d.shape === 'soft' ? 14 : 3,
-    team: { short: bat.short, name: bat.name, colour, text: readableOn(colour) },
+    team: { short: bat.short, name: bat.name, colour, text: readableOn(colour), logo: sanitizeLogoUrl(bat.logoUrl) ?? null },
     opponent: bowl.short,
+    opponentLogo: sanitizeLogoUrl(bowl.logoUrl) ?? null,
     score: `${String(inn.runs)}-${String(inn.wickets)}`,
     overs: `${oversText(inn.legalBalls, state.setup.rules.ballsPerOver)} / ${String(state.setup.overs)}`,
     batters: [inn.striker, inn.nonStriker]
