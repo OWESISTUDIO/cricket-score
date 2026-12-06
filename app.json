@@ -2,10 +2,13 @@
   "expo": {
     "name": "Cricket with Moosa",
     "slug": "cricket-with-moosa",
-    "version": "1.0.21",
+    "version": "1.0.23",
     "orientation": "default",
     "icon": "./assets/images/icon.png",
-    "scheme": ["cricketwithmoosa", "fb1442839851358172"],
+    "scheme": [
+      "cricketwithmoosa",
+      "fb1442839851358172"
+    ],
     "userInterfaceStyle": "automatic",
     "ios": {
       "icon": "./assets/expo.icon",
@@ -25,7 +28,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.owesistudio.cricketwithmoosa",
-      "versionCode": 21,
+      "versionCode": 23,
       "permissions": [
         "android.permission.CAMERA",
         "android.permission.RECORD_AUDIO",
@@ -86,13 +89,26 @@
         {
           "savePhotosPermission": "Scorecard ki tasveerein gallery mein save karne ke liye.",
           "isAccessMediaLocationEnabled": false,
-          "granularPermissions": ["photo"]
+          "granularPermissions": [
+            "photo"
+          ]
         }
       ]
     ],
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
-    }
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "dc018359-d736-455d-a8b4-5bbb538d31ba"
+      }
+    },
+    "owner": "xmoosas-team"
   }
 }

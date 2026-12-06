@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Cricket with Moosa — Pro Activation Code</title>
+    <style>
+      body { font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; margin: 0; padding: 24px; }
+      main { max-width: 560px; margin: 0 auto; background: #1e293b; border-radius: 16px; padding: 24px; }
+      h1 { margin: 0 0 4px; font-size: 1.4rem; }
+      p { color: #94a3b8; font-size: 0.95rem; }
+      label { display: block; margin-top: 16px; font-weight: 700; font-size: 0.9rem; }
+      label small { font-weight: 400; color: #94a3b8; }
+      input { font: inherit; width: 100%; box-sizing: border-box; padding: 10px; margin-top: 6px; border: 1px solid #475569; border-radius: 8px; background: #0f172a; color: #e2e8f0; }
+      .plans { display: flex; gap: 8px; margin-top: 16px; }
+      .plans button { flex: 1; padding: 10px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #e2e8f0; font: inherit; font-weight: 700; cursor: pointer; }
+      .plans button[aria-pressed="true"] { border-color: #22c55e; background: #14532d; }
+      button.primary { width: 100%; margin-top: 20px; padding: 12px; border: 0; border-radius: 8px; background: #16a34a; color: #fff; font: inherit; font-weight: 800; cursor: pointer; }
+      button.primary:disabled { opacity: .45; cursor: default; }
+      #status { min-height: 2em; margin-top: 12px; font-size: 0.95rem; }
+      #status[data-error] { color: #fca5a5; }
+      #result { display: none; margin-top: 12px; background: #0f172a; border: 1px solid #22c55e; border-radius: 8px; padding: 12px; }
+      #result code { word-break: break-all; font-size: 0.9rem; }
+      #result button { margin-top: 10px; padding: 8px 14px; border-radius: 8px; border: 1px solid #475569; background: #1e293b; color: #e2e8f0; font: inherit; font-weight: 700; cursor: pointer; }
+      .note { font-size: 0.85rem; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Pro Activation Code</h1>
+      <p>Make a new Pro activation code for one phone. Works fully offline — the signing key never leaves this browser tab.</p>
+      <details id="newkey" style="margin-top: 16px; background: #0f172a; border: 1px solid #f59e0b; border-radius: 8px; padding: 12px;">
+        <summary style="cursor: pointer; font-weight: 800;">Lost your signing key? Make a new keypair here</summary>
+        <p class="note">Only do this if your old signing key is gone. A new keypair means the app itself must be updated to the new public key (Muse does that and builds a new APK) — and <strong>all old activation codes will stop working</strong> in the new app, so every customer will need a fresh code from you.</p>
+        <button type="button" id="genkey" style="padding: 10px 14px; border-radius: 8px; border: 1px solid #475569; background: #1e293b; color: #e2e8f0; font: inherit; font-weight: 700; cursor: pointer;">Generate new keypair</button>
+        <div id="keypair" style="display: none; margin-top: 12px;">
+          <label>Your NEW private signing key <small>(save this somewhere safe — password manager or written down. Never share it with anyone.)</small>
+            <input id="new-private" readonly>
+          </label>
+          <button type="button" id="copy-private" style="margin-top: 8px; padding: 8px 14px; border-radius: 8px; border: 1px solid #475569; background: #1e293b; color: #e2e8f0; font: inherit; font-weight: 700; cursor: pointer;">Copy private key</button>
+          <label style="margin-top: 12px;">Your NEW public key <small>(send ONLY this one to Muse, so the app can be updated)</small>
+            <input id="new-public" readonly>
+          </label>
+          <button type="button" id="copy-public" style="margin-top: 8px; padding: 8px 14px; border-radius: 8px; border: 1px solid #475569; background: #1e293b; color: #e2e8f0; font: inherit; font-weight: 700; cursor: pointer;">Copy public key</button>
+          <p class="note" id="keypair-note"></p>
+        </div>
+      </details>
+      <form id="gen">
+        <label>Phone code <small>(10 characters as shown in the app, e.g. AB12-CD34-EF)</small>
+          <input id="phone" placeholder="AB12-CD34-EF" autocomplete="off" autocapitalize="characters" required>
+        </label>
+        <div class="plans" role="group" aria-label="Plan">
+          <button type="button" id="plan-month" aria-pressed="true">1 month · Rs 3,000</button>
+          <button type="button" id="plan-year" aria-pressed="false">1 year · Rs 20,000</button>
+        </div>
+        <label>Pro ends on <small>(yyyy-mm-dd — set from the plan above, change it if needed)</small>
+          <input id="end" type="date" required>
+        </label>
+        <label>Owner signing key <small>(64 hex characters — your private key)</small>
+          <input id="key" type="password" autocomplete="off" spellcheck="false" pattern="[0-9a-fA-F]{64}" required>
+        </label>
+        <p class="note">The signing key is cleared from this page as soon as you generate a code. Never share it with anyone, not even in a chat.</p>
+        <button class="primary" type="submit">Generate activation code</button>
+      </form>
+      <p id="status" role="status" aria-live="polite"></p>
+      <div id="result">
+        <div><strong>Activation code:</strong></div>
+        <code id="code"></code>
+        <div id="until"></div>
+        <button type="button" id="copy">Copy code</button>
+      </div>
+    </main>
+    <script type="module">
+      // Same signing scheme the app verifies in src/pro/license.ts:
+      // code = "CWM1.<yyyymmdd>.<base64url(Ed25519 signature)>" over "cwm-pro|<phone code>|<yyyymmdd>".
+      // The public key below is the app's PRO_PUBLIC_KEY (src/pro/publicConfig.ts) — the page
+      // verifies each generated code against it before showing it, so a wrong signing key is
+      // caught here instead of on the customer's phone.
+      const PRO_PUBLIC_KEY = '4fd3af2a5c4f828d7847e70b5ce5894507cf18928b8ba45d48d6c06d162891b3';
+      const form = document.querySelector('#gen');
+      const phone = document.querySelector('#phone');
+      const endInput = document.querySelector('#end');
+      const key = document.querySelector('#key');
+      const status = document.querySelector('#status');
+      const result = document.querySelector('#result');
+      const codeOut = document.querySelector('#code');
+      const untilOut = document.querySelector('#until');
+      const planMonth = document.querySelector('#plan-month');
+      const planYear = document.querySelector('#plan-year');
+      const encode = new TextEncoder();
+      const hex = (value) => Uint8Array.from(value.match(/../g) ?? [], (byte) => Number.parseInt(byte, 16));
+      const base64url = (bytes) => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+      const algorithm = 'Ed25519';
+      const verifyKey = crypto.subtle?.importKey('raw', hex(PRO_PUBLIC_KEY), algorithm, false, ['verify']).catch(() => null);
+
+      function addMonths(date, months) {
+        const d = new Date(date.getFullYear(), date.getMonth() + months, date.getDate());
+        // Clamp month-end overflow (e.g. Jan 31 + 1 month -> Feb 28, not Mar 3).
+        if (d.getDate() !== date.getDate()) d.setDate(0);
+        return d;
+      }
+      function toDateInput(d) {
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      }
+      function setPlan(months, button) {
+        planMonth.setAttribute('aria-pressed', String(button === planMonth));
+        planYear.setAttribute('aria-pressed', String(button === planYear));
+        endInput.value = toDateInput(addMonths(new Date(), months));
+      }
+      planMonth.addEventListener('click', () => setPlan(1, planMonth));
+      planYear.addEventListener('click', () => setPlan(12, planYear));
+      setPlan(1, planMonth);
+
+      function report(message, error = false) {
+        status.textContent = message;
+        status.toggleAttribute('data-error', error);
+      }
+
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        result.style.display = 'none';
+        const input = phone.value.toUpperCase().replace(/[\s-]/g, '');
+        if (!/^[A-HJ-KM-NP-Z2-9]{10}$/.test(input)) {
+          report('Enter the 10 characters from the phone code in the app.', true);
+          return;
+        }
+        const device = `${input.slice(0, 4)}-${input.slice(4, 8)}-${input.slice(8)}`;
+        const endDate = endInput.valueAsDate;
+        if (!endDate || Number.isNaN(endDate.getTime())) {
+          report('Pick an end date.', true);
+          return;
+        }
+        const end = endInput.value.replaceAll('-', '');
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        if (endDate <= today) {
+          report('The end date must be in the future.', true);
+          return;
+        }
+        if (!/^[0-9a-fA-F]{64}$/.test(key.value)) {
+          report('The signing key must be 64 hex characters.', true);
+          return;
+        }
+        const secret = hex(key.value);
+        key.value = '';
+        try {
+          const publicSigningKey = await verifyKey;
+          if (!publicSigningKey) throw new Error('Open this page in a current browser with Ed25519 support.');
+          // PKCS#8 wrapping for a raw 32-byte Ed25519 signing seed (same as tools/pro-admin/admin.js).
+          const wrapped = Uint8Array.of(...hex('302e020100300506032b657004220420'), ...secret);
+          const privateKey = await crypto.subtle.importKey('pkcs8', wrapped, algorithm, false, ['sign']);
+          wrapped.fill(0);
+          secret.fill(0);
+          const message = `cwm-pro|${device}|${end}`;
+          const signature = await crypto.subtle.sign(algorithm, privateKey, encode.encode(message));
+          const code = `CWM1.${end}.${base64url(new Uint8Array(signature))}`;
+          if (!(await crypto.subtle.verify(algorithm, publicSigningKey, signature, encode.encode(message)))) {
+            throw new Error('This signing key does not match the app. Check the key and try again.');
+          }
+          codeOut.textContent = code;
+          untilOut.textContent = `For phone ${device} · Pro works until ${endInput.value}.`;
+          result.style.display = 'block';
+          report('Code ready — send it to the customer. It works on this phone only.');
+        } catch (error) {
+          report(error.message || 'Could not make the code.', true);
+        } finally {
+          secret.fill(0);
+        }
+      });
+
+      const toHex = (bytes) => Array.from(bytes, (x) => x.toString(16).padStart(2, '0')).join('');
+      document.querySelector('#genkey').addEventListener('click', async () => {
+        try {
+          const pair = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify']);
+          const pkcs8 = new Uint8Array(await crypto.subtle.exportKey('pkcs8', pair.privateKey));
+          const seed = pkcs8.slice(-32); // last 32 bytes are the raw Ed25519 seed
+          const pub = new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey));
+          document.querySelector('#new-private').value = toHex(seed);
+          document.querySelector('#new-public').value = toHex(pub);
+          document.querySelector('#keypair').style.display = 'block';
+          document.querySelector('#keypair-note').textContent = 'Private key saved? Copy it somewhere safe NOW — once you close this page it is gone. Then send only the public key to Muse.';
+          // Fill the signing-key field with the new private key so codes can be made right away.
+          key.value = toHex(seed);
+        } catch (error) {
+          report('Could not make a keypair in this browser. Try a current Chrome on your laptop.', true);
+        }
+      });
+      document.querySelector('#copy-private').addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText(document.querySelector('#new-private').value); report('Private key copied — save it somewhere safe.'); } catch { report('Copy did not work — select the key and copy it by hand.', true); }
+      });
+      document.querySelector('#copy-public').addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText(document.querySelector('#new-public').value); report('Public key copied — send it to Muse.'); } catch { report('Copy did not work — select the key and copy it by hand.', true); }
+      });
+
+      document.querySelector('#copy').addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(codeOut.textContent);
+          report('Copied.');
+        } catch {
+          report('Copy did not work — select the code and copy it by hand.', true);
+        }
+      });
+    </script>
+  </body>
+</html>
