@@ -56,6 +56,21 @@ describe('highlights', () => {
     const text = highlightsText(setup, highlights(setup, events), 2);
     expect(text.split('\n')).toEqual(['*Team A vs Team B — Highlights*', expect.stringContaining('six'), expect.stringContaining('out')]);
   });
+
+  it('a retirement is not a wicket moment for the bowler', () => {
+    const events = play([
+      { type: 'openers', striker: 'A1', nonStriker: 'A2', bowler: 'B1' },
+      { type: 'ball', runs: 1 },
+      { type: 'ball', runs: 0, wicket: { kind: 'retired', out: 'A2' } },
+      { type: 'batter', player: 'A3', onStrike: true },
+      { type: 'ball', runs: 0, wicket: { kind: 'bowled', out: 'A3' } },
+    ]);
+    const m = highlights(setup, events);
+    const wickets = m.filter((x) => x.kind === 'wicket');
+    expect(wickets).toHaveLength(1);
+    expect(wickets[0]?.text).toContain('A 3 out');
+    expect(wickets[0]?.text).not.toContain('A 2');
+  });
 });
 
 describe('highlights over a full innings', () => {

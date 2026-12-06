@@ -31,7 +31,10 @@ function next(st: MatchState, r: () => number): MatchEvent {
   }
   if (inn.needs === 'batter') {
     const fresh = bat.filter((p) => !inn.order.includes(p));
-    return { type: 'batter', player: pick(fresh.length ? fresh : bat), onStrike: r() < 0.5 };
+    // A new batter can only take the non-striker's end when it is free; when the non-striker
+    // is already in, they must take strike (sending them to the other end would overwrite
+    // the striker, which the engine refuses).
+    return { type: 'batter', player: pick(fresh.length ? fresh : bat), onStrike: inn.nonStriker ? true : r() < 0.5 };
   }
   if (inn.needs === 'bowler') return { type: 'bowler', player: pick(bowl.filter((p) => p !== inn.lastOverBowler)) };
   const x = r();

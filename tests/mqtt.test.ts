@@ -25,6 +25,20 @@ class FakeSocket {
     this.onopen?.();
     this.onmessage?.({ data: Uint8Array.of(0x20, 2, 0, 0).buffer });
   }
+  /** Broker side: SUBACK for a SUBSCRIBE the client sent (granted QoS, 0x80 = refused). */
+  suback(packetId: number, grantedQoS = 0) {
+    this.onmessage?.({ data: Uint8Array.of(0x90, 3, packetId >> 8, packetId & 255, grantedQoS).buffer });
+  }
+  /** Broker side: feed raw bytes to the client as one frame. */
+  receive(bytes: Uint8Array) {
+    const copy = bytes.slice();
+    this.onmessage?.({ data: copy.buffer });
+  }
+  /** Packet id of the SUBSCRIBE this socket was sent, if any. */
+  subscribePacketId() {
+    const p = this.sent.find((q) => (q[0] ?? 0) >> 4 === 8);
+    return p ? (((p[2] ?? 0) << 8) | (p[3] ?? 0)) : 0;
+  }
   pong() {
     this.onmessage?.({ data: Uint8Array.of(0xd0, 0).buffer });
   }
@@ -81,5 +95,124 @@ describe('live link on a weak signal', () => {
     expect(FakeSocket.all).toHaveLength(1);
     expect(c.isConnected).toBe(true);
     c.close();
+  });
+});
+
+describe('subscribe acknowledgement', () => {
+  it('a subscription counts only once its SUBACK arrives', () => {
+    const failed = vi.fn();
+    const c = new MqttClient({ url: 'wss://x', clientId: 't', onSubscribeFailed: failed });
+    const s = FakeSocket.all[0];
+    s?.accept();
+    c.subscribe('t/state');
+    expect(c.isSubscribed('t/state')).toBe(false);
+    s?.suback(s.subscribePacketId(), 0);
+    expect(c.isSubscribed('t/state')).toBe(true);
+    expect(failed).not.toHaveBeenCalled();
+    c.close();
+  });
+
+  it('a refused subscription is reported instead of looking connected', () => {
+    const failed = vi.fn();
+    const c = new MqttClient({ url: 'wss://x', clientId: 't', onSubscribeFailed: failed });
+    const s = FakeSocket.all[0];
+    s?.accept();
+    c.subscribe('t/state');
+    s?.suback(s.subscribePacketId(), 0x80);
+    expect(c.isSubscribed('t/state')).toBe(false);
+    expect(failed).toHaveBeenCalledWith('t/state', expect.stringContaining('refused'));
+    c.close();
+  });
+
+  it('a SUBACK that never arrives is reported after 5 seconds', () => {
+    const failed = vi.fn();
+    const c = new MqttClient({ url: 'wss://x', clientId: 't', onSubscribeFailed: failed });
+    FakeSocket.all[0]?.accept();
+    c.subscribe('t/state');
+    vi.advanceTimersByTime(4_999);
+    expect(failed).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(failed).toHaveBeenCalledWith('t/state', expect.stringContaining('timeout'));
+    expect(c.isSubscribed('t/state')).toBe(false);
+    c.close();
+  });
+});
+
+describe('malformed packets and queued publishes', () => {
+  it('a malformed remaining length closes the connection instead of hanging', () => {
+    const onError = vi.fn();
+    const c = new MqttClient({ url: 'wss://x', clientId: 't', onError });
+    const s = FakeSocket.all[0];
+    s?.accept();
+    // PUBLISH header, then a remaining length with a continuation bit on the 4th byte.
+    s?.receive(Uint8Array.of(0x30, 0x80, 0x80, 0x80, 0x80, 0x01));
+    expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('remaining length') }));
+    expect(s?.closed).toBe(true);
+    vi.advanceTimersByTime(1_000); // reconnect on a fresh socket
+    expect(FakeSocket.all).toHaveLength(2);
+    c.close();
+  });
+
+  it('closing clears queued publishes', () => {
+    const c = new MqttClient({ url: 'wss://x', clientId: 't' });
+    c.publish('t/state', '{"over":"1.1"}'); // never connected: queued, not sent
+    c.close();
+    // White-box: a closed client never reconnects, so the queue is unobservable from
+    // outside — assert the map itself is empty.
+    expect((c as unknown as { pending: Map<string, unknown> }).pending.size).toBe(0);
+    vi.advanceTimersByTime(60_000);
+    expect(FakeSocket.all).toHaveLength(1);
+  });
+
+  it('a stale queued publish is not re-sent after a reconnect', () => {
+    const c = new MqttClient({ url: 'wss://x', clientId: 't', keepAliveSeconds: 30 });
+    const s = FakeSocket.all[0];
+    s?.accept();
+    c.publish('t/state', '{"over":"1.1"}');
+    s?.onclose?.(); // link drops; the publish stays queued for the reconnect
+    vi.advanceTimersByTime(6 * 60_000); // reconnect attempts come and go
+    const fresh = FakeSocket.all[FakeSocket.all.length - 1];
+    fresh?.accept();
+    expect(fresh?.published('{"over":"1.1"}')).toBe(false);
+    c.publish('t/state', '{"over":"1.2"}');
+    expect(fresh?.published('{"over":"1.2"}')).toBe(true);
+    c.close();
+  });
+});
+
+describe('closeAfterFlush — a queued clear is not discarded by closing (B3)', () => {
+  const publishCount = (s: FakeSocket | undefined) => s?.sent.filter((p) => (p[0] ?? 0) >> 4 === 3).length ?? 0;
+
+  it('sends the queued publish at once when connected, then closes', () => {
+    const c = new MqttClient({ url: 'wss://x', clientId: 't' });
+    const s = FakeSocket.all[0];
+    s?.accept();
+    c.publish('t/state', ''); // sent at once while connected
+    expect(publishCount(s)).toBe(1);
+    c.closeAfterFlush();
+    expect(s?.closed).toBe(true);
+  });
+
+  it('waits for a connection when offline, sends the queued publish, then closes', () => {
+    const c = new MqttClient({ url: 'wss://x', clientId: 't' });
+    c.publish('t/state', ''); // queued, never connected
+    c.closeAfterFlush();
+    const s = FakeSocket.all[0];
+    expect(s?.closed).toBe(false);
+    expect(publishCount(s)).toBe(0);
+    s?.accept();
+    expect(publishCount(s)).toBe(1);
+    expect(s?.closed).toBe(true);
+  });
+
+  it('gives up after the grace timeout and closes without a connection', () => {
+    const c = new MqttClient({ url: 'wss://x', clientId: 't' });
+    c.publish('t/state', '');
+    c.closeAfterFlush(5_000);
+    vi.advanceTimersByTime(4_999);
+    expect(FakeSocket.all[0]?.closed).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(FakeSocket.all[0]?.closed).toBe(true);
+    expect(FakeSocket.all).toHaveLength(1); // never reconnected after giving up
   });
 });

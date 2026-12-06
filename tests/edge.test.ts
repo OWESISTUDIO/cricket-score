@@ -82,6 +82,87 @@ describe('hard cases a scorer meets', () => {
   });
 });
 
+describe('scoring edge cases', () => {
+  it('records 8+ runs on a ball (overthrows), and still refuses more than 100', () => {
+    const s = mk();
+    const st = play(s, [open, ball(8)]);
+    expect(st.current.runs).toBe(8);
+    expect(st.current.legalBalls).toBe(1);
+    expect(problemWith(replay(s, [open]), ball(100))).toBeNull();
+    expect(problemWith(replay(s, [open]), ball(101))).toMatch(/0 to 100/);
+  });
+
+  it('refuses a wide flagged as a boundary', () => {
+    const s = mk();
+    expect(problemWith(replay(s, [open]), ball(4, { extra: 'wide', boundary: true }))).toMatch(/wide.*boundary/i);
+    expect(problemWith(replay(s, [open]), ball(4, { extra: 'wide' }))).toBeNull();
+  });
+
+  it('does not let a new batter overwrite the striker when the non-striker is already in', () => {
+    const s = mk();
+    const st = play(s, [open, ball(0, { wicket: { kind: 'bowled', out: 'A1' } })]);
+    expect(st.current.striker).toBeNull();
+    expect(st.current.nonStriker).toBe('A2');
+    expect(problemWith(st, { type: 'batter', player: 'A3', onStrike: false })).toMatch(/non-striker/);
+    expect(problemWith(st, { type: 'batter', player: 'A3', onStrike: true })).toBeNull();
+  });
+
+  it('refuses a bowler change in the middle of an over', () => {
+    const s = mk();
+    const mid = play(s, [open, ball(1)]);
+    expect(problemWith(mid, { type: 'bowler', player: 'B2' })).toMatch(/start of an over/);
+    const over = play(s, [open, ...Array.from({ length: 6 }, () => ball(0))]);
+    expect(over.current.needs).toBe('bowler');
+    expect(problemWith(over, { type: 'bowler', player: 'B2' })).toBeNull();
+    expect(problemWith(over, { type: 'bowler', player: 'B1' })).toMatch(/two overs in a row/);
+  });
+
+  it('a retired batter may return, but a dismissed batter may not', () => {
+    const s = mk();
+    // Retired striker returns and scores; the retirement still counts as a wicket.
+    const st = play(s, [open, ball(0, { wicket: { kind: 'retired', out: 'A1' } }), { type: 'batter', player: 'A1', onStrike: true }, ball(2)]);
+    expect(st.current.striker).toBe('A1');
+    expect(st.current.wickets).toBe(1);
+    expect(st.current.batters.find((b) => b.player === 'A1')).toMatchObject({ runs: 2, out: undefined });
+    // And if they get out again, that is a second wicket.
+    const outAgain = play(s, [
+      open,
+      ball(0, { wicket: { kind: 'retired', out: 'A1' } }),
+      { type: 'batter', player: 'A1', onStrike: true },
+      ball(0, { wicket: { kind: 'bowled', out: 'A1' } }),
+    ]);
+    expect(outAgain.current.wickets).toBe(2);
+    // A retired non-striker may return at the non-striker's end.
+    const st2 = play(s, [open, ball(1), ball(0, { wicket: { kind: 'retired', out: 'A1' } })]);
+    expect(problemWith(st2, { type: 'batter', player: 'A1', onStrike: false })).toBeNull();
+    // A genuinely dismissed batter may not return.
+    const out = play(s, [open, ball(0, { wicket: { kind: 'bowled', out: 'A1' } })]);
+    expect(problemWith(out, { type: 'batter', player: 'A1', onStrike: true })).toMatch(/already batted/);
+  });
+
+  it('last-man-stands chase margin is the wickets remaining', () => {
+    const s = mk({ teams: [team('A', 3), team('B', 3)], overs: 1, rules: { ...DEFAULT_RULES, lastManStands: true } });
+    const st = play(s, [
+      open,
+      ball(4, { boundary: true }), ball(0), ball(0), ball(0), ball(0), ball(0),
+      { type: 'openers', striker: 'B1', nonStriker: 'B2', bowler: 'A1' },
+      ball(0, { wicket: { kind: 'bowled', out: 'B1' } }),
+      { type: 'batter', player: 'B3', onStrike: true },
+      ball(6, { boundary: true }),
+    ]);
+    // Three players, one wicket lost: 3 − 1 players, one of them the anchor — 1 wicket in hand.
+    expect(st.result).toEqual({ kind: 'won', winner: 1, by: 'wickets', margin: 1 });
+  });
+
+  it('a retirement adds no mark to the over', () => {
+    const s = mk();
+    const st = play(s, [open, ball(1), ball(0, { wicket: { kind: 'retired', out: 'A2' } })]);
+    expect(st.current.thisOver).toHaveLength(1);
+    expect(st.current.thisOver[0]?.label).toBe('1');
+    expect(st.current.legalBalls).toBe(1);
+  });
+});
+
 describe('commentary on a retirement', () => {
   it('does not credit the bowler', async () => {
     const { commentary } = await import('../src/engine/commentary');
