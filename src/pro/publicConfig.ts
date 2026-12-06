@@ -7,7 +7,7 @@ export interface ProConfig {
   revoked?: string[];
 }
 
-export const PRO_PUBLIC_KEY = '02707dc1c85bd5cf5352ef15449dc51b7287830e30d8c648fade82a64519dc1a';
+export const PRO_PUBLIC_KEY = '4fd3af2a5c4f828d7847e70b5ce5894507cf18928b8ba45d48d6c06d162891b3';
 export const PRO_CONFIG_TOPIC = 'cricketwithmoosa/v1/pro-config';
 export const DEFAULT_CONFIG: ProConfig = {
   v: 1,
