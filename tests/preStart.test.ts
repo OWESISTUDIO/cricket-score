@@ -98,4 +98,24 @@ describe('preStartDetails — the panel’s contents, or nothing once started', 
     expect(preStartDetails(snap({ events: [openers, ball], scheduledDay: day(8), scheduledTime: '17:30', venue: 'National Cricket Ground' }), NOW)).toBeNull();
     expect(preStartDetails(snap({ events: [ball] }), NOW)).toBeNull();
   });
+
+  it('dayText pairs Aaj/Kal with the full date, and stands alone for other days', () => {
+    // The date's word order follows the device locale; the parts are what matter.
+    const kal = preStartDetails(snap({ scheduledDay: day(8) }), NOW)?.dayText ?? '';
+    expect(kal.startsWith('Kal · ')).toBe(true);
+    for (const part of ['Tue', '8', 'Dec', '2026']) expect(kal).toContain(part);
+    const aaj = preStartDetails(snap({ scheduledDay: day(7) }), NOW)?.dayText ?? '';
+    expect(aaj.startsWith('Aaj · ')).toBe(true);
+    const later = preStartDetails(snap({ scheduledDay: day(20) }), NOW)?.dayText ?? '';
+    expect(later.startsWith('Kal')).toBe(false);
+    for (const part of ['Sun', '20', 'Dec', '2026']) expect(later).toContain(part);
+    expect(preStartDetails(snap(), NOW)?.dayText).toBeNull();
+  });
+
+  it('formatText uses the wizard format names, as on the poster', () => {
+    expect(preStartDetails(snap(), NOW)?.formatText).toBe('T20 · 20 overs');
+    const t10 = snap();
+    t10.setup.overs = 10;
+    expect(preStartDetails(t10, NOW)?.formatText).toBe('T10 · 10 overs');
+  });
 });

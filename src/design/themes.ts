@@ -243,6 +243,7 @@ export const joinDesign = (style: string, theme: string | null): string => (them
 export const TEAM_COLOURS = [
   '#D62828', '#F77F00', '#FCBF49', '#2A9D8F', '#118AB2', '#073B4C',
   '#6A4C93', '#D93036', '#38B000', '#0077B6', '#FF006E', '#3A0CA3',
+  '#C9A227',
 ];
 
 /** Picks black or white text for a background so a chosen team colour is always readable. */

@@ -1,8 +1,6 @@
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Linking, Pressable, View } from 'react-native';
 import { AppHeader } from '@/ui/AppHeader';
 import { Text } from '@/ui/Text';
@@ -12,16 +10,66 @@ import { preStartDetails } from '@/live/preStart';
 import { tossText } from '@/engine/summary';
 import { MatchCentre, type CentreTab } from '@/scoring/MatchCentre';
 import { Card, Empty, LiveBadge, Loading, Screen, Segmented, TeamDot } from '@/ui/kit';
-import { space, useColors, useIsDark } from '@/ui/tokens';
+import { radius, space, useColors } from '@/ui/tokens';
 
-/** Sharp light-blue stadium photo behind the live score, like Home and My Teams. */
-const STADIUM = require('../../../assets/images/stadium-blue.jpg') as number;
+/** The app's navy (AppHeader, MatchCards) — the pre-start panel's header band. */
+const NAVY = '#101B3A';
+
+/** One team in the pre-start face-off: ringed badge in the team's colour, name under it. */
+function PreStartTeam({ name, colour, logoUrl }: { name: string; colour: string; logoUrl?: string }) {
+  return (
+    <View style={{ flex: 1, alignItems: 'center', gap: 7 }}>
+      <View style={{ borderWidth: 3, borderColor: colour, borderRadius: 999, padding: 3 }}>
+        <TeamDot name={name} colour={colour} size={58} logoUrl={logoUrl} />
+      </View>
+      <Text style={{ fontWeight: '700', fontSize: 14, textAlign: 'center' }} numberOfLines={2}>
+        {name}
+      </Text>
+    </View>
+  );
+}
+
+/** One labelled row (DAY / TIME / VENUE) in the pre-start details box. */
+function DetailRow({
+  icon,
+  label,
+  value,
+  first,
+}: {
+  icon: 'calendar' | 'time' | 'location';
+  label: string;
+  value: string;
+  first: boolean;
+}) {
+  const c = useColors();
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 11,
+        paddingVertical: space(3),
+        borderTopWidth: first ? 0 : 1,
+        borderTopColor: c.line,
+      }}
+    >
+      <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center' }}>
+        <Ionicons name={icon} size={16} color={c.primary} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={{ color: c.muted, fontSize: 10, fontWeight: '800', letterSpacing: 1.2 }}>{label}</Text>
+        <Text style={{ color: c.text, fontSize: 14, fontWeight: '700', marginTop: 1 }} numberOfLines={2}>
+          {value}
+        </Text>
+      </View>
+    </View>
+  );
+}
 
 /** Anyone with the link: works in a browser and inside the app. */
 export default function LiveViewer() {
   const { code } = useLocalSearchParams<{ code: string }>();
   const c = useColors();
-  const dark = useIsDark();
   const live = useLive(code);
   const [tab, setTab] = useState<CentreTab>('overview');
   // Captured once per mount (lazy init) for the pre-start panel's Aaj/Kal day label.
@@ -79,55 +127,66 @@ export default function LiveViewer() {
         </Text>
       </View>
       {preStart ? (
-        <Card style={{ backgroundColor: c.surface, shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 3, gap: space(3), marginBottom: space(4) }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
-            <Ionicons name="hourglass-outline" size={16} color={c.accent} />
-            <Text style={{ color: c.text, fontWeight: '800', fontSize: 15 }}>Match abhi shuru nahi hua</Text>
-          </View>
-          {preStart.title ? (
-            <Text style={{ color: c.text, fontWeight: '700', fontSize: 17 }} numberOfLines={2}>
-              {preStart.title}
-            </Text>
-          ) : null}
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            {([0, 1] as const).map((side) => (
-              <View key={side} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                {side === 1 ? (
-                  <Text style={{ color: c.muted, fontWeight: '800', fontSize: 13 }}>vs</Text>
-                ) : null}
-                <TeamDot name={snapshot.setup.teams[side].name} colour={snapshot.teamColours[side]} size={34} logoUrl={snapshot.setup.teams[side].logoUrl} />
-                <Text style={{ flex: 1, fontWeight: '700', fontSize: 14 }} numberOfLines={2}>
-                  {snapshot.setup.teams[side].name}
-                </Text>
+        <View
+          style={{
+            backgroundColor: c.glass,
+            borderRadius: radius.xl,
+            borderWidth: 1,
+            borderColor: c.glassEdge,
+            overflow: 'hidden',
+            shadowColor: c.shadow,
+            shadowOpacity: 1,
+            shadowRadius: 18,
+            shadowOffset: { width: 0, height: 6 },
+            elevation: 2,
+            marginBottom: space(4),
+          }}
+        >
+          {/* Navy band: what state the match is in, and its format. */}
+          <View style={{ backgroundColor: NAVY, paddingHorizontal: space(4), paddingVertical: space(3), gap: space(2) }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: c.primary, alignItems: 'center', justifyContent: 'center' }}>
+                <Ionicons name="hourglass-outline" size={18} color="#FFF" />
               </View>
-            ))}
+              <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 16 }}>Match abhi shuru nahi hua</Text>
+            </View>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <Text style={{ color: 'rgba(255,255,255,0.72)', fontSize: 12, flex: 1 }}>Pehli ball parte hi score yahin live hoga</Text>
+              <View style={{ borderWidth: 1, borderColor: 'rgba(255,255,255,0.45)', borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4 }}>
+                <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 11 }}>{preStart.formatText}</Text>
+              </View>
+            </View>
           </View>
-          {preStart.dayLabel ? (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Ionicons name="calendar" size={15} color={c.muted} />
-              <Text style={{ color: c.text, fontSize: 14, fontWeight: '600' }}>{preStart.dayLabel}</Text>
-            </View>
-          ) : null}
-          {preStart.timeText ? (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Ionicons name="time" size={15} color={c.muted} />
-              <Text style={{ color: c.text, fontSize: 14, fontWeight: '600' }}>{preStart.timeText}</Text>
-            </View>
-          ) : null}
-          {preStart.venue ? (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Ionicons name="location" size={15} color={c.muted} />
-              <Text style={{ color: c.text, fontSize: 14, fontWeight: '600' }} numberOfLines={2}>
-                {preStart.venue}
+          <View style={{ padding: space(4), gap: space(4) }}>
+            {preStart.title ? (
+              <Text style={{ color: c.text, fontWeight: '800', fontSize: 18, textAlign: 'center' }} numberOfLines={2}>
+                {preStart.title}
               </Text>
+            ) : null}
+            {/* Face-off: both teams, ringed in their own colours, VS between them. */}
+            <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
+              <PreStartTeam name={snapshot.setup.teams[0].name} colour={snapshot.teamColours[0]} logoUrl={snapshot.setup.teams[0].logoUrl} />
+              <View style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: c.primary, alignItems: 'center', justifyContent: 'center', marginTop: 16 }}>
+                <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 13 }}>VS</Text>
+              </View>
+              <PreStartTeam name={snapshot.setup.teams[1].name} colour={snapshot.teamColours[1]} logoUrl={snapshot.setup.teams[1].logoUrl} />
             </View>
-          ) : null}
-        </Card>
+            {/* When and where, one labelled row each — only what was actually planned. */}
+            {preStart.dayText || preStart.timeText || preStart.venue ? (
+              <View style={{ backgroundColor: c.surface2, borderRadius: radius.lg, paddingHorizontal: space(4) }}>
+                {preStart.dayText ? <DetailRow icon="calendar" label="DAY" value={preStart.dayText} first /> : null}
+                {preStart.timeText ? <DetailRow icon="time" label="TIME" value={preStart.timeText} first={!preStart.dayText} /> : null}
+                {preStart.venue ? <DetailRow icon="location" label="VENUE" value={preStart.venue} first={!preStart.dayText && !preStart.timeText} /> : null}
+              </View>
+            ) : null}
+          </View>
+        </View>
       ) : null}
-      {/* Crisp stadium behind the live score, fading into the page near the bottom only. */}
-      <View style={{ position: 'relative', marginHorizontal: -space(5), paddingHorizontal: space(5), paddingTop: space(1), paddingBottom: space(4) }}>
-        <Image source={STADIUM} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 560, opacity: dark ? 0.22 : 1 }} contentFit="cover" />
-        <LinearGradient colors={['transparent', c.bg]} style={{ position: 'absolute', top: 480, left: 0, right: 0, height: 80 }} />
+      {/* Before the first ball, the pre-start panel above is the whole screen (FAISAL:
+          "ooper wala kafi hai") — the empty live card, score bar and match centre stay
+          hidden until play begins, then everything below appears as usual. */}
+      {!preStart ? (
+      <View style={{ marginHorizontal: -space(5), paddingHorizontal: space(5), paddingTop: space(1), paddingBottom: space(4) }}>
         <View style={{ gap: space(4) }}>
       {watch && (watch[0] || watch[1]) ? (
         <View style={{ flexDirection: 'row', gap: space(2) }}>
@@ -201,6 +260,7 @@ export default function LiveViewer() {
       <MatchCentre tab={tab} state={state} events={snapshot.events} colours={snapshot.teamColours} />
         </View>
       </View>
+      ) : null}
     </Screen>
   );
 }
