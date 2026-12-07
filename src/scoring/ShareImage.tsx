@@ -6,11 +6,9 @@ import { useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Modal, Platform, Pressable, ScrollView, View } from 'react-native';
 import { readableOn } from '@/design/themes';
 import { playerOfTheMatch } from '@/engine/potm';
-import { oversText } from '@/engine/replay';
-import { topBatters, topBowlers } from '@/engine/top';
 import { InningsCard } from './Scorecard';
+import { MatchSummaryPanel } from './SummaryPanel';
 import type { MatchState } from '@/engine/types';
-import { TeamDot } from '@/ui/kit';
 import { Text } from '@/ui/Text';
 import { snapshot } from '@/ui/snapshot';
 import { radius, space, useColors } from '@/ui/tokens';
@@ -24,18 +22,8 @@ const W = 360;
  */
 export function ScoreImage({ state, colours, link }: { state: MatchState; colours: [string, string]; link?: string }) {
   const c = useColors();
-  const bpo = state.setup.rules.ballsPerOver;
   const r = state.result;
   const potm = playerOfTheMatch(state, 1)[0];
-  const bats = topBatters(state, 3);
-  const bowls = topBowlers(state, 3);
-  const resultText = r
-    ? r.kind === 'won'
-      ? `${state.setup.teams[r.winner].name} jeet gaye — ${String(r.margin)} ${r.by === 'runs' ? 'run' : 'wicket'} se`
-      : r.kind === 'tie'
-        ? 'Match tie'
-        : 'No result'
-    : 'Match in progress';
 
   return (
     <View style={{ width: W, backgroundColor: '#F7F5EF', borderRadius: 22, overflow: 'hidden' }}>
@@ -48,55 +36,7 @@ export function ScoreImage({ state, colours, link }: { state: MatchState; colour
       </LinearGradient>
 
       <View style={{ padding: 18, gap: 12 }}>
-        {[state.setup.battingFirst, state.setup.battingFirst === 0 ? 1 : 0].map((side) => {
-          const s = side as 0 | 1;
-          const inn = state.innings.find((i) => i.batting === s && i.order.length > 0);
-          const team = state.setup.teams[s];
-          return (
-            <View key={s} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#FFFFFF', borderRadius: 16, padding: 12 }}>
-              <TeamDot name={team.name} colour={colours[s]} size={42} logoUrl={team.logoUrl} />
-              <Text style={{ flex: 1, fontWeight: '700', fontSize: 15 }} numberOfLines={1}>
-                {team.name}
-              </Text>
-              {inn ? (
-                <Text style={{ fontWeight: '800', fontSize: 22 }}>
-                  {inn.runs}/{inn.wickets}
-                  <Text style={{ color: c.muted, fontWeight: '500', fontSize: 13 }}> ({oversText(inn.legalBalls, bpo)})</Text>
-                </Text>
-              ) : (
-                <Text style={{ color: c.muted }}>Yet to bat</Text>
-              )}
-            </View>
-          );
-        })}
-
-        <View style={{ backgroundColor: r ? c.primary : c.slate, borderRadius: 14, paddingVertical: 10, paddingHorizontal: 14, alignItems: 'center' }}>
-          <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 15, textAlign: 'center' }}>{resultText}</Text>
-        </View>
-
-        <View style={{ flexDirection: 'row', gap: 10 }}>
-          {[
-            { title: 'TOP BATTERS', rows: bats.map((b) => ({ name: b.name, team: b.team, val: `${String(b.runs)}${b.out ? '' : '*'}`, sub: `(${String(b.balls)})` })) },
-            { title: 'TOP BOWLERS', rows: bowls.map((b) => ({ name: b.name, team: b.team, val: `${String(b.wickets)}/${String(b.runs)}`, sub: `(${b.overs})` })) },
-          ].map((col) => (
-            <View key={col.title} style={{ flex: 1, backgroundColor: '#FFFFFF', borderRadius: 16, padding: 12 }}>
-              <Text style={{ color: c.muted, fontWeight: '700', fontSize: 10, letterSpacing: 1, marginBottom: 6 }}>{col.title}</Text>
-              {col.rows.length === 0 ? <Text style={{ color: c.muted, fontSize: 12 }}>—</Text> : null}
-              {col.rows.map((row, i) => (
-                <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 4 }}>
-                  <View style={{ width: 4, height: 18, borderRadius: 2, backgroundColor: colours[row.team] }} />
-                  <Text style={{ flex: 1, fontSize: 12, fontWeight: '600' }} numberOfLines={1}>
-                    {row.name}
-                  </Text>
-                  <Text style={{ fontSize: 13, fontWeight: '800' }}>
-                    {row.val}
-                    <Text style={{ color: c.muted, fontSize: 10, fontWeight: '500' }}> {row.sub}</Text>
-                  </Text>
-                </View>
-              ))}
-            </View>
-          ))}
-        </View>
+        <MatchSummaryPanel state={state} colours={colours} style={{ marginTop: 0 }} />
 
         {potm ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: c.accentSoft, borderRadius: 16, padding: 12 }}>
@@ -126,7 +66,7 @@ export function ScoreImage({ state, colours, link }: { state: MatchState; colour
 }
 
 /** One innings as a picture: the brand band, then the full batting and bowling card. */
-export function InningsImage({ state, index, colour }: { state: MatchState; index: number; colour: string }) {
+export function InningsImage({ state, index, colour, colours }: { state: MatchState; index: number; colour: string; colours?: [string, string] }) {
   const c = useColors();
   const inn = state.innings[index];
   return (
@@ -138,7 +78,7 @@ export function InningsImage({ state, index, colour }: { state: MatchState; inde
         </Text>
         <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 12, opacity: 0.9 }}>{index === 0 ? 'First innings' : 'Second innings'}</Text>
       </LinearGradient>
-      <View style={{ padding: 12, paddingBottom: 2 }}>{inn ? <InningsCard state={state} inn={inn} colour={colour} /> : null}</View>
+      <View style={{ padding: 12, paddingBottom: 2 }}>{inn ? <InningsCard state={state} inn={inn} colour={colour} {...(colours ? { colours } : {})} /> : null}</View>
       <Text style={{ textAlign: 'center', color: '#8A8A90', fontSize: 11, paddingBottom: 10 }}>Cricket with Moosa</Text>
     </View>
   );
@@ -161,7 +101,7 @@ export function ShareImages({ visible, onClose, state, colours, link }: { visibl
     ...state.innings.map((inn, i) => ({
       key: `innings-${String(i + 1)}`,
       label: `${state.setup.teams[inn.batting].name} ki batting`,
-      node: <InningsImage state={state} index={i} colour={colours[inn.batting]} />,
+      node: <InningsImage state={state} index={i} colour={colours[inn.batting]} colours={colours} />,
     })),
   ];
 

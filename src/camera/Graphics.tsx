@@ -92,7 +92,7 @@ export function GraphicView({ state, graphic, colours, designId, animateScorecar
     const show = inn.order.length > 0 ? inn : (played[played.length - 1] ?? inn);
     return (
       <View style={{ width: 420, backgroundColor: '#F7F5EF', borderRadius: 18, padding: 10, paddingBottom: 0 }}>
-        <InningsCard state={state} inn={show} colour={graphic === 'bowling' ? colours[show.batting === 0 ? 1 : 0] : colours[show.batting]} part={graphic === 'bowling' ? 'bowling' : 'batting'} animate={animateScorecard} />
+        <InningsCard state={state} inn={show} colour={graphic === 'bowling' ? colours[show.batting === 0 ? 1 : 0] : colours[show.batting]} colours={colours} part={graphic === 'bowling' ? 'bowling' : 'batting'} animate={animateScorecard} />
       </View>
     );
   }

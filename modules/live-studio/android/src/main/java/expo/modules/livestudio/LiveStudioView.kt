@@ -840,6 +840,13 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   private var wantLive = false
   private var facing = CameraHelper.Facing.BACK
   private var model: JSONObject? = null
+  /** The bowler the last overlay named, and when it last changed: the painter plays a
+   * short highlight for a new bowler, and the ticker below keeps the frames coming
+   * while it plays (and while the scoreboard's facts rotate). */
+  private var lastBowlerKey: String? = null
+  private var bowlerSeen = false
+  private var bowlerChangedAt = 0L
+  private val overlayTicker = Runnable { tickOverlay() }
   /** The scoreboard as the app drew it (any design); null falls back to the native painter. */
   private var overlayBitmap: android.graphics.Bitmap? = null
   private var celebration: Celebration? = null
@@ -1153,7 +1160,36 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     } catch (_: Exception) {
       null
     }
+    // A new bowler (by player id, the name as fallback) starts the painter's highlight.
+    // The first overlay a view ever gets just sets the baseline — nothing changed yet.
+    val key = model?.optJSONObject("bowler")?.let { it.optString("id").ifEmpty { it.optString("name") } }
+    if (!bowlerSeen) {
+      bowlerSeen = true
+      lastBowlerKey = key
+    } else if (key != lastBowlerKey) {
+      lastBowlerKey = key
+      bowlerChangedAt = System.currentTimeMillis()
+    }
     repaint()
+    armOverlayTicker()
+  }
+
+  /** Repaints on a timer while anything on the overlay moves by itself: the bowler
+   * highlight (fast, until it settles) and the rotating facts (a frame a second is
+   * plenty — the painter picks the window from the wall clock). Stops on its own
+   * when neither is live, and whenever the overlay goes away. */
+  private fun tickOverlay() {
+    val m = model ?: return
+    val animating = bowlerChangedAt > 0 && System.currentTimeMillis() - bowlerChangedAt < 800
+    val rotating = (m.optJSONArray("facts")?.length() ?: 0) > 1
+    if (!animating && !rotating) return
+    repaint()
+    main.postDelayed(overlayTicker, if (animating) 100 else 1000)
+  }
+
+  private fun armOverlayTicker() {
+    main.removeCallbacks(overlayTicker)
+    main.postDelayed(overlayTicker, 100)
   }
 
   fun setOverlayImage(uri: String?) {
@@ -1279,7 +1315,13 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   /** Double-buffered: paint the hidden bitmap, hand it to the GL thread, swap. */
   private fun repaint() {
     val back = painters[1 - front]
-    back.paint(model, celebration, overlayBitmap, stinger, moment, showConnectionBreak)
+    val bowlerT = if (bowlerChangedAt > 0) {
+      val t = (System.currentTimeMillis() - bowlerChangedAt) / 700f
+      if (t < 1f) t else -1f
+    } else {
+      -1f
+    }
+    back.paint(model, celebration, overlayBitmap, stinger, moment, showConnectionBreak, bowlerT)
     overlayFilter.setImage(back.bitmap)
     front = 1 - front
   }
@@ -1462,6 +1504,7 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     stopFeedReceiver()
     wantLive = false
     main.removeCallbacks(endConnectionBreak)
+    main.removeCallbacks(overlayTicker)
     stopLive()
     // The view is going away: stop the recording outright. stopLive() above only stops it
     // when record-only is off, so with recording on (the default) the recorder used to keep

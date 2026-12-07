@@ -298,3 +298,40 @@ export function readableOn(hex: string): string {
   const onBlack = (luminance + 0.05) / (0.0056 + 0.05); // #111111
   return onBlack >= onWhite ? '#111111' : '#FFFFFF';
 }
+
+function hexToHslParts(hex: string): [number, number, number] | null {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m?.[1]) return null;
+  const n = parseInt(m[1], 16);
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => v / 255) as [number, number, number];
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  if (max === min) return [0, 0, l];
+  const d = max - min;
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  const h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h * 60, s, l];
+}
+
+function hslPartsToHex(h: number, s: number, l: number): string {
+  const k = (n: number) => (n + h / 30) % 12;
+  const a = s * Math.min(l, 1 - l);
+  const f = (n: number) => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+  const to = (x: number) => Math.round(x * 255).toString(16).padStart(2, '0');
+  return `#${to(f(0))}${to(f(8))}${to(f(4))}`.toUpperCase();
+}
+
+/**
+ * A shade of a colour, shifted in lightness by `dl` (HSL points, −1…1): negative deepens,
+ * positive lifts. The broadcast cards derive every band and row from the one team colour
+ * this way, so whatever colour a team picked drives its panels. Lightness is clamped to
+ * 0.08…0.92 so a shade never lands on pure black or white and text stays readable.
+ * A colour that is not a 6-digit hex comes back unchanged.
+ */
+export function shadeHex(hex: string, dl: number): string {
+  const hsl = hexToHslParts(hex);
+  if (!hsl) return hex;
+  const [h, s, l] = hsl;
+  return hslPartsToHex(h, s, Math.min(0.92, Math.max(0.08, l + dl)));
+}
