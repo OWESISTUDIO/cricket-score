@@ -63,6 +63,20 @@ describe('isSnapshot — untrusted live snapshots', () => {
     expect(isSnapshot({ ...valid, watch: ['http://youtu.be/abc', ''] })).toBe(false);
     expect(isSnapshot({ ...valid, watch: ['javascript:alert(1)', ''] })).toBe(false);
   });
+
+  it('accepts a planned match schedule, and rejects a malformed one', () => {
+    // The live screen's pre-start panel shows these to a viewer who joins before the
+    // first ball; each field is optional on its own, and old snapshots carry none.
+    expect(isSnapshot({ ...valid, scheduledDay: 1796784000000, scheduledTime: '17:30', venue: 'National Cricket Ground' })).toBe(true);
+    expect(isSnapshot({ ...valid, venue: 'National Cricket Ground' })).toBe(true);
+    expect(isSnapshot({ ...valid, scheduledDay: 1796784000000 })).toBe(true);
+    expect(isSnapshot({ ...valid, scheduledDay: Number.NaN })).toBe(false);
+    expect(isSnapshot({ ...valid, scheduledDay: 'tomorrow' })).toBe(false);
+    expect(isSnapshot({ ...valid, scheduledTime: 1730 })).toBe(false);
+    expect(isSnapshot({ ...valid, scheduledTime: '5:30 in the evening' })).toBe(false);
+    expect(isSnapshot({ ...valid, venue: 42 })).toBe(false);
+    expect(isSnapshot({ ...valid, venue: 'x'.repeat(121) })).toBe(false);
+  });
 });
 
 /** A stand-in WebSocket: records what is sent and lets the test play the broker. */

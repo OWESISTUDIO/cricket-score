@@ -228,6 +228,13 @@ function snapshot(m: StoredMatch): LiveSnapshot {
     ...(m.team ? { helper: helperRoleFor(m.team.ownerRole) } : {}),
     ...(getLiveAngle(m.setup.id) ? { angle: getLiveAngle(m.setup.id) } : {}),
     ...(m.watch && (m.watch[0] || m.watch[1]) ? { watch: m.watch } : {}),
+    // The planned day/time/venue travel with the snapshot (never with the scoring setup),
+    // so a viewer who joins before the first ball sees when and where it starts. A match
+    // is published on creation, so this is already live before scoring begins. Starting
+    // clears the day/time on the stored match, so later snapshots stop carrying them.
+    ...(m.scheduledDay != null ? { scheduledDay: m.scheduledDay } : {}),
+    ...(m.scheduledTime ? { scheduledTime: m.scheduledTime } : {}),
+    ...(m.venue ? { venue: m.venue } : {}),
   };
 }
 

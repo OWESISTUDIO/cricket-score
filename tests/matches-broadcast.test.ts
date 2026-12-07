@@ -190,6 +190,35 @@ describe('broadcast closes the publisher when a match finishes', () => {
     }
   });
 
+  it('a planned match publishes its schedule, so an early viewer sees when it starts', async () => {
+    const store = await import('../src/store/matches');
+    const day = Date.now() + 24 * 60 * 60 * 1000;
+    const m = await store.createMatch(setup, { ...publicLook, venue: 'National Cricket Ground', scheduledDay: day, scheduledTime: '17:30' });
+    for (const s of FakeSocket.all) s.accept();
+    for (const s of FakeSocket.all) {
+      const state = s.published().find((p) => p.topic === stateTopic(m.liveCode));
+      expect(state).toBeDefined();
+      const snap = JSON.parse(state?.payload ?? '{}') as Record<string, unknown>;
+      expect(snap.scheduledDay).toBe(day);
+      expect(snap.scheduledTime).toBe('17:30');
+      expect(snap.venue).toBe('National Cricket Ground');
+    }
+  });
+
+  it('an unplanned match publishes no schedule fields', async () => {
+    const store = await import('../src/store/matches');
+    const m = await store.createMatch(setup, publicLook);
+    for (const s of FakeSocket.all) s.accept();
+    for (const s of FakeSocket.all) {
+      const state = s.published().find((p) => p.topic === stateTopic(m.liveCode));
+      expect(state).toBeDefined();
+      const snap = JSON.parse(state?.payload ?? '{}') as Record<string, unknown>;
+      expect(snap).not.toHaveProperty('scheduledDay');
+      expect(snap).not.toHaveProperty('scheduledTime');
+      expect(snap).not.toHaveProperty('venue');
+    }
+  });
+
   it('delete of a finished match clears the retained state with no publisher left (B2)', async () => {
     const store = await import('../src/store/matches');
     const m = await store.createMatch(setup, publicLook);

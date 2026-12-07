@@ -122,6 +122,7 @@ export default function RootLayout() {
         <Stack.Screen name="remote/[code]" options={{ title: 'Join' }} />
         <Stack.Screen name="camera/[id]" options={{ headerShown: false }} />
         <Stack.Screen name="scorecard/[id]" options={{ title: 'Scorecard' }} />
+        <Stack.Screen name="poster/[id]" options={{ title: 'Match Poster', headerShown: false }} />
         <Stack.Screen name="edit/[id]" options={{ title: 'Edit match' }} />
         <Stack.Screen name="players/[id]" options={{ title: 'Players' }} />
         <Stack.Screen name="highlights/[id]" options={{ title: 'Highlights' }} />

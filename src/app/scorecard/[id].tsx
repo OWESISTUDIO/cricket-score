@@ -76,6 +76,14 @@ export default function Scorecard() {
           <MatchCentre tab={tab} state={state} events={match.events} colours={match.teamColours} />
           <View style={{ gap: space(3), marginTop: space(2) }}>
             <ShareImageButton state={state} colours={match.teamColours} link={liveUrl(match.liveCode)} />
+            {r ? (
+              <Button
+                title="Result poster"
+                tone="secondary"
+                icon={<Ionicons name="image" size={20} color={c.text} />}
+                onPress={() => router.push(`/poster/${match.setup.id}?kind=result`)}
+              />
+            ) : null}
             <Button
               title="Send as text"
               tone="secondary"

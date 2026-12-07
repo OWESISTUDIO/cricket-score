@@ -208,7 +208,18 @@ export function ScheduledCard({ m, onLongPress, selected }: { m: StoredMatch; on
             <Text style={{ color: c.muted, fontSize: 12.5, fontWeight: '600' }} numberOfLines={1}>{m.venue}</Text>
           </View>
         ) : null}
-        <Text style={{ color: c.primary, fontWeight: '700', fontSize: 13, marginTop: 2 }}>Tap to start scoring</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2 }}>
+          <Text style={{ flex: 1, color: c.primary, fontWeight: '700', fontSize: 13 }}>Tap to start scoring</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Match poster"
+            hitSlop={8}
+            onPress={() => router.push(`/poster/${m.setup.id}?kind=upcoming`)}
+            style={({ pressed }) => ({ width: 34, height: 34, borderRadius: 17, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}
+          >
+            <Ionicons name="image" size={17} color={c.text} />
+          </Pressable>
+        </View>
       </View>
     </Squish>
   );
@@ -331,10 +342,22 @@ export function MatchListCard({ m, bucket, onLongPress, selected }: { m: StoredM
         )}
         {teamCol(1)}
       </View>
-      <Pressable accessibilityRole="button" accessibilityLabel={`View details of ${m.setup.teams[0].name} vs ${m.setup.teams[1].name}`} onPress={go} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, backgroundColor: c.surface2, borderRadius: radius.pill, paddingVertical: 10, opacity: pressed ? 0.8 : 1 })}>
-        <Text style={{ fontWeight: '700', fontSize: 14 }}>View Details</Text>
-        <Ionicons name="chevron-forward" size={16} color={c.text} />
-      </Pressable>
+      <View style={{ flexDirection: 'row', gap: space(2) }}>
+        <Pressable accessibilityRole="button" accessibilityLabel={`View details of ${m.setup.teams[0].name} vs ${m.setup.teams[1].name}`} onPress={go} style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, backgroundColor: c.surface2, borderRadius: radius.pill, paddingVertical: 10, opacity: pressed ? 0.8 : 1 })}>
+          <Text style={{ fontWeight: '700', fontSize: 14 }}>View Details</Text>
+          <Ionicons name="chevron-forward" size={16} color={c.text} />
+        </Pressable>
+        {bucket === 'upcoming' ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Match poster"
+            onPress={() => router.push(`/poster/${m.setup.id}?kind=upcoming`)}
+            style={({ pressed }) => ({ width: 42, alignItems: 'center', justifyContent: 'center', backgroundColor: c.surface2, borderRadius: radius.pill, opacity: pressed ? 0.8 : 1 })}
+          >
+            <Ionicons name="image" size={18} color={c.text} />
+          </Pressable>
+        ) : null}
+      </View>
     </Squish>
   );
 }
