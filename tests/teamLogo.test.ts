@@ -6,7 +6,7 @@ import { scoreModel } from '../src/design/scoreModel';
 import { problemWith, replay } from '../src/engine/replay';
 import { DEFAULT_RULES, type MatchEvent, type MatchSetup } from '../src/engine/types';
 import { isSnapshot, type LiveSnapshot } from '../src/live/sync';
-import { isLocalLogoUrl, sanitizeLogoUrl, sanitizeSetupLogos, sanitizedSetup, sanitizedTeam } from '../src/team/teamLogo';
+import { DEFAULT_LOGO_KEYS, defaultLogoKey, defaultLogoValue, isLocalLogoUrl, sanitizeLogoUrl, sanitizeSetupLogos, sanitizedSetup, sanitizedTeam } from '../src/team/teamLogo';
 
 describe('sanitizeLogoUrl — logos are gallery-picked local images only', () => {
   it('accepts the local URIs a gallery pick produces', () => {
@@ -45,6 +45,24 @@ describe('sanitizeLogoUrl — logos are gallery-picked local images only', () =>
 
   it('trims surrounding whitespace off a local URI', () => {
     expect(sanitizeLogoUrl('  file:///x.jpg  ')).toBe('file:///x.jpg');
+  });
+});
+
+describe('built-in logo markers', () => {
+  it('accepts exactly the twelve bundled logos as markers', () => {
+    expect(DEFAULT_LOGO_KEYS).toEqual(['lion', 'eagle', 'crown', 'star', 'tiger', 'falcon', 'wolf', 'bull', 'panther', 'stallion', 'cobra', 'phoenix']);
+    for (const key of DEFAULT_LOGO_KEYS) {
+      expect(defaultLogoKey(defaultLogoValue(key))).toBe(key);
+      expect(sanitizeLogoUrl(defaultLogoValue(key))).toBe(defaultLogoValue(key));
+      expect(isLocalLogoUrl(defaultLogoValue(key))).toBe(true);
+    }
+  });
+
+  it('rejects marker-shaped values that are not bundled logos', () => {
+    for (const bad of ['default:dragon', 'default:', 'default:lion.png', 'default:LION', 'default:lion/extra', 'xdefault:lion']) {
+      expect(defaultLogoKey(bad), bad).toBeUndefined();
+      expect(sanitizeLogoUrl(bad), bad).toBeUndefined();
+    }
   });
 });
 
@@ -148,10 +166,13 @@ describe('new-match flow — no logo URL can be typed anywhere', () => {
     expect(src).not.toContain('logoUrl = logos');
   });
 
-  it('picks the logo from the gallery and lets the scorer remove it', () => {
-    expect(src).toContain('pickTeamLogo');
-    expect(src).toContain('Choose logo from gallery');
-    expect(src).toContain('Remove logo');
+  it('takes logos only from saved teams, sanitised — the wizard itself picks no logo', () => {
+    // The Create Match wizard has no logo picker of its own: a team's logo comes
+    // with the saved team it was picked from (gallery or built-in, set in My Teams),
+    // and is sanitised again when the match is built.
+    expect(src).toContain('useTeams');
+    expect(src).toContain('sanitizeLogoUrl');
+    expect(src).not.toContain('pickTeamLogo');
   });
 
   it('the stream score bar renders the batting logo and the opponent logo', () => {

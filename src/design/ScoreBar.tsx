@@ -4,6 +4,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Animated, Easing, View } from 'react-native';
 import { Text } from '@/ui/Text';
 import type { MatchState } from '@/engine/types';
+import { logoImageSource } from '@/team/defaultLogos';
 import { readableOn } from './themes';
 import { CONDENSED, TABULAR } from './type';
 import { deliveries, momentFor, scoreModel, type Chip, type Moment, type ScoreModel, type StripItem } from './scoreModel';
@@ -127,9 +128,11 @@ function Chips({ chips, size = 26 }: { chips: Chip[]; size?: number }) {
 function TeamLogo({ logo, colour, short, size }: { logo: string | null; colour: string; short: string; size: number }) {
   // A stored logo file can be gone (a backup restored on another phone carries the
   // URI, not the file): a failed load falls back to the initials, never a blank disc.
+  // A built-in logo marker resolves to the bundled asset instead of a URI.
   const [failedFor, setFailedFor] = useState<string | null>(null);
-  if (logo && failedFor !== logo) {
-    return <Image source={{ uri: logo }} onError={() => setFailedFor(logo)} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: '#FFFFFF' }} contentFit="contain" />;
+  const source = logo ? logoImageSource(logo) : undefined;
+  if (logo && source && failedFor !== logo) {
+    return <Image source={source} onError={() => setFailedFor(logo)} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: '#FFFFFF' }} contentFit="contain" />;
   }
   return (
     <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: colour, alignItems: 'center', justifyContent: 'center' }}>

@@ -1,10 +1,11 @@
 import type { MatchSetup, TeamSetup } from '@/engine/types';
 
 /**
- * Team logos, gallery-only.
+ * Team logos, gallery-only — plus the twelve built-in logos bundled with the app.
  *
  * `logoUrl` on a team used to be any pasted image URL. It is now only ever a local
- * image the scorer picked from the device gallery (see `logoPicker.ts`): a file the
+ * image the scorer picked from the device gallery (see `logoPicker.ts`), or a
+ * `default:<key>` marker naming one of the built-in logos (below): a file the
  * app copied into its own folder (`file://…/team-logos/…`), a gallery `content://`
  * URI on Android, or a `blob:` / `data:image/` URI on web. A remote `http(s)` URL
  * must never be stored, published, or fetched from a logo — a spoofed live snapshot
@@ -19,11 +20,36 @@ import type { MatchSetup, TeamSetup } from '@/engine/types';
 /** A `data:` logo from the web picker can be long; anything past this is not a logo. */
 const MAX_LOGO_URL_LENGTH = 2_000_000;
 
-/** The only logo value the app ever shows: a gallery-picked local image, or nothing. */
+/**
+ * The built-in logos a team can pick in the Create Team wizard instead of a gallery
+ * photo. They are stored as a marker — `default:lion` — not a file path: the marker
+ * names an image bundled with the app itself (see `defaultLogos.ts`), so it survives
+ * restarts and backups, and a phone receiving the team in a live snapshot resolves
+ * the same bundled image locally. It is not a URL and never causes a fetch. Only
+ * these twelve exact markers are valid; anything else in that shape is not a logo.
+ */
+export const DEFAULT_LOGO_KEYS = ['lion', 'eagle', 'crown', 'star', 'tiger', 'falcon', 'wolf', 'bull', 'panther', 'stallion', 'cobra', 'phoenix'] as const;
+export type DefaultLogoKey = (typeof DEFAULT_LOGO_KEYS)[number];
+
+/** The stored `logoUrl` value for a built-in logo. */
+export const defaultLogoValue = (key: DefaultLogoKey): string => `default:${key}`;
+
+// Built from the key list so the accepted markers can never drift from it.
+const DEFAULT_LOGO_RE = new RegExp(`^default:(${DEFAULT_LOGO_KEYS.join('|')})$`);
+
+/** The built-in logo a stored value names, or undefined when it is not one. */
+export function defaultLogoKey(value: unknown): DefaultLogoKey | undefined {
+  if (typeof value !== 'string') return undefined;
+  const m = DEFAULT_LOGO_RE.exec(value.trim());
+  return m ? (m[1] as DefaultLogoKey) : undefined;
+}
+
+/** The only logo value the app ever shows: a gallery-picked local image, a built-in logo marker, or nothing. */
 export function sanitizeLogoUrl(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
   const uri = value.trim();
   if (!uri || uri.length > MAX_LOGO_URL_LENGTH) return undefined;
+  if (defaultLogoKey(uri)) return uri;
   if (
     uri.startsWith('content://') ||
     uri.startsWith('ph://') ||

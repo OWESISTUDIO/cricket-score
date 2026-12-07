@@ -1,4 +1,4 @@
-import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 
 /**
  * The Gemini home header mark: a red cricket ball with broad red motion swooshes
@@ -12,21 +12,22 @@ import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, RadialGradient, Re
 export function RedBallMark({ width = 82, height = 48 }: { width?: number; height?: number }) {
   return (
     <Svg width={width} height={height} viewBox="0 0 110 64" accessibilityLabel="Cricket with Moosa logo">
-      <Defs>
-        <RadialGradient id="redBallGrad" cx="0.35" cy="0.3" r="0.9">
-          <Stop offset="0%" stopColor="#FF7A6B" />
-          <Stop offset="45%" stopColor="#E5383B" />
-          <Stop offset="100%" stopColor="#8E0A1F" />
-        </RadialGradient>
-      </Defs>
       {/* Swooshes: three broad red motion trails sweeping in from the left,
           disappearing behind the ball (drawn first, so the ball covers their ends). */}
       <Path d="M 3 12 C 24 4, 48 6, 70 20" fill="none" stroke="#E5383B" strokeWidth={5} strokeLinecap="round" opacity={0.95} />
       <Path d="M 2 28 C 24 20, 48 22, 72 29" fill="none" stroke="#FF2D42" strokeWidth={4.5} strokeLinecap="round" opacity={0.9} />
       <Path d="M 6 48 C 28 42, 50 40, 68 44" fill="none" stroke="#C8102E" strokeWidth={4} strokeLinecap="round" opacity={0.75} />
       <Path d="M 12 58 C 30 53, 50 55, 70 57" fill="none" stroke="#E5383B" strokeWidth={3} strokeLinecap="round" opacity={0.7} />
-      {/* The ball. */}
-      <Circle cx={76} cy={32} r={27} fill="url(#redBallGrad)" />
+      {/* The ball — SOLID fills only. It used to be one circle filled with a
+          radial gradient, and that gradient fill does not paint in the web
+          export: the ball vanished and only the swooshes + seam showed (FAISAL
+          spotted it in the wizard screenshots). So the ball is now a solid red
+          disc, a lighter highlight disc kept fully inside its edge, and a
+          darker shade along its bottom half — every shape stays within the
+          ball, and solid fills paint identically on web and native. */}
+      <Circle cx={76} cy={32} r={27} fill="#E5383B" />
+      <Circle cx={68} cy={24} r={15} fill="#FF8A7A" opacity={0.4} />
+      <Path d="M 49 32 A 27 27 0 0 0 103 32 Z" fill="#8E0A1F" opacity={0.22} />
       {/* Stitched seam across the ball. */}
       <Path d="M 63 8 Q 79 32 63 56" fill="none" stroke="#FFFFFF" strokeWidth={1.6} strokeDasharray="3 2.5" opacity={0.85} />
       {/* Top-left shine. */}

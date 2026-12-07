@@ -5,7 +5,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { readableOn } from '@/design/themes';
-import { sanitizeLogoUrl } from '@/team/teamLogo';
+import { logoImageSource } from '@/team/defaultLogos';
 import { BottomNav, SideRail, useWide, type Tab } from './Nav';
 import { Text, TextInput } from './Text';
 import { radius, space, useColors } from './tokens';
@@ -271,15 +271,17 @@ export function TeamDot({ name, colour, size = 40, logoUrl }: { name: string; co
     .slice(0, 2)
     .map((w) => w[0]?.toUpperCase() ?? '')
     .join('');
-  // Only a gallery-picked local logo is ever shown: a remote URL (e.g. from a spoofed
-  // snapshot) is treated as no logo, never fetched. A stored file that is gone (a backup
-  // restored on another phone carries the URI, not the file) falls back to the initials.
-  const logo = sanitizeLogoUrl(logoUrl);
+  // Only a gallery-picked local logo or a built-in logo is ever shown: a remote URL
+  // (e.g. from a spoofed snapshot) is treated as no logo, never fetched. A stored file
+  // that is gone (a backup restored on another phone carries the URI, not the file)
+  // falls back to the initials.
+  const source = logoImageSource(logoUrl);
+  const logoKey = typeof logoUrl === 'string' ? logoUrl : '';
   const [failedFor, setFailedFor] = useState<string | null>(null);
-  const showLogo = !!logo && failedFor !== logo;
+  const showLogo = !!source && failedFor !== logoKey;
   return (
     <View style={{ width: size, height: size, borderRadius: size / 2, overflow: 'hidden', backgroundColor: colour, alignItems: 'center', justifyContent: 'center' }}>
-      {showLogo && logo ? <Image source={{ uri: logo }} onError={() => setFailedFor(logo)} style={{ width: size, height: size }} contentFit="cover" /> : <Text style={{ color: readableOn(colour), fontWeight: '800', fontSize: size * 0.36 }}>{initials || '?'}</Text>}
+      {showLogo && source ? <Image source={source} onError={() => setFailedFor(logoKey)} style={{ width: size, height: size }} contentFit="cover" /> : <Text style={{ color: readableOn(colour), fontWeight: '800', fontSize: size * 0.36 }}>{initials || '?'}</Text>}
     </View>
   );
 }
