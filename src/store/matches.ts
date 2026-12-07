@@ -28,7 +28,11 @@ export interface StoredMatch {
   team?: { secret: string; ownerRole: OwnerRole };
   /** When each event was scored on this phone (ms), lined up with `events`; 0 where unknown. */
   times?: number[];
-  /** Recordings of this match made on this phone while live (for highlights and replays). */
+  /**
+   * Recordings of this match made on this phone while live (for highlights and replays):
+   * the main pieces and, tagged `kind: 'clean'` alongside them, the camera-only pieces
+   * written in parallel (see Recording in engine/clips).
+   */
   recordings?: Recording[];
   /** Shown in the public list every app user sees (live score, and video links when live). */
   public?: boolean;
@@ -431,16 +435,22 @@ export async function setOvers(id: string, overs: number): Promise<string | null
 }
 
 /** A recording of the match started (or stopped) on this phone. */
-export async function noteRecording(id: string, path: string, at: number, state: 'started' | 'stopped'): Promise<void> {
+export async function noteRecording(id: string, path: string, at: number, state: 'started' | 'stopped', kind: 'main' | 'clean' = 'main'): Promise<void> {
   return enqueue(async () => {
     const m = matches.get(id);
     if (!m || !path) return;
     const now = m.recordings ?? [];
-    // Pieces run one after another: a new piece can only start once the last one closed. If its
-    // 'stopped' never arrived (the camera screen went away first), close it here at the new
-    // piece's start — or its moments could never be cut, and every highlights attempt would
-    // point the cutter at a file that may not even be finished.
-    const list = state === 'started' ? [...now.map((x) => (x.end == null ? { ...x, end: at } : x)), { path, start: at }] : now.map((x) => (x.path === path ? { ...x, end: at } : x));
+    // Pieces of one kind run one after another: a new piece can only start once the last one
+    // of the SAME kind closed. If its 'stopped' never arrived (the camera screen went away
+    // first), close it here at the new piece's start — or its moments could never be cut, and
+    // every highlights attempt would point the cutter at a file that may not even be finished.
+    // The main and clean recordings start and stop together, so a start of one kind must
+    // never close the other kind's open piece.
+    const sameKind = (x: Recording) => (kind === 'clean') === (x.kind === 'clean');
+    const list =
+      state === 'started'
+        ? [...now.map((x) => (x.end == null && sameKind(x) ? { ...x, end: at } : x)), kind === 'clean' ? { path, start: at, kind: 'clean' as const } : { path, start: at }]
+        : now.map((x) => (x.path === path ? { ...x, end: at } : x));
     await save({ ...m, recordings: list });
   });
 }

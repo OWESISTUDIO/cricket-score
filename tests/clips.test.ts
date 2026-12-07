@@ -67,6 +67,51 @@ describe('what to cut', () => {
     expect(inOpenPiece(wicket, closed)).toBe(false);
   });
 
+  describe('clean recording pieces', () => {
+    const main = { path: '/m.mp4', start: T0, end: T0 + 100_000 };
+    const clean = { path: '/m-clean.mp4', start: T0, end: T0 + 100_000, kind: 'clean' as const };
+
+    it('cuts every moment from the clean piece when it covers them (no ads baked in)', () => {
+      expect(cutPlan(list, [main, clean], 9000, 4000)).toEqual([
+        { path: '/m-clean.mp4', segments: [[11_000, 24_000], [36_000, 49_000], [81_000, 94_000]] },
+      ]);
+    });
+
+    it('falls back to the main piece for moments the clean piece does not cover', () => {
+      // The clean recording stopped at 60s (it failed mid-match): the wicket at 90s
+      // is cut from the main recording, the earlier moments still come from clean.
+      const shortClean = { ...clean, end: T0 + 60_000 };
+      expect(cutPlan(list, [main, shortClean], 9000, 4000)).toEqual([
+        { path: '/m.mp4', segments: [[81_000, 94_000]] },
+        { path: '/m-clean.mp4', segments: [[11_000, 24_000], [36_000, 49_000]] },
+      ]);
+    });
+
+    it('clamps a moment window to the clean piece that covers the moment', () => {
+      // Clean started 10s after the main piece: the four (at +20s) is 10s into it,
+      // and its 9s-before window is clamped to the clean piece's start.
+      const lateClean = { ...clean, start: T0 + 10_000 };
+      const four = list[0]!;
+      expect(cutPlan([four], [main, lateClean], 9000, 4000)).toEqual([{ path: '/m-clean.mp4', segments: [[1_000, 14_000]] }]);
+      // A moment before the clean piece started falls back to the main piece.
+      const early: Moment = { index: 0, kind: 'four', at: T0 + 5_000, over: '0.0', label: '4', team: 0 };
+      expect(cutPlan([early], [main, lateClean], 9000, 4000)).toEqual([{ path: '/m.mp4', segments: [[0, 9_000]] }]);
+    });
+
+    it('never cuts from a clean piece still being written: its moments use the main piece', () => {
+      const openClean = { path: '/m-clean.mp4', start: T0, kind: 'clean' as const };
+      expect(cutPlan(list, [main, openClean], 9000, 4000)).toEqual([
+        { path: '/m.mp4', segments: [[11_000, 24_000], [36_000, 49_000], [81_000, 94_000]] },
+      ]);
+    });
+
+    it('a match with no clean pieces plans exactly as before', () => {
+      expect(cutPlan(list, [main], 9000, 4000)).toEqual([
+        { path: '/m.mp4', segments: [[11_000, 24_000], [36_000, 49_000], [81_000, 94_000]] },
+      ]);
+    });
+  });
+
   it('picks sixes, then wickets, then fours for a reel, in match order', () => {
     const many: Moment[] = [
       { index: 1, kind: 'four', at: 1, over: '', label: '', team: 0 },
