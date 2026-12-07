@@ -1,15 +1,12 @@
-import { router } from 'expo-router';
-import { Image } from 'expo-image';
-import { LinearGradient } from 'expo-linear-gradient';
+import { Ionicons } from '@expo/vector-icons';
+import { Stack, router } from 'expo-router';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { createTournament } from '@/store/tournaments';
-import { Button, Card, Field, Screen, Title } from '@/ui/kit';
+import { AppHeader } from '@/ui/AppHeader';
+import { Button, Card, Field, Screen } from '@/ui/kit';
 import { Text } from '@/ui/Text';
-import { space, useColors, useIsDark } from '@/ui/tokens';
-
-/** Sharp light-blue stadium photo behind the form, like Home and My Teams. */
-const STADIUM = require('../../../assets/images/stadium-blue.jpg') as number;
+import { radius, space, useColors } from '@/ui/tokens';
 
 /**
  * A tournament, made by hand: a name, overs, and one team per line. Fixtures are drawn
@@ -17,12 +14,12 @@ const STADIUM = require('../../../assets/images/stadium-blue.jpg') as number;
  */
 export default function NewTournament() {
   const c = useColors();
-  const dark = useIsDark();
   const [name, setName] = useState('');
   const [overs, setOvers] = useState('10');
   const [teams, setTeams] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const goBack = () => (router.canGoBack() ? router.back() : router.replace('/tournaments' as never));
 
   const create = async () => {
     if (busy) return;
@@ -38,21 +35,27 @@ export default function NewTournament() {
     }
   };
 
+  const card = { backgroundColor: c.surface, borderColor: c.line, borderRadius: radius.lg, shadowOpacity: 0, elevation: 0, gap: space(1) } as const;
+
   return (
     <Screen>
-      <Title sub="Leagues and cups with fixtures and a points table">New tournament</Title>
-      {/* Crisp stadium behind the form, fading into the page near the bottom only. */}
-      <View style={{ position: 'relative', marginHorizontal: -space(5), paddingHorizontal: space(5), paddingTop: space(1), paddingBottom: space(4) }}>
-        <Image source={STADIUM} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 560, opacity: dark ? 0.22 : 1 }} contentFit="cover" />
-        <LinearGradient colors={['transparent', c.bg]} style={{ position: 'absolute', top: 480, left: 0, right: 0, height: 80 }} />
+      <Stack.Screen options={{ headerShown: false }} />
+      <AppHeader />
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: space(5), marginBottom: space(2) }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} onPress={goBack} style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}>
+          <Ionicons name="arrow-back" size={24} color={c.text} />
+        </Pressable>
+        <Text style={{ color: c.text, fontSize: 26, fontWeight: '800', letterSpacing: -0.4 }}>New tournament</Text>
+      </View>
+      <Text style={{ color: c.muted, fontSize: 15, marginBottom: space(5), marginLeft: 50 }}>Leagues and cups with fixtures and a points table</Text>
       <View style={{ gap: space(3) }}>
-        <Card style={{ backgroundColor: c.surface, shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 3, gap: space(1) }}>
+        <Card style={card}>
           <Field label="Tournament name" placeholder="e.g. Ramadan Cup" value={name} onChangeText={(t) => setName(t)} />
         </Card>
-        <Card style={{ backgroundColor: c.surface, shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 3, gap: space(1) }}>
+        <Card style={card}>
           <Field label="Overs per match" placeholder="10" keyboardType="number-pad" value={overs} onChangeText={(t) => setOvers(t.replace(/[^\d]/g, ''))} />
         </Card>
-        <Card style={{ backgroundColor: c.surface, shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 3, gap: space(1) }}>
+        <Card style={card}>
           <Field label="Teams — one name per line" placeholder={'Gurmani Lions\nCity Strikers\nYoung Stars'} multiline style={{ minHeight: 120, paddingTop: 12, textAlignVertical: 'top' }} value={teams} onChangeText={(t) => setTeams(t)} />
           <Text style={{ color: c.muted, fontSize: 12 }}>At least two teams. Fixtures are drawn round-robin.</Text>
         </Card>
@@ -60,7 +63,6 @@ export default function NewTournament() {
           <Text style={{ color: c.danger, fontWeight: '600', textAlign: 'center' }}>{error}</Text>
         ) : null}
         <Button title={busy ? 'Creating…' : 'Create tournament'} onPress={() => void create()} disabled={busy} />
-      </View>
       </View>
     </Screen>
   );

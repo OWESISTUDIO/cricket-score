@@ -5,11 +5,10 @@ import { Modal, Pressable, ScrollView, View } from 'react-native';
 import { feed } from '@/engine/feed';
 import type { DismissalKind, Extra, MatchEvent } from '@/engine/types';
 import { editEvent, setOvers, useMatch } from '@/store/matches';
-import { Button, Card, Choice, Empty, Label, Screen, Title } from '@/ui/kit';
+import { AppHeader } from '@/ui/AppHeader';
+import { Button, Card, Choice, Empty, Label, Screen } from '@/ui/kit';
 import { Text } from '@/ui/Text';
 import { radius, space, useColors } from '@/ui/tokens';
-
-/** Sharp light-blue stadium photo behind the edit cards, like Home and My Teams. */
 
 type BallEvent = Extract<MatchEvent, { type: 'ball' }>;
 type ExtraChoice = 'none' | Extra;
@@ -29,25 +28,38 @@ export default function EditMatch() {
 
   const balls = useMemo(() => (match ? feed(match.setup, match.events, 'en').filter((it) => it.kind === 'ball').reverse() : []), [match]);
 
+  const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
+  const header = (
+    <>
+      <Stack.Screen options={{ headerShown: false }} />
+      <AppHeader />
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: space(5), marginBottom: space(2) }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} onPress={goBack} style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}>
+          <Ionicons name="arrow-back" size={24} color={c.text} />
+        </Pressable>
+        <Text style={{ color: c.text, fontSize: 26, fontWeight: '800', letterSpacing: -0.4 }}>Edit match</Text>
+      </View>
+      <Text style={{ color: c.muted, fontSize: 15, marginBottom: space(5), marginLeft: 50 }}>Each change is checked against the whole match</Text>
+    </>
+  );
   if (!match) {
     return (
       <Screen>
+        {header}
         <Empty emoji="🔎" title="Match not found" text="It may have been deleted." />
       </Screen>
     );
   }
   const shownOvers = overs ?? match.setup.overs;
   const names = new Map(match.setup.teams.flatMap((t) => t.players.map((p) => [p.id, p.name] as const)));
+  const card = { backgroundColor: c.surface, borderColor: c.line, borderRadius: radius.lg, shadowOpacity: 0, elevation: 0 } as const;
 
   return (
     <Screen>
-      <Stack.Screen options={{ title: 'Edit match' }} />
-      <Title sub="Each change is checked against the whole match">Edit match</Title>
-      {/* Crisp stadium behind the edit cards, fading into the page near the bottom only. */}
-      <View style={{ position: 'relative', marginHorizontal: -space(5), paddingHorizontal: space(5), paddingTop: space(1), paddingBottom: space(4) }}>
-        <View style={{ gap: space(3) }}>
+      {header}
+      <View style={{ gap: space(3) }}>
 
-      <Card style={{ backgroundColor: c.surface, shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 3, gap: space(3) }}>
+      <Card style={{ ...card, gap: space(3) }}>
         <Text style={{ fontWeight: '800', fontSize: 17 }}>Overs</Text>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(4) }}>
           <Pressable accessibilityLabel="Fewer" onPress={() => setOversText(Math.max(1, shownOvers - 1))} style={{ width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: c.surface2 }}>
@@ -71,7 +83,7 @@ export default function EditMatch() {
         </View>
       </Card>
 
-      <Card style={{ backgroundColor: c.surface, shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 3 }}>
+      <Card style={card}>
         <Pressable accessibilityRole="button" accessibilityLabel="Players" onPress={() => router.push({ pathname: '/players/[id]', params: { id: match.setup.id } })} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <Ionicons name="people" size={22} color={c.primary} />
           <View style={{ flex: 1 }}>
@@ -96,7 +108,7 @@ export default function EditMatch() {
           const ev = match.events[index];
           if (!ev || ev.type !== 'ball') return null;
           return (
-            <Pressable accessibilityRole="button" accessibilityLabel={`Edit ball ${b.over}`} key={b.id} onPress={() => setEditing({ index, ev, over: b.over, ...(b.mark.batter ? { batter: b.mark.batter } : {}) })} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: radius.md, backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, opacity: pressed ? 0.7 : 1, shadowColor: '#000', shadowOpacity: 0.1, shadowRadius: 6, shadowOffset: { width: 0, height: 3 }, elevation: 2 })}>
+            <Pressable accessibilityRole="button" accessibilityLabel={`Edit ball ${b.over}`} key={b.id} onPress={() => setEditing({ index, ev, over: b.over, ...(b.mark.batter ? { batter: b.mark.batter } : {}) })} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: radius.md, backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, opacity: pressed ? 0.7 : 1 })}>
               <Text style={{ fontWeight: '800', width: 44, color: c.muted }}>{b.over}</Text>
               <View style={{ minWidth: 40, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, backgroundColor: b.mark.kind === 'wicket' ? c.danger : b.mark.kind === 'six' || b.mark.kind === 'four' ? c.primary : c.surface2, alignItems: 'center' }}>
                 <Text style={{ fontWeight: '800', color: b.mark.kind === 'wicket' || b.mark.kind === 'six' || b.mark.kind === 'four' ? '#FFF' : c.text }}>{b.mark.label}</Text>
@@ -109,7 +121,6 @@ export default function EditMatch() {
           );
         })}
       </View>
-        </View>
       </View>
 
       {editing ? (

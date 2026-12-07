@@ -1,13 +1,10 @@
-import { Stack } from 'expo-router';
-import { Image } from 'expo-image';
-import { LinearGradient } from 'expo-linear-gradient';
-import { View } from 'react-native';
-import { Card, Screen, Title } from '@/ui/kit';
+import { Ionicons } from '@expo/vector-icons';
+import { Stack, router } from 'expo-router';
+import { Pressable, View } from 'react-native';
+import { AppHeader } from '@/ui/AppHeader';
+import { Card, Screen } from '@/ui/kit';
 import { Text } from '@/ui/Text';
-import { space, useColors, useIsDark } from '@/ui/tokens';
-
-/** Sharp light-blue stadium photo behind the policy, like Home and My Teams. */
-const STADIUM = require('../../assets/images/stadium-blue.jpg') as number;
+import { radius, space, useColors } from '@/ui/tokens';
 
 const UPDATED = '6 December 2026';
 /** Support contact shown to the public (owner-provided, 2026-12-06). */
@@ -52,18 +49,21 @@ const SECTIONS: { h: string; p: string[] }[] = [
 /** Privacy policy and data deletion instructions (needed for Google and Meta verification). */
 export default function Privacy() {
   const c = useColors();
-  const dark = useIsDark();
+  const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
   return (
     <Screen>
-      <Stack.Screen options={{ title: 'Privacy policy' }} />
-      <Title sub={`Last updated ${UPDATED}`}>Privacy policy</Title>
-      {/* Crisp stadium behind the policy cards, fading into the page near the bottom only. */}
-      <View style={{ position: 'relative', marginHorizontal: -space(5), paddingHorizontal: space(5), paddingTop: space(1), paddingBottom: space(4) }}>
-        <Image source={STADIUM} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 560, opacity: dark ? 0.22 : 1 }} contentFit="cover" />
-        <LinearGradient colors={['transparent', c.bg]} style={{ position: 'absolute', top: 480, left: 0, right: 0, height: 80 }} />
+      <Stack.Screen options={{ headerShown: false }} />
+      <AppHeader />
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: space(5), marginBottom: space(2) }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} onPress={goBack} style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}>
+          <Ionicons name="arrow-back" size={24} color={c.text} />
+        </Pressable>
+        <Text style={{ color: c.text, fontSize: 26, fontWeight: '800', letterSpacing: -0.4 }}>Privacy policy</Text>
+      </View>
+      <Text style={{ color: c.muted, fontSize: 15, marginBottom: space(5), marginLeft: 50 }}>{`Last updated ${UPDATED}`}</Text>
       <View style={{ gap: space(3) }}>
         {SECTIONS.map((s) => (
-          <Card key={s.h} style={{ backgroundColor: c.surface, shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 3, gap: space(2) }}>
+          <Card key={s.h} style={{ backgroundColor: c.surface, borderColor: c.line, borderRadius: radius.lg, shadowOpacity: 0, elevation: 0, gap: space(2) }}>
             <Text style={{ fontWeight: '800', fontSize: 16 }}>{s.h}</Text>
             {s.p.map((line) => (
               <Text key={line} style={{ color: c.text, fontSize: 14, lineHeight: 21 }}>
@@ -72,7 +72,6 @@ export default function Privacy() {
             ))}
           </Card>
         ))}
-      </View>
       </View>
     </Screen>
   );

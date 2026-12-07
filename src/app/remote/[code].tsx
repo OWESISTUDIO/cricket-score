@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Platform, View } from 'react-native';
+import { Platform, Pressable, View } from 'react-native';
 import { CameraStudio } from '@/camera/CameraStudio';
 import { ScoreHeader } from '@/scoring/ScoreHeader';
 import { ScoringPanel } from '@/scoring/ScoringPanel';
@@ -9,9 +9,31 @@ import { BroadcastControls } from '@/team/BroadcastControls';
 import { stateOf } from '@/store/matches';
 import { rememberJoin } from '@/team/recent';
 import { useHelper } from '@/team/useHelper';
+import { AppHeader } from '@/ui/AppHeader';
 import { Badge, Button, Card, Empty, Loading, Screen } from '@/ui/kit';
 import { Text } from '@/ui/Text';
-import { space, useColors } from '@/ui/tokens';
+import { radius, space, useColors } from '@/ui/tokens';
+
+/** The navy brand band + back row the rest of the app opens sub-pages with. */
+function RemoteHeader({ title }: { title: string }) {
+  const c = useColors();
+  const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
+  return (
+    <>
+      <AppHeader />
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: space(5), marginBottom: space(4) }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} onPress={goBack} style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}>
+          <Ionicons name="arrow-back" size={24} color={c.text} />
+        </Pressable>
+        <Text style={{ color: c.text, fontSize: 26, fontWeight: '800', letterSpacing: -0.4, flex: 1 }} numberOfLines={1}>
+          {title}
+        </Text>
+      </View>
+    </>
+  );
+}
+
+const flatCard = { shadowOpacity: 0, elevation: 0, borderRadius: radius.lg } as const;
 
 /**
  * A phone joined to someone else's match with the secret code. Scoring sends each ball to the
@@ -55,7 +77,8 @@ export default function RemoteMatch() {
   if (!h.valid) {
     return (
       <Screen>
-        <Stack.Screen options={{ title: 'Join' }} />
+        <Stack.Screen options={{ headerShown: false }} />
+        <RemoteHeader title="Join match" />
         <Empty emoji="🔑" title="Wrong code" text="A join code has 16 letters, e.g. K7M3PX-ABCDEFGHJK. A 6-letter code is only for watching." />
       </Screen>
     );
@@ -63,7 +86,8 @@ export default function RemoteMatch() {
   if (!h.match || !state) {
     return (
       <Screen>
-        <Stack.Screen options={{ title: 'Join' }} />
+        <Stack.Screen options={{ headerShown: false }} />
+        <RemoteHeader title="Join match" />
         {h.status === 'waiting' ? (
           <Empty emoji="⏳" title="Waiting for the match" text="The code is right, but no score yet. The owner’s app must be open and online." />
         ) : (
@@ -85,8 +109,9 @@ export default function RemoteMatch() {
 
   return (
     <Screen>
-      <Stack.Screen options={{ title: h.match.setup.title }} />
-      <Card style={{ backgroundColor: c.surface, shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 3, flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: space(3) }}>
+      <Stack.Screen options={{ headerShown: false }} />
+      <RemoteHeader title={h.match.setup.title} />
+      <Card style={{ backgroundColor: c.surface, borderColor: c.line, ...flatCard, flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: space(3) }}>
         <Ionicons name={h.role === 'camera' ? 'videocam' : 'create'} size={22} color={c.primary} />
         <View style={{ flex: 1 }}>
           <Text style={{ fontWeight: '800' }}>{Platform.OS === 'web' ? 'Web scorer & broadcast controls' : h.role === 'camera' ? 'You are the camera phone' : 'You are the scorer'}</Text>
@@ -100,7 +125,7 @@ export default function RemoteMatch() {
       {h.role === 'camera' ? (
         <View style={{ gap: space(3), marginVertical: space(3) }}>
           {Platform.OS === 'web' ? (
-            <Card style={{ backgroundColor: c.surface, shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 3 }}>
+            <Card style={{ backgroundColor: c.surface, borderColor: c.line, ...flatCard }}>
               <Text style={{ color: c.muted }}>Camera live works only in the phone app. You can score here.</Text>
             </Card>
           ) : (
@@ -112,7 +137,7 @@ export default function RemoteMatch() {
 
       {canScore ? (
         <>
-          <Card style={{ backgroundColor: c.surface, shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 3, marginBottom: space(3) }}>
+          <Card style={{ backgroundColor: c.surface, borderColor: c.line, ...flatCard, marginBottom: space(3) }}>
               <BroadcastControls
                 match={h.match}
                 catalog={cameraCatalog}
