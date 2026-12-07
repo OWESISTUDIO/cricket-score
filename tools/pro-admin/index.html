@@ -4,43 +4,972 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex">
-    <title>Cricket with Moosa Pro Admin</title>
+    <title>Cricket with Moosa — Pro Admin</title>
     <style>
       * { box-sizing: border-box; }
-      body { margin: 0; padding: 24px 16px; background: #f4f5f9; color: #101b3a; font: 16px/1.5 system-ui, sans-serif; }
-      main { max-width: 34rem; margin: auto; background: #fff; padding: 24px; border: 1px solid #d4daea; border-radius: 16px; }
-      h1 { margin: 0; font-size: 1.5rem; }
-      label, input { display: block; width: 100%; }
-      label { font-weight: 700; margin-top: 16px; }
-      input, button { font: inherit; padding: 10px; border: 1px solid #858da4; border-radius: 8px; }
-      input { margin-top: 6px; }
-      .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
-      button { flex: 1; min-width: 8rem; font-weight: 700; color: #fff; background: #101b3a; cursor: pointer; }
-      button[value="pause"] { background: #b3072a; }
+      :root { --navy: #101b3a; --red: #b3072a; --gold: #c9a227; --ink: #101b3a; --muted: #5a6378; --line: #d9deec; }
+      body { margin: 0; background: #f2f3f8; color: var(--ink); font: 16px/1.5 system-ui, sans-serif; }
+      header { background: var(--navy); color: #fff; position: sticky; top: 0; z-index: 5; }
+      .bar { max-width: 42rem; margin: auto; padding: 12px 16px; display: flex; align-items: center; gap: 10px; }
+      .bar h1 { font-size: 1.05rem; margin: 0; flex: 1; }
+      .bar h1 span { color: var(--gold); }
+      #hdr-lock { background: transparent; color: #fff; border: 1px solid #ffffff55; border-radius: 8px; padding: 6px 12px; font: inherit; font-size: .85rem; font-weight: 700; cursor: pointer; }
+      main { max-width: 42rem; margin: auto; padding: 16px 12px 48px; }
+      .card { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 18px 16px; margin-bottom: 16px; }
+      h2 { font-size: 1.15rem; margin: 0 0 4px; }
+      h3 { font-size: .98rem; margin: 20px 0 4px; }
+      p { margin: 6px 0; }
+      .small { font-size: .85rem; color: var(--muted); }
+      label { display: block; font-weight: 700; margin-top: 14px; font-size: .92rem; }
+      label small { font-weight: 400; color: var(--muted); }
+      input, textarea { display: block; width: 100%; font: inherit; padding: 11px 12px; margin-top: 6px; border: 1px solid #a7aec2; border-radius: 10px; background: #fff; color: var(--ink); }
+      input[type="file"] { padding: 9px; }
+      button { font: inherit; font-weight: 700; border-radius: 10px; padding: 12px 14px; border: 1px solid transparent; cursor: pointer; }
       button:disabled { opacity: .45; cursor: default; }
-      #status { min-height: 3em; }
-      #status[data-error] { color: #a40d29; }
+      .primary { background: var(--red); color: #fff; width: 100%; margin-top: 16px; }
+      .navybtn { background: var(--navy); color: #fff; }
+      .ghost { background: #fff; border-color: #a7aec2; color: var(--navy); }
+      .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+      .row > * { flex: 1; min-width: 8rem; }
+      .plans { display: flex; gap: 8px; margin-top: 14px; }
+      .plans button { flex: 1; background: #fff; border: 1px solid #a7aec2; color: var(--ink); }
+      .plans button[aria-pressed="true"] { background: var(--navy); border-color: var(--navy); color: #fff; }
+      .status { min-height: 1.5em; font-size: .92rem; margin-top: 10px; }
+      .status[data-error] { color: #a40d29; }
+      .ok { color: #1e7a4c; font-weight: 700; }
+      .warnbox { background: #fff4e5; border: 1px solid #e8a33d; border-radius: 10px; padding: 10px 12px; font-size: .92rem; margin-top: 12px; }
+      .badbox { background: #fdecec; border: 1px solid #d66; border-radius: 10px; padding: 10px 12px; font-size: .92rem; margin-top: 12px; }
+      .goodbox { background: #eaf7ee; border: 1px solid #57a773; border-radius: 10px; padding: 10px 12px; font-size: .92rem; margin-top: 12px; }
+      .step { display: flex; gap: 10px; margin-top: 16px; }
+      .stepnum { flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--gold); color: #101b3a; font-weight: 800; text-align: center; line-height: 26px; font-size: .9rem; }
+      .stepbody { flex: 1; min-width: 0; }
+      .stepbody > strong { display: block; }
+      .codebox { background: #0e1730; color: #fff; border-radius: 12px; padding: 14px; word-break: break-all; font-family: ui-monospace, Menlo, monospace; font-size: .95rem; margin-top: 10px; }
+      .kv { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px dashed #e2e6f2; }
+      .kv b { text-align: right; }
+      .chip { display: inline-flex; gap: 8px; align-items: center; background: #eef0f7; border: 1px solid var(--line); border-radius: 999px; padding: 4px 6px 4px 12px; margin: 4px 4px 0 0; font-family: ui-monospace, monospace; font-size: .85rem; }
+      .chip button { padding: 2px 8px; border-radius: 999px; background: #fff; border: 1px solid #a7aec2; font-size: .8rem; }
+      .hist { border-top: 1px dashed #e2e6f2; padding: 10px 0; }
+      .hist code { word-break: break-all; font-size: .78rem; color: var(--muted); display: block; margin-top: 2px; }
+      .hist .row { margin-top: 8px; }
+      .hist .row > * { min-width: 0; }
+      .linkbtn { background: none; border: 0; color: var(--navy); text-decoration: underline; padding: 4px 0; font-size: .9rem; }
+      code.fp { font-size: .8rem; word-break: break-all; }
+      hr.sep { border: 0; border-top: 1px solid var(--line); margin: 18px 0 0; }
     </style>
-    <script type="module" src="./admin.js"></script>
   </head>
   <body>
+    <header>
+      <div class="bar">
+        <h1>Cricket with Moosa <span>— Pro Admin</span></h1>
+        <button id="hdr-lock" type="button" hidden>Lock</button>
+      </div>
+    </header>
     <main>
-      <h1>Cricket with Moosa Pro Admin</h1>
-      <p>Pause or resume Pro on a phone. Resuming restores access if its activation code is still valid.</p>
-      <form id="admin">
-        <label>Phone code
-          <input id="phone" placeholder="ABCD-1234-EF" autocomplete="off" autocapitalize="characters" required>
-        </label>
-        <label>Owner signing key <small>(64 hex characters)</small>
-          <input id="key" type="password" autocomplete="off" spellcheck="false" pattern="[0-9a-fA-F]{64}" required>
-        </label>
-        <p>The signing key stays in this browser tab and clears when you submit.</p>
-        <div class="actions">
-          <button value="pause" disabled>Pause Pro</button>
-          <button value="resume" disabled>Resume Pro</button>
+      <!-- ============ SETUP (first time / redo setup) ============ -->
+      <section class="card" id="setup-card" hidden>
+        <h2>Pehli dafa setup</h2>
+        <p>Apni key file load karo, username/password banao — <strong>ek dafa ka kaam hai, sirf 2 minute</strong>. Is ke baad roz sirf login karna hoga, key ko haath lagane ki zaroorat nahi paregi.</p>
+
+        <div class="step">
+          <div class="stepnum">1</div>
+          <div class="stepbody">
+            <strong>Apni owner key load karo</strong>
+            <label>Key file <small>(jo file tumhare paas save hai)</small>
+              <input id="setup-file" type="file" accept=".txt,.key,text/plain">
+            </label>
+            <label>Ya key yahan paste karo <small>(64 hex characters)</small>
+              <input id="setup-key" type="password" autocomplete="off" spellcheck="false" placeholder="64 hex characters">
+            </label>
+            <div id="setup-key-status" class="status" role="status" aria-live="polite"></div>
+          </div>
         </div>
-      </form>
-      <p id="status" role="status" aria-live="polite">Connecting to the relays…</p>
+
+        <div class="step">
+          <div class="stepnum">2</div>
+          <div class="stepbody">
+            <strong>Username aur password banao</strong>
+            <label>Username
+              <input id="setup-user" autocomplete="username" placeholder="e.g. faisal" maxlength="40">
+            </label>
+            <label>Password <small>(kam az kam 8 characters — yehi roz login mein lagega)</small>
+              <input id="setup-pass" type="password" autocomplete="new-password">
+            </label>
+            <label>Password dobara
+              <input id="setup-pass2" type="password" autocomplete="new-password">
+            </label>
+          </div>
+        </div>
+
+        <div class="step">
+          <div class="stepnum">3</div>
+          <div class="stepbody">
+            <strong>Locked page banao aur bhej do</strong>
+            <button id="setup-make" class="primary" type="button" style="margin-top:8px">Locked page banao</button>
+            <div id="setup-status" class="status" role="status" aria-live="polite"></div>
+            <div id="setup-done" hidden>
+              <div class="goodbox">
+                <strong>Page tayyar hai!</strong>
+                <p><strong>Ye file download karke mujhe WhatsApp par bhej do — main laga dunga.</strong></p>
+                <p class="small">Ya khud lagana hai to: GitHub par <b>OWESISTUDIO/cricket-live</b> repo mein <b>pro-admin/index.html</b> ko is file se replace kar do. Us ke baad yehi page sirf username/password mangega — phone par bhi, laptop par bhi.</p>
+              </div>
+              <p class="warnbox">Ek mashwara: <strong>key file ki ek copy Google Drive ya apne email mein bhi rakh lena.</strong> Password bhool jao to yehi file kaam ayegi — is se setup dobara ho jayega.</p>
+            </div>
+          </div>
+        </div>
+        <p id="setup-tologin-wrap" hidden><button class="linkbtn" id="setup-tologin" type="button">← Wapis login par</button></p>
+      </section>
+
+      <!-- ============ LOGIN (daily use) ============ -->
+      <section class="card" id="login-card" hidden>
+        <h2>Login</h2>
+        <p class="small">Roz ka kaam sirf itna hai: username/password dalo, sab khul jayega.</p>
+        <form id="login-form">
+          <label>Username
+            <input id="login-user" autocomplete="username" required>
+          </label>
+          <label>Password
+            <input id="login-pass" type="password" autocomplete="current-password" required>
+          </label>
+          <button class="primary" type="submit">Unlock</button>
+          <div id="login-error" class="status" role="alert"></div>
+        </form>
+        <p class="small">Password bhool gaye? Key file se setup dobara karna hoga — is liye key file sambhal kar rakho.</p>
+        <p><button class="linkbtn" id="login-tosetup" type="button">First-time setup / setup dobara karna hai</button></p>
+      </section>
+
+      <!-- ============ ADMIN (after unlock) ============ -->
+      <div id="admin" hidden>
+        <section class="card">
+          <h2>Owner key</h2>
+          <p class="small">Ye key ab is page ki memory mein khuli hai. Lock karte hi saaf ho jayegi. Key kabhi kahin bhejni nahi parti — saara sign isi page ke andar hota hai.</p>
+          <p>Public key fingerprint: <code class="fp" id="key-fp">…</code></p>
+          <p id="key-match" class="ok"></p>
+          <div class="row">
+            <button id="btn-backup" class="navybtn" type="button">Download key backup</button>
+          </div>
+          <p class="small">Key file kho jaye to ghabrana nahi: login karke yahan se backup download kar lo — yehi tumhari master copy hai.</p>
+        </section>
+
+        <section class="card">
+          <h2>Activation code banao</h2>
+          <p class="small">Customer ke phone par jo code dikhta hai, wo yahan dalo. Code sirf usi phone par chalega.</p>
+          <form id="code-form">
+            <label>Customer ka naam <small>(sirf tumhari history ke liye)</small>
+              <input id="code-name" autocomplete="off" placeholder="e.g. Ahmed Raza">
+            </label>
+            <label>Phone code <small>(app mein dikhne wala, e.g. AB23-CD34-EF)</small>
+              <input id="code-phone" autocomplete="off" autocapitalize="characters" placeholder="AB23-CD34-EF" required>
+            </label>
+            <div class="plans" role="group" aria-label="Plan">
+              <button type="button" id="plan-m" aria-pressed="true">1 month</button>
+              <button type="button" id="plan-y" aria-pressed="false">1 year</button>
+            </div>
+            <label>Pro khatam hoga <small>(plan se khud set hota hai — badal bhi sakte ho)</small>
+              <input id="code-end" type="date" required>
+            </label>
+            <button class="primary" type="submit">Generate code</button>
+            <div id="code-status" class="status" role="status" aria-live="polite"></div>
+          </form>
+          <div id="code-result" hidden>
+            <div class="codebox" id="code-out"></div>
+            <p class="small" id="code-until"></p>
+            <div class="row">
+              <button id="code-copy" class="navybtn" type="button">Copy code</button>
+            </div>
+          </div>
+          <hr class="sep">
+          <h3>History <small style="color:var(--muted); font-weight:400">(sirf is device par rehti hai)</small></h3>
+          <div id="history-list"></div>
+          <div class="row">
+            <button id="history-clear" class="ghost" type="button">History saaf karo</button>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>Pro control</h2>
+          <p class="small" id="relay-status">Relays se connect ho raha hai…</p>
+          <div id="live-view">
+            <p class="small">Live settings load ho rahi hain…</p>
+          </div>
+
+          <hr class="sep">
+          <h3>Ek phone ka Pro pause / resume</h3>
+          <label>Phone code
+            <input id="quick-phone" autocomplete="off" autocapitalize="characters" placeholder="AB23-CD34-EF">
+          </label>
+          <div class="row">
+            <button id="btn-pause" class="primary" type="button" style="margin-top:0">Pause Pro</button>
+            <button id="btn-resume" class="navybtn" type="button">Resume Pro</button>
+          </div>
+          <div id="quick-status" class="status" role="status" aria-live="polite"></div>
+
+          <hr class="sep">
+          <h3>Prices aur payment details</h3>
+          <p class="small">Ye customers ko app mein dikhta hai. Badal kar neeche Publish dabao — naya setup saare phones tak chala jayega.</p>
+          <label>1 month ki price
+            <input id="ed-price-m" placeholder="Rs 3,000">
+          </label>
+          <label>1 year ki price
+            <input id="ed-price-y" placeholder="Rs 20,000">
+          </label>
+          <label>Payment — naam <small>(account title)</small>
+            <input id="ed-pay-name" autocomplete="off">
+          </label>
+          <label>Payment — JazzCash number
+            <input id="ed-jazz" autocomplete="off" inputmode="tel">
+          </label>
+          <label>Payment — Easypaisa number
+            <input id="ed-easy" autocomplete="off" inputmode="tel">
+          </label>
+          <label>Payment — WhatsApp number <small>(customer rabte ke liye)</small>
+            <input id="ed-wa" autocomplete="off" inputmode="tel">
+          </label>
+          <label>Note <small>(customers ko dikhne wala chhota sa message)</small>
+            <input id="ed-note" autocomplete="off">
+          </label>
+          <h3>Paused phones (revoked list)</h3>
+          <div id="revoked-list"></div>
+          <label>Phone code jodo
+            <input id="rev-add-input" autocomplete="off" autocapitalize="characters" placeholder="AB23-CD34-EF">
+          </label>
+          <div class="row">
+            <button id="rev-add-btn" class="ghost" type="button">List mein jodo</button>
+          </div>
+          <button id="btn-publish" class="primary" type="button">Publish — sab phones tak bhejo</button>
+          <div id="pub-status" class="status" role="status" aria-live="polite"></div>
+        </section>
+      </div>
     </main>
+
+    <script>
+      'use strict';
+      /* ================= constants — must match src/pro in the app ================= */
+      const PRO_PUBLIC_KEY = '4fd3af2a5c4f828d7847e70b5ce5894507cf18928b8ba45d48d6c06d162891b3';
+      const PRO_CONFIG_TOPIC = 'cricketwithmoosa/v1/pro-config';
+      const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
+      const DEFAULT_CONFIG = {
+        v: 1,
+        issued: 0,
+        plans: [
+          { days: 30, price: 'Rs 3,000', label: '1 month' },
+          { days: 365, price: 'Rs 20,000', label: '1 year' },
+        ],
+        pay: {},
+      };
+      const PBKDF2_ITER = 210000;
+      const HISTORY_KEY = 'cwm-admin-history-v1';
+      /* The encrypted owner key lives in this slot. null = page not set up yet. */
+      const KEYSTORE = null;/*CWM_KEYSTORE_SLOT*/
+
+      /* ================= helpers ================= */
+      const $ = (id) => document.getElementById(id);
+      const enc = new TextEncoder();
+      const dec = new TextDecoder();
+      const hexToBytes = (s) => Uint8Array.from(s.match(/../g) ?? [], (h) => parseInt(h, 16));
+      const bytesToHex = (b) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+      const b64 = (bytes) => {
+        let s = '';
+        for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+        return btoa(s);
+      };
+      const b64ToBytes = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+      const b64url = (bytes) => b64(bytes).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+      const b64urlToBytes = (s) => b64ToBytes(s.replaceAll('-', '+').replaceAll('_', '/') + '='.repeat((4 - (s.length % 4)) % 4));
+      const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      const clone = (o) => JSON.parse(JSON.stringify(o));
+      function report(el, message, error = false) {
+        el.textContent = message;
+        el.toggleAttribute('data-error', error);
+      }
+      function downloadFile(name, text, type = 'text/plain') {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([text], { type }));
+        a.download = name;
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 600);
+      }
+      function normalizePhone(raw) {
+        const s = String(raw ?? '').toUpperCase().replace(/[\s-]/g, '');
+        if (!/^[A-HJ-KM-NP-Z2-9]{10}$/.test(s)) return null;
+        return `${s.slice(0, 4)}-${s.slice(4, 8)}-${s.slice(8)}`;
+      }
+      const fingerprint = (pubHex) => `${pubHex.slice(0, 8)}…${pubHex.slice(-8)}`;
+
+      /* ================= Ed25519 key handling (same scheme as src/pro/license.ts) ================= */
+      const PKCS8_PREFIX = '302e020100300506032b657004220420';
+      async function importSignKey(seedBytes, extractable = false) {
+        const wrapped = new Uint8Array(48);
+        wrapped.set(hexToBytes(PKCS8_PREFIX), 0);
+        wrapped.set(seedBytes, 16);
+        try {
+          return await crypto.subtle.importKey('pkcs8', wrapped, 'Ed25519', extractable, ['sign']);
+        } finally {
+          wrapped.fill(0);
+        }
+      }
+      async function publicKeyHexOf(seedBytes) {
+        const k = await importSignKey(seedBytes, true);
+        const jwk = await crypto.subtle.exportKey('jwk', k);
+        return bytesToHex(b64urlToBytes(jwk.x));
+      }
+      let verifyKeyPromise = null;
+      function appVerifyKey() {
+        if (!verifyKeyPromise) {
+          verifyKeyPromise = crypto.subtle.importKey('raw', hexToBytes(PRO_PUBLIC_KEY), 'Ed25519', false, ['verify']).catch(() => null);
+        }
+        return verifyKeyPromise;
+      }
+
+      /* ================= encrypted keystore (PBKDF2-SHA256 + AES-GCM-256) ================= */
+      async function deriveAesKey(username, password, salt, iterations) {
+        const base = await crypto.subtle.importKey('raw', enc.encode(`${username}\n${password}`), 'PBKDF2', false, ['deriveKey']);
+        return crypto.subtle.deriveKey(
+          { name: 'PBKDF2', salt, iterations, hash: 'SHA-256' },
+          base,
+          { name: 'AES-GCM', length: 256 },
+          false,
+          ['encrypt', 'decrypt'],
+        );
+      }
+      async function makeKeystore(username, password, keyHex) {
+        const salt = crypto.getRandomValues(new Uint8Array(16));
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        const aes = await deriveAesKey(username, password, salt, PBKDF2_ITER);
+        const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, aes, enc.encode(keyHex)));
+        return { v: 1, user: username, iter: PBKDF2_ITER, salt: b64(salt), iv: b64(iv), ct: b64(ct) };
+      }
+      async function openKeystore(username, password) {
+        if (!KEYSTORE || typeof KEYSTORE !== 'object') throw new Error('no-keystore');
+        if (username !== KEYSTORE.user) throw new Error('bad-login');
+        const aes = await deriveAesKey(username, password, b64ToBytes(KEYSTORE.salt), KEYSTORE.iter || PBKDF2_ITER);
+        const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64ToBytes(KEYSTORE.iv) }, aes, b64ToBytes(KEYSTORE.ct));
+        return dec.decode(pt).trim().toLowerCase();
+      }
+
+      /* ================= page state ================= */
+      const state = {
+        signKey: null,   // CryptoKey, memory only
+        keyHex: '',      // owner private key hex, memory only
+        pubHex: '',      // derived public key hex
+        setupKeyHex: '', // key loaded during setup (before it is locked into a page)
+        mqttStarted: false,
+      };
+
+      async function unlockWithKey(keyHex) {
+        if (!/^[0-9a-f]{64}$/.test(keyHex)) throw new Error('Key 64 hex characters ki honi chahiye.');
+        const seed = hexToBytes(keyHex);
+        try {
+          const pubHex = await publicKeyHexOf(seed);
+          if (pubHex !== PRO_PUBLIC_KEY) {
+            const err = new Error('mismatch');
+            err.pubHex = pubHex;
+            throw err;
+          }
+          state.signKey = await importSignKey(seed, false);
+          state.keyHex = keyHex;
+          state.pubHex = pubHex;
+        } finally {
+          seed.fill(0);
+        }
+        $('key-fp').textContent = `${fingerprint(state.pubHex)}  (${state.pubHex})`;
+        $('key-match').textContent = '✓ Yehi key app mein lagi hai — sahi key khuli hai.';
+        $('login-card').hidden = true;
+        $('admin').hidden = false;
+        $('hdr-lock').hidden = false;
+        startMqttOnce();
+        renderHistory();
+      }
+
+      $('hdr-lock').addEventListener('click', () => location.reload());
+
+      /* ================= setup mode ================= */
+      let setupPubHex = '';
+      async function checkSetupKey() {
+        const status = $('setup-key-status');
+        const raw = $('setup-key').value.replace(/\s+/g, '');
+        setupPubHex = '';
+        state.setupKeyHex = '';
+        if (!raw) { report(status, ''); return; }
+        if (!/^[0-9a-fA-F]{64}$/.test(raw)) { report(status, 'Key 64 hex characters ki honi chahiye — file dobara check karo.', true); return; }
+        const keyHex = raw.toLowerCase();
+        const seed = hexToBytes(keyHex);
+        try {
+          setupPubHex = await publicKeyHexOf(seed);
+        } catch {
+          report(status, 'Is browser mein key check nahi ho saki — current Chrome use karo.', true);
+          return;
+        } finally {
+          seed.fill(0);
+        }
+        if (setupPubHex !== PRO_PUBLIC_KEY) {
+          status.innerHTML = `Ye key app wali key <strong>nahi</strong> hai. Is key ki public key: <code class="fp">${esc(setupPubHex)}</code><br>App wali: <code class="fp">${esc(PRO_PUBLIC_KEY)}</code><br>Sahi wali key file load karo.`;
+          status.setAttribute('data-error', '');
+          return;
+        }
+        state.setupKeyHex = keyHex;
+        status.removeAttribute('data-error');
+        status.innerHTML = `<span class="ok">✓ Sahi key hai</span> — fingerprint <code class="fp">${esc(fingerprint(setupPubHex))}</code>. Neeche ke tools bhi isi key se khul gaye hain.`;
+        try { await unlockWithKey(keyHex); } catch { /* already reported above */ }
+      }
+      $('setup-file').addEventListener('change', async () => {
+        const status = $('setup-key-status');
+        const file = $('setup-file').files?.[0];
+        if (!file) return;
+        const text = await file.text();
+        const match = text.match(/[0-9a-fA-F]{64}/);
+        if (!match) { report(status, 'Is file mein 64 hex characters wali key nahi mili.', true); return; }
+        $('setup-key').value = match[0];
+        void checkSetupKey();
+      });
+      $('setup-key').addEventListener('change', () => void checkSetupKey());
+
+      async function ownSource() {
+        try {
+          const res = await fetch(location.href, { cache: 'no-store' });
+          if (res.ok) {
+            const text = await res.text();
+            if (text.includes('CWM_KEYSTORE_SLOT')) return text;
+          }
+        } catch { /* fall through to DOM copy */ }
+        return `<!doctype html>\n${document.documentElement.outerHTML}`;
+      }
+
+      $('setup-make').addEventListener('click', async () => {
+        const status = $('setup-status');
+        const user = $('setup-user').value.trim();
+        const pass = $('setup-pass').value;
+        const pass2 = $('setup-pass2').value;
+        if (!state.setupKeyHex) { report(status, 'Pehle step 1 mein sahi key load karo.', true); return; }
+        if (!/^[\w .@-]{1,40}$/.test(user)) { report(status, 'Username mein sirf letters, numbers, space, . @ - rakho.', true); return; }
+        if (pass.length < 8) { report(status, 'Password kam az kam 8 characters ka rakho.', true); return; }
+        if (pass !== pass2) { report(status, 'Password dono jagah ek jesa nahi hai.', true); return; }
+        $('setup-make').disabled = true;
+        report(status, 'Locked page ban raha hai…');
+        try {
+          const blob = await makeKeystore(user, pass, state.setupKeyHex);
+          const src = await ownSource();
+          const slotRe = /const KEYSTORE = .*?;\/\*CWM_KEYSTORE_SLOT\*\//;
+          if (!slotRe.test(src)) throw new Error('Page ka apna code nahi mila — page ko live site se khol kar dobara koshish karo.');
+          const locked = src.replace(slotRe, `const KEYSTORE = ${JSON.stringify(blob)};/*CWM_KEYSTORE_SLOT*/`);
+          downloadFile('index.html', locked, 'text/html');
+          $('setup-done').hidden = false;
+          report(status, 'Download ho gaya hai — neeche wala step dekho.');
+        } catch (error) {
+          report(status, error.message || 'Locked page nahi ban saka.', true);
+        } finally {
+          $('setup-make').disabled = false;
+        }
+      });
+
+      /* ================= login mode ================= */
+      $('login-form').addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const errEl = $('login-error');
+        report(errEl, 'Khul raha hai…');
+        try {
+          const keyHex = await openKeystore($('login-user').value.trim(), $('login-pass').value);
+          $('login-pass').value = '';
+          report(errEl, '');
+          await unlockWithKey(keyHex);
+        } catch {
+          report(errEl, 'Wrong username or password — dobara check karo.', true);
+        }
+      });
+      $('login-tosetup').addEventListener('click', () => {
+        $('login-card').hidden = true;
+        $('setup-card').hidden = false;
+        $('setup-tologin-wrap').hidden = false;
+      });
+      $('setup-tologin').addEventListener('click', () => {
+        $('setup-card').hidden = true;
+        $('login-card').hidden = false;
+      });
+
+      /* ================= key backup ================= */
+      $('btn-backup').addEventListener('click', () => {
+        const text = [
+          'Cricket with Moosa — Pro owner key backup',
+          `Public key: ${state.pubHex}`,
+          `Private key: ${state.keyHex}`,
+          '',
+          'Keep this file safe — password manager, Google Drive, or written down.',
+          'Anyone with the private key can make Pro activation codes. Never share it with anyone.',
+          '',
+        ].join('\n');
+        downloadFile('cricket-pro-key-backup.txt', text);
+      });
+
+      /* ================= activation codes (same scheme as src/pro/license.ts) ================= */
+      let planMonths = 1;
+      function addMonths(date, months) {
+        const d = new Date(date.getFullYear(), date.getMonth() + months, date.getDate());
+        if (d.getDate() !== date.getDate()) d.setDate(0); // clamp month-end overflow
+        return d;
+      }
+      const toDateInput = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      function setPlan(months) {
+        planMonths = months;
+        $('plan-m').setAttribute('aria-pressed', String(months === 1));
+        $('plan-y').setAttribute('aria-pressed', String(months === 12));
+        $('code-end').value = toDateInput(addMonths(new Date(), months));
+      }
+      $('plan-m').addEventListener('click', () => setPlan(1));
+      $('plan-y').addEventListener('click', () => setPlan(12));
+      setPlan(1);
+
+      function loadHistory() {
+        try {
+          const list = JSON.parse(localStorage.getItem(HISTORY_KEY) ?? '[]');
+          return Array.isArray(list) ? list : [];
+        } catch { return []; }
+      }
+      function saveHistory(list) {
+        try { localStorage.setItem(HISTORY_KEY, JSON.stringify(list)); } catch { /* private mode */ }
+      }
+      function renderHistory() {
+        const wrap = $('history-list');
+        wrap.textContent = '';
+        const list = loadHistory();
+        if (!list.length) {
+          const p = document.createElement('p');
+          p.className = 'small';
+          p.textContent = 'Abhi koi code nahi banaya.';
+          wrap.appendChild(p);
+          return;
+        }
+        for (const [index, item] of list.entries()) {
+          const div = document.createElement('div');
+          div.className = 'hist';
+          const head = document.createElement('div');
+          const b = document.createElement('b');
+          b.textContent = item.name || 'Customer';
+          head.appendChild(b);
+          head.append(` · ${item.phone} · ${item.plan} · khatam ${item.end}`);
+          const code = document.createElement('code');
+          code.textContent = item.code;
+          const row = document.createElement('div');
+          row.className = 'row';
+          const copyBtn = document.createElement('button');
+          copyBtn.type = 'button';
+          copyBtn.className = 'ghost';
+          copyBtn.textContent = 'Copy';
+          copyBtn.addEventListener('click', async () => {
+            try { await navigator.clipboard.writeText(item.code); copyBtn.textContent = 'Copied ✓'; setTimeout(() => (copyBtn.textContent = 'Copy'), 1500); } catch { /* manual copy */ }
+          });
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'ghost';
+          delBtn.textContent = 'Hatao';
+          delBtn.addEventListener('click', () => {
+            const next = loadHistory();
+            next.splice(index, 1);
+            saveHistory(next);
+            renderHistory();
+          });
+          row.append(copyBtn, delBtn);
+          div.append(head, code, row);
+          wrap.appendChild(div);
+        }
+      }
+      $('history-clear').addEventListener('click', () => { saveHistory([]); renderHistory(); });
+
+      $('code-form').addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const status = $('code-status');
+        $('code-result').hidden = true;
+        if (!state.signKey) { report(status, 'Pehle login karo.', true); return; }
+        const device = normalizePhone($('code-phone').value);
+        if (!device) { report(status, 'Phone code ke 10 characters sahi dalo (app mein jesa dikhta hai).', true); return; }
+        const endInput = $('code-end');
+        const endDate = endInput.valueAsDate;
+        if (!endDate || Number.isNaN(endDate.getTime())) { report(status, 'Khatam honay ki date chuno.', true); return; }
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        if (endDate <= today) { report(status, 'Date aaj se aage ki honi chahiye.', true); return; }
+        const end = endInput.value.replaceAll('-', '');
+        report(status, 'Code ban raha hai…');
+        try {
+          const message = `cwm-pro|${device}|${end}`;
+          const signature = new Uint8Array(await crypto.subtle.sign('Ed25519', state.signKey, enc.encode(message)));
+          const verifyKey = await appVerifyKey();
+          if (!verifyKey || !(await crypto.subtle.verify('Ed25519', verifyKey, signature, enc.encode(message)))) {
+            throw new Error('Ye key app wali key se match nahi karti — code nahi banaya.');
+          }
+          const code = `CWM1.${end}.${b64url(signature)}`;
+          $('code-out').textContent = code;
+          $('code-until').textContent = `Phone ${device} · Pro ${endInput.value} tak chalega.`;
+          $('code-result').hidden = false;
+          const list = loadHistory();
+          list.unshift({
+            name: $('code-name').value.trim(),
+            phone: device,
+            plan: planMonths === 12 ? '1 year' : '1 month',
+            made: toDateInput(new Date()),
+            end: endInput.value,
+            code,
+          });
+          saveHistory(list.slice(0, 200));
+          renderHistory();
+          report(status, 'Code tayyar hai — customer ko bhej do. Sirf usi phone par chalega.');
+        } catch (error) {
+          report(status, error.message || 'Code nahi ban saka.', true);
+        }
+      });
+      $('code-copy').addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText($('code-out').textContent); report($('code-status'), 'Copied ✓'); } catch { report($('code-status'), 'Copy nahi hua — code ko select karke khud copy karo.', true); }
+      });
+
+      /* ================= minimal MQTT 3.1.1 client over WebSocket (same design as the app's) ================= */
+      function mqttStr(s) {
+        const b = enc.encode(s);
+        return Uint8Array.of(b.length >> 8, b.length & 255, ...b);
+      }
+      function mqttPacket(header, ...parts) {
+        const body = parts.reduce((n, p) => n + p.length, 0);
+        const len = [];
+        let n = body;
+        do { let byte = n % 128; n = Math.floor(n / 128); if (n > 0) byte |= 128; len.push(byte); } while (n > 0);
+        const out = new Uint8Array(1 + len.length + body);
+        out[0] = header;
+        out.set(len, 1);
+        let at = 1 + len.length;
+        for (const p of parts) { out.set(p, at); at += p.length; }
+        return out;
+      }
+      class MqttClient {
+        constructor(url, { onStatus, onMessage }) {
+          this.url = url;
+          this.onStatus = onStatus;
+          this.onMessage = onMessage;
+          this.socket = null;
+          this.buffer = new Uint8Array(0);
+          this.connected = false;
+          this.closed = false;
+          this.attempts = 0;
+          this.lastHeard = 0;
+          this.packetId = 1;
+          this.subscriptions = new Set();
+          this.pending = new Map();
+          this.open();
+        }
+        get isConnected() { return this.connected; }
+        open() {
+          if (this.closed) return;
+          let socket;
+          try { socket = new WebSocket(this.url, ['mqtt']); } catch { this.scheduleReconnect(); return; }
+          socket.binaryType = 'arraybuffer';
+          this.socket = socket;
+          this.connectTimer = setTimeout(() => { if (!this.connected && this.socket === socket) this.drop(socket); }, 10000);
+          socket.onopen = () => {
+            const variable = Uint8Array.of(...mqttStr('MQTT'), 4, 0x02, 0, 30);
+            socket.send(mqttPacket(0x10, variable, mqttStr(`cwm-admin-${Math.random().toString(16).slice(2, 10)}`)));
+          };
+          socket.onmessage = (event) => {
+            if (this.socket !== socket) return;
+            this.lastHeard = Date.now();
+            const data = event.data instanceof ArrayBuffer ? new Uint8Array(event.data) : enc.encode(String(event.data));
+            const merged = new Uint8Array(this.buffer.length + data.length);
+            merged.set(this.buffer, 0);
+            merged.set(data, this.buffer.length);
+            this.buffer = merged;
+            this.drain();
+          };
+          socket.onclose = () => { if (this.socket === socket) this.lost(); };
+          socket.onerror = () => { /* onclose follows */ };
+        }
+        drain() {
+          for (;;) {
+            if (this.buffer.length < 2) return;
+            let multiplier = 1, length = 0, index = 1, byte;
+            do {
+              if (index >= this.buffer.length) return;
+              byte = this.buffer[index++];
+              length += (byte & 127) * multiplier;
+              multiplier *= 128;
+            } while (byte & 128);
+            if (this.buffer.length < index + length) return;
+            const type = this.buffer[0] >> 4;
+            const body = this.buffer.subarray(index, index + length);
+            this.buffer = this.buffer.slice(index + length);
+            this.handle(type, body);
+          }
+        }
+        handle(type, body) {
+          if (type === 2) {
+            if (body[1] !== 0) { this.socket?.close(); return; }
+            this.connected = true;
+            this.attempts = 0;
+            clearTimeout(this.connectTimer);
+            this.lastHeard = Date.now();
+            this.onStatus?.();
+            for (const topic of this.subscriptions) this.sendSubscribe(topic);
+            for (const [topic, payload] of this.pending) this.sendPublish(topic, payload);
+            clearInterval(this.ping);
+            const socket = this.socket;
+            this.ping = setInterval(() => {
+              if (!socket || this.socket !== socket) return;
+              if (Date.now() - this.lastHeard > 45000) return this.drop(socket);
+              try { socket.send(Uint8Array.of(0xc0, 0)); } catch { this.drop(socket); }
+            }, 15000);
+          } else if (type === 3) {
+            const topicLength = ((body[0] ?? 0) << 8) | (body[1] ?? 0);
+            const topic = dec.decode(body.subarray(2, 2 + topicLength));
+            this.onMessage?.(topic, dec.decode(body.subarray(2 + topicLength)));
+          }
+        }
+        drop(socket) {
+          socket.onopen = socket.onmessage = socket.onclose = socket.onerror = null;
+          try { socket.close(); } catch { /* already gone */ }
+          if (this.socket === socket) this.socket = null;
+          this.lost();
+        }
+        lost() {
+          const was = this.connected;
+          this.connected = false;
+          clearInterval(this.ping);
+          clearTimeout(this.connectTimer);
+          if (was) this.onStatus?.();
+          this.scheduleReconnect();
+        }
+        scheduleReconnect() {
+          if (this.closed) return;
+          clearTimeout(this.retry);
+          const wait = Math.min(30000, 1000 * 2 ** this.attempts++);
+          this.retry = setTimeout(() => this.open(), wait);
+        }
+        sendPublish(topic, payload) {
+          try { this.socket?.send(mqttPacket(0x31, mqttStr(topic), enc.encode(payload))); } catch { /* kept in pending */ }
+        }
+        sendSubscribe(topic) {
+          const id = (this.packetId++ & 0xffff) || 1;
+          this.socket?.send(mqttPacket(0x82, Uint8Array.of(id >> 8, id & 255), mqttStr(topic), Uint8Array.of(0)));
+        }
+        publish(topic, payload) {
+          this.pending.set(topic, payload);
+          if (this.connected) this.sendPublish(topic, payload);
+        }
+        subscribe(topic) {
+          this.subscriptions.add(topic);
+          if (this.connected) this.sendSubscribe(topic);
+        }
+      }
+
+      /* ================= signed Pro config (same wire format as src/pro/config.ts) ================= */
+      let latest = null;          // newest verified live config, or null (app defaults apply)
+      let editorDirty = false;
+      let editRevoked = [];
+      let pendingWire = null;
+      let pendingResolve = null;
+      let clients = [];
+
+      const baseConfig = () => clone(latest ?? DEFAULT_CONFIG);
+      const anyConnected = () => clients.some((c) => c.isConnected);
+
+      async function handleWire(wire) {
+        try {
+          const { c, s } = JSON.parse(wire);
+          if (typeof c !== 'string' || typeof s !== 'string') return;
+          const verifyKey = await appVerifyKey();
+          if (!verifyKey) return;
+          if (!(await crypto.subtle.verify('Ed25519', verifyKey, b64urlToBytes(s), enc.encode(c)))) return;
+          const cfg = JSON.parse(c);
+          if (cfg.v !== 1 || !Number.isSafeInteger(cfg.issued) || !Array.isArray(cfg.plans)) return;
+          if (!latest || cfg.issued > latest.issued) {
+            latest = cfg;
+            renderLive();
+            if (!editorDirty) prefillEditor();
+          }
+          if (pendingWire && wire === pendingWire && pendingResolve) {
+            const done = pendingResolve;
+            pendingWire = null;
+            pendingResolve = null;
+            done(true);
+          }
+        } catch { /* other clients also use these relays */ }
+      }
+
+      function startMqttOnce() {
+        if (state.mqttStarted) return;
+        state.mqttStarted = true;
+        clients = BROKERS.map((url) => new MqttClient(url, {
+          onStatus: () => {
+            $('relay-status').textContent = anyConnected()
+              ? '✓ Relays se connected — live settings neeche hain.'
+              : 'Relays se connect ho raha hai…';
+          },
+          onMessage: (_topic, payload) => void handleWire(payload),
+        }));
+        for (const client of clients) client.subscribe(PRO_CONFIG_TOPIC);
+        renderLive();
+        prefillEditor();
+      }
+
+      function renderLive() {
+        const view = $('live-view');
+        if (!latest) {
+          view.innerHTML = '<p><b>Live config:</b> abhi koi nahi mili — app mein default prices chal rahe hain (1 month Rs 3,000 · 1 year Rs 20,000), koi phone paused nahi hai.</p>';
+          return;
+        }
+        const plans = latest.plans.map((p) => `<div class="kv"><span>${esc(p.label)} (${p.days} days)</span><b>${esc(p.price)}</b></div>`).join('');
+        const pay = latest.pay ?? {};
+        const payText = [pay.jazzcash ? `JazzCash ${pay.jazzcash}` : '', pay.easypaisa ? `Easypaisa ${pay.easypaisa}` : '', pay.name ? `Name: ${pay.name}` : '', pay.whatsapp ? `WhatsApp ${pay.whatsapp}` : ''].filter(Boolean).join(' · ');
+        const revoked = Array.isArray(latest.revoked) ? latest.revoked : [];
+        view.innerHTML = `
+          <div class="kv"><span>Live config number (issued)</span><b>#${latest.issued}</b></div>
+          ${plans}
+          <div class="kv"><span>Payment details</span><b>${esc(payText || 'set nahi hain')}</b></div>
+          <div class="kv"><span>Note</span><b>${esc(latest.note || '—')}</b></div>
+          <div class="kv"><span>Paused phones</span><b>${revoked.length}</b></div>
+          ${revoked.length ? `<p style="margin-top:8px">${revoked.map((r) => `<span class="chip">${esc(r)}</span>`).join('')}</p>` : ''}`;
+        const month = latest.plans.find((p) => p.days === 30);
+        const year = latest.plans.find((p) => p.days === 365);
+        if (month) $('plan-m').textContent = `1 month · ${month.price}`;
+        if (year) $('plan-y').textContent = `1 year · ${year.price}`;
+      }
+
+      function prefillEditor() {
+        const cfg = baseConfig();
+        const month = cfg.plans.find((p) => p.days === 30);
+        const year = cfg.plans.find((p) => p.days === 365);
+        $('ed-price-m').value = month?.price ?? 'Rs 3,000';
+        $('ed-price-y').value = year?.price ?? 'Rs 20,000';
+        $('ed-pay-name').value = cfg.pay?.name ?? '';
+        $('ed-jazz').value = cfg.pay?.jazzcash ?? '';
+        $('ed-easy').value = cfg.pay?.easypaisa ?? '';
+        $('ed-wa').value = cfg.pay?.whatsapp ?? '';
+        $('ed-note').value = cfg.note ?? '';
+        editRevoked = Array.isArray(cfg.revoked) ? [...cfg.revoked] : [];
+        renderRevokedEditor();
+      }
+      function renderRevokedEditor() {
+        const wrap = $('revoked-list');
+        wrap.textContent = '';
+        if (!editRevoked.length) {
+          const p = document.createElement('p');
+          p.className = 'small';
+          p.textContent = 'Koi phone paused nahi hai.';
+          wrap.appendChild(p);
+          return;
+        }
+        for (const code of editRevoked) {
+          const chip = document.createElement('span');
+          chip.className = 'chip';
+          chip.append(document.createTextNode(code));
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = '✕ Resume';
+          btn.addEventListener('click', () => {
+            editRevoked = editRevoked.filter((r) => r !== code);
+            editorDirty = true;
+            renderRevokedEditor();
+          });
+          chip.appendChild(btn);
+          wrap.appendChild(chip);
+        }
+      }
+      for (const id of ['ed-price-m', 'ed-price-y', 'ed-pay-name', 'ed-jazz', 'ed-easy', 'ed-wa', 'ed-note']) {
+        $(id).addEventListener('input', () => { editorDirty = true; });
+      }
+      $('rev-add-btn').addEventListener('click', () => {
+        const device = normalizePhone($('rev-add-input').value);
+        if (!device) { report($('pub-status'), 'Phone code sahi dalo, phir jodo.', true); return; }
+        if (!editRevoked.includes(device)) editRevoked.push(device);
+        $('rev-add-input').value = '';
+        editorDirty = true;
+        renderRevokedEditor();
+        report($('pub-status'), `${device} list mein jur gaya — ab Publish dabao.`);
+      });
+
+      async function publishConfig(cfg, statusEl) {
+        if (!state.signKey) { report(statusEl, 'Pehle login karo.', true); return false; }
+        if (!anyConnected()) { report(statusEl, 'Relay se connection nahi hai — internet check karke dobara koshish karo.', true); return false; }
+        const c = JSON.stringify(cfg);
+        const signature = new Uint8Array(await crypto.subtle.sign('Ed25519', state.signKey, enc.encode(c)));
+        const verifyKey = await appVerifyKey();
+        if (!verifyKey || !(await crypto.subtle.verify('Ed25519', verifyKey, signature, enc.encode(c)))) {
+          report(statusEl, 'Ye key app wali key se match nahi karti — publish nahi kiya.', true);
+          return false;
+        }
+        const wire = JSON.stringify({ c, s: b64url(signature) });
+        const confirmed = new Promise((resolve) => {
+          pendingWire = wire;
+          pendingResolve = resolve;
+          setTimeout(() => { if (pendingResolve === resolve) { pendingWire = null; pendingResolve = null; resolve(false); } }, 6000);
+        });
+        for (const client of clients) client.publish(PRO_CONFIG_TOPIC, wire);
+        return confirmed;
+      }
+
+      async function quickPauseResume(pause) {
+        const status = $('quick-status');
+        const device = normalizePhone($('quick-phone').value);
+        if (!device) { report(status, 'Phone code ke 10 characters sahi dalo.', true); return; }
+        $('btn-pause').disabled = $('btn-resume').disabled = true;
+        report(status, 'Publish ho raha hai…');
+        try {
+          const cfg = baseConfig();
+          const revoked = new Set(Array.isArray(cfg.revoked) ? cfg.revoked : []);
+          if (pause) revoked.add(device); else revoked.delete(device);
+          cfg.issued = (latest?.issued ?? 0) + 1;
+          cfg.revoked = [...revoked].sort();
+          const ok = await publishConfig(cfg, status);
+          if (ok) {
+            editorDirty = false;
+            report(status, `✓ ${device} ka Pro ${pause ? 'pause' : 'resume'} ho gaya. Phone jab connect hoga, tabdeel ho jayega.`);
+          } else {
+            report(status, 'Relay ne confirm nahi kiya — connection check karke dobara koshish karo.', true);
+          }
+        } finally {
+          $('btn-pause').disabled = $('btn-resume').disabled = false;
+        }
+      }
+      $('btn-pause').addEventListener('click', () => void quickPauseResume(true));
+      $('btn-resume').addEventListener('click', () => void quickPauseResume(false));
+
+      $('btn-publish').addEventListener('click', async () => {
+        const status = $('pub-status');
+        $('btn-publish').disabled = true;
+        report(status, 'Publish ho raha hai…');
+        try {
+          const cfg = baseConfig();
+          const month = cfg.plans.find((p) => p.days === 30);
+          const year = cfg.plans.find((p) => p.days === 365);
+          if (month) month.price = $('ed-price-m').value.trim() || month.price;
+          if (year) year.price = $('ed-price-y').value.trim() || year.price;
+          const pay = {};
+          const name = $('ed-pay-name').value.trim();
+          const jazz = $('ed-jazz').value.trim();
+          const easy = $('ed-easy').value.trim();
+          const wa = $('ed-wa').value.trim();
+          if (name) pay.name = name;
+          if (jazz) pay.jazzcash = jazz;
+          if (easy) pay.easypaisa = easy;
+          if (wa) pay.whatsapp = wa;
+          cfg.pay = pay;
+          const note = $('ed-note').value.trim();
+          if (note) cfg.note = note; else delete cfg.note;
+          cfg.revoked = [...editRevoked].sort();
+          cfg.issued = (latest?.issued ?? 0) + 1;
+          const ok = await publishConfig(cfg, status);
+          if (ok) {
+            editorDirty = false;
+            report(status, `✓ Publish ho gaya — naya config #${cfg.issued} saare phones tak ja raha hai.`);
+          } else {
+            report(status, 'Relay ne confirm nahi kiya — connection check karke dobara koshish karo.', true);
+          }
+        } finally {
+          $('btn-publish').disabled = false;
+        }
+      });
+
+      /* ================= first paint: setup or login ================= */
+      if (KEYSTORE && typeof KEYSTORE === 'object') {
+        $('login-card').hidden = false;
+      } else {
+        $('setup-card').hidden = false;
+      }
+    </script>
   </body>
 </html>
