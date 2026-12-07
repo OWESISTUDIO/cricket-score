@@ -95,6 +95,8 @@ export type MatchEvent =
       /** A boundary off the bat (or 4 byes/leg-byes). Runs must equal 4 or 6. */
       boundary?: boolean;
       wicket?: Wicket;
+      /** Estimated release speed, km/h (see src/engine/ballSpeed.ts). */
+      speedKmh?: number;
     }
   | { type: 'batter'; player: PlayerId; onStrike: boolean }
   | { type: 'bowler'; player: PlayerId }
@@ -131,6 +133,12 @@ export interface BallMark {
   bowler?: PlayerId;
   /** Set on a wicket ball: how the batter was out. */
   dismissal?: DismissalKind;
+  /**
+   * Estimated release speed, km/h (see src/engine/ballSpeed.ts) — measured by the
+   * scorer marking release and arrival. Always shown with "Est."; absent when the
+   * ball was not timed.
+   */
+  speedKmh?: number;
 }
 
 export interface InningsState {

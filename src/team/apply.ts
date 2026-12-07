@@ -1,4 +1,5 @@
 import type { MatchEvent } from '@/engine/types';
+import { isCameraId, isLanIp } from '@/live/cameraAngles';
 import type { Command } from './protocol';
 
 export interface ApplyDeps {
@@ -7,6 +8,12 @@ export interface ApplyDeps {
   record: (ev: MatchEvent) => Promise<string | null>;
   undo: () => Promise<void>;
   camera: (ask: 'request' | 'stop') => void;
+  /** An auto-measured ball speed from the camera phone, for the next ball. */
+  suggestSpeed: (speedKmh: number, confidence: 'high' | 'medium' | 'low', at: number) => void;
+  /** A camera phone announcing itself for two angles (id, LAN address, feed port). */
+  announceCamera: (cameraId: string, ip: string, port: number) => void;
+  /** The main camera reporting which angle is live and how the second link is doing. */
+  reportAngle: (cameraId: string, angle: 1 | 2, feed: 'connected' | 'connecting' | 'lost' | 'off', fps?: number, kbps?: number) => void;
 }
 
 export const STALE = 'The score changed just now. Check it and tap again.';
@@ -22,6 +29,37 @@ export async function applyCommand(c: Command, d: ApplyDeps): Promise<{ ok: bool
   switch (c.op) {
     case 'hello':
       return { ok: true };
+    case 'cam-announce': {
+      // A camera phone saying "here I am" for two angles. The id is its stable
+      // camera id, the address is its LAN address — a public or mobile-data address
+      // is not a feed target, so it is refused rather than stored.
+      if (!isCameraId(c.cameraId)) {
+        return { ok: false, why: 'Unknown camera.' };
+      }
+      if (!isLanIp(c.ip) ||
+        typeof c.port !== 'number' || !Number.isInteger(c.port) || c.port <= 0 || c.port > 65535) {
+        return { ok: false, why: 'That camera is not on this WiFi or hotspot.' };
+      }
+      d.announceCamera(c.cameraId, c.ip, c.port);
+      return { ok: true };
+    }
+    case 'angle': {
+      if (!isCameraId(c.cameraId)) {
+        return { ok: false, why: 'Unknown camera.' };
+      }
+      if (c.angle !== 1 && c.angle !== 2) return { ok: false, why: 'Unknown angle.' };
+      if (c.feed !== 'connected' && c.feed !== 'connecting' && c.feed !== 'lost' && c.feed !== 'off') {
+        return { ok: false, why: 'Unknown feed state.' };
+      }
+      if (c.fps !== undefined && (!Number.isInteger(c.fps) || c.fps < 0 || c.fps > 60)) {
+        return { ok: false, why: 'Bad feed rate.' };
+      }
+      if (c.kbps !== undefined && (!Number.isInteger(c.kbps) || c.kbps < 0 || c.kbps > 20000)) {
+        return { ok: false, why: 'Bad feed rate.' };
+      }
+      d.reportAngle(c.cameraId, c.angle, c.feed, c.fps, c.kbps);
+      return { ok: true };
+    }
     case 'ads':
       return { ok: false, why: 'Sponsor ads belong to the camera connection.' };
     case 'camera-catalog':
@@ -30,6 +68,18 @@ export async function applyCommand(c: Command, d: ApplyDeps): Promise<{ ok: bool
     case 'cam':
       d.camera(c.cam);
       return { ok: true };
+    case 'speed': {
+      // A suggestion, not a ball: no base check, but the speed must be plausible
+      // and the confidence one of the three bands the detector reports.
+      if (!Number.isInteger(c.speedKmh) || c.speedKmh < 40 || c.speedKmh > 200) {
+        return { ok: false, why: 'That speed is not plausible.' };
+      }
+      if (c.confidence !== 'high' && c.confidence !== 'medium' && c.confidence !== 'low') {
+        return { ok: false, why: 'Unknown confidence.' };
+      }
+      d.suggestSpeed(c.speedKmh, c.confidence, c.at);
+      return { ok: true };
+    }
     case 'ball': {
       if (c.base !== count) return { ok: false, why: STALE };
       const problem = await d.record(c.ev);

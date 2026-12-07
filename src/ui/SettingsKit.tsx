@@ -14,9 +14,9 @@ export function Group({ title, children, footer }: { title?: string; children: R
   const c = useColors();
   return (
     <View style={{ marginBottom: space(6) }}>
-      {title ? <Text style={{ color: c.muted, fontSize: 12, fontWeight: '700', letterSpacing: 1.2, marginBottom: space(2), marginLeft: space(1) }}>{title.toUpperCase()}</Text> : null}
+      {title ? <Text style={{ color: c.text, fontSize: 13, fontWeight: '800', letterSpacing: 1.2, marginBottom: space(2), marginLeft: space(1) }}>{title.toUpperCase()}</Text> : null}
       <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: c.line, overflow: 'hidden' }}>{children}</View>
-      {footer ? <Text style={{ color: c.muted, fontSize: 12, marginTop: space(2), marginHorizontal: space(1), lineHeight: 17 }}>{footer}</Text> : null}
+      {footer ? <Text style={{ color: c.text, fontSize: 12, marginTop: space(2), marginHorizontal: space(1), lineHeight: 17 }}>{footer}</Text> : null}
     </View>
   );
 }
@@ -65,11 +65,11 @@ export function Row({
           <Text style={{ fontWeight: '600', fontSize: 15, color: c.text }} numberOfLines={1}>
             {title}
           </Text>
-          {sub ? <Text style={{ color: c.muted, fontSize: 12, marginTop: 2 }}>{sub}</Text> : null}
+          {sub ? <Text style={{ color: c.text, fontSize: 12, marginTop: 2 }}>{sub}</Text> : null}
         </View>
-        {value ? <Text style={{ color: c.muted, fontSize: 14 }}>{value}</Text> : null}
+        {value ? <Text style={{ color: c.text, fontSize: 14 }}>{value}</Text> : null}
         {right}
-        {onPress && !right ? <Ionicons name="chevron-forward" size={18} color={c.muted} /> : null}
+        {onPress && !right ? <Ionicons name="chevron-forward" size={18} color={c.text} /> : null}
       </View>
       {below ? <View style={{ marginLeft: 44 }}>{below}</View> : null}
     </View>

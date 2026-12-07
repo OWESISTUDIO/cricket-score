@@ -90,7 +90,13 @@ export class TeamHelper {
   private readonly t: ReturnType<typeof topics>;
   private readonly clients: MqttClient[];
   private readonly waiting = new Map<string, (a: Ack) => void>();
+  /** This phone's stable camera id, set once it loads (null while it is only scoring). */
+  private cameraId: string | null = null;
 
+  /**
+   * An order carrying `forCamera` for another camera is ignored, so two camera phones
+   * on one match never both act on the other's order.
+   */
   constructor(liveCode: string, secret: string, onCam: (order: CamOrder) => void) {
     this.keys = keysFor(liveCode, secret);
     this.t = topics(liveCode);
@@ -104,6 +110,7 @@ export class TeamHelper {
             if (topic === this.t.cam) {
               const order = openCam(this.keys, payload);
               if (order && order.at > newest) {
+                if (order.forCamera && this.cameraId && order.forCamera !== this.cameraId) return;
                 newest = order.at;
                 onCam(order);
               }
@@ -122,6 +129,11 @@ export class TeamHelper {
       c.subscribe(this.t.ack);
       c.subscribe(this.t.cam);
     }
+  }
+
+  /** This phone's stable camera id, so orders for the other camera are ignored. */
+  setCameraId(id: string | null): void {
+    this.cameraId = id;
   }
 
   /** Sends a command; resolves with the owner's answer, or a plain "no answer" after a while. */

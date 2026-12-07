@@ -4,6 +4,7 @@ import { oversText, problemWith, replay } from '@/engine/replay';
 import { rosterChangeProblem } from '@/engine/roster';
 import type { MatchEvent, MatchSetup, MatchState } from '@/engine/types';
 import { LivePublisher, newLiveCode, type LiveSnapshot, type PublicCard } from '@/live/sync';
+import { getLiveAngle } from '@/live/cameraAngles';
 import { newUid } from '@/live/random';
 import { helperRoleFor, type OwnerRole } from '@/team/protocol';
 import { sanitizeSetupLogos, sanitizedSetup } from '@/team/teamLogo';
@@ -213,6 +214,7 @@ function snapshot(m: StoredMatch): LiveSnapshot {
     teamColours: m.teamColours,
     updatedAt: m.updatedAt,
     ...(m.team ? { helper: helperRoleFor(m.team.ownerRole) } : {}),
+    ...(getLiveAngle(m.setup.id) ? { angle: getLiveAngle(m.setup.id) } : {}),
     ...(m.watch && (m.watch[0] || m.watch[1]) ? { watch: m.watch } : {}),
   };
 }
@@ -380,8 +382,29 @@ export async function noteRecording(id: string, path: string, at: number, state:
     const m = matches.get(id);
     if (!m || !path) return;
     const now = m.recordings ?? [];
-    const list = state === 'started' ? [...now, { path, start: at }] : now.map((x) => (x.path === path ? { ...x, end: at } : x));
+    // Pieces run one after another: a new piece can only start once the last one closed. If its
+    // 'stopped' never arrived (the camera screen went away first), close it here at the new
+    // piece's start — or its moments could never be cut, and every highlights attempt would
+    // point the cutter at a file that may not even be finished.
+    const list = state === 'started' ? [...now.map((x) => (x.end == null ? { ...x, end: at } : x)), { path, start: at }] : now.map((x) => (x.path === path ? { ...x, end: at } : x));
     await save({ ...m, recordings: list });
+  });
+}
+
+/**
+ * The camera screen went away: close any piece still open at `at`. The recorder is stopping
+ * around now, so the piece's true end is about now — and the native 'stopped' event, if it
+ * still arrives, stamps the exact time over this. Without this, a 'stopped' lost while the
+ * view was being destroyed left the piece open forever: the cutter kept failing on it, hours
+ * later, long after the camera was closed.
+ */
+export async function closeOpenRecordings(id: string, at: number): Promise<void> {
+  return enqueue(async () => {
+    const m = matches.get(id);
+    if (!m) return;
+    const now = m.recordings ?? [];
+    if (!now.some((x) => x.end == null)) return;
+    await save({ ...m, recordings: now.map((x) => (x.end == null ? { ...x, end: at } : x)) });
   });
 }
 

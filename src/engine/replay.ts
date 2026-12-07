@@ -259,7 +259,7 @@ function applyBall(setup: MatchSetup, inn: Working, e: BallEvent): void {
   if (e.extra === 'noball') bowl.noballs += 1;
 
   if (legal) inn.legalBalls += 1;
-  inn.thisOver.push({ ...markFor(e, legal), batter: striker, bowler, ...(e.wicket ? { dismissal: e.wicket.kind } : {}) });
+  inn.thisOver.push({ ...markFor(e, legal), batter: striker, bowler, ...(e.wicket ? { dismissal: e.wicket.kind } : {}), ...(e.speedKmh !== undefined ? { speedKmh: e.speedKmh } : {}) });
 
   // The batters cross on an odd number of runs actually run (never on a boundary).
   if (!e.boundary && e.runs % 2 === 1 && inn.nonStriker) {

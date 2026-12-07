@@ -24,6 +24,15 @@ describe('two phones over the real brokers', () => {
           count -= 1;
         },
         camera: () => host.sendCam({ urls: ['rtmp://example/live2/secret-key', ''], live: true, at: Date.now() }),
+        suggestSpeed: (speedKmh: number, confidence: string, at: number) => {
+          got.push(`speed ${String(speedKmh)} ${confidence} ${String(at)}`);
+        },
+        announceCamera: (cameraId: string, ip: string, port: number) => {
+          got.push(`camera ${cameraId} ${ip}:${String(port)}`);
+        },
+        reportAngle: (cameraId: string, angle: number, feed: string, fps?: number, kbps?: number) => {
+          got.push(`angle ${cameraId} ${String(angle)} ${feed} ${String(fps ?? '')} ${String(kbps ?? '')}`.trim());
+        },
       }),
     );
     let order: unknown = null;

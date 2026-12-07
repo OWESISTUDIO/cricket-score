@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 import { graphicsFor } from '@/camera/Graphics';
+import { feedQualityLabel, TWO_CAMERAS_SHORT, type CameraAngle } from '@/live/cameraAngles';
 import { loadBroadcastAds, useBroadcastAds } from '@/store/broadcastAds';
 import { stateOf, type StoredMatch } from '@/store/matches';
 import { Text, TextInput } from '@/ui/Text';
@@ -8,13 +9,24 @@ import { radius, space, useColors } from '@/ui/tokens';
 import { TeamChat } from './TeamChatPanel';
 import type { CameraAdCatalog, CameraControl } from './protocol';
 
-export function BroadcastControls({ match: m, catalog, send, refreshCatalog, connected, status }: {
+export function BroadcastControls({ match: m, catalog, send, refreshCatalog, connected, status, cameras, angle, feed, feedFps, feedKbps, onAngle }: {
   match: StoredMatch | null;
   catalog?: CameraAdCatalog | null;
   send: (control: CameraControl) => void;
   refreshCatalog?: () => Promise<CameraAdCatalog | null>;
   connected?: boolean;
   status?: string | null;
+  /** The camera phones the owner has heard from (Camera 1 / Camera 2). */
+  cameras?: { id: string; role: 'main' | 'second' }[];
+  /** Which angle is live on the stream. */
+  angle?: CameraAngle;
+  /** How the second camera's link is doing (main camera's report). */
+  feed?: 'connected' | 'connecting' | 'lost' | 'off';
+  /** Measured second-feed frames/s and kilobits/s (main camera's report). */
+  feedFps?: number;
+  feedKbps?: number;
+  /** Switch the live angle (scorer / owner tap). */
+  onAngle?: (angle: CameraAngle) => void;
 }) {
   const c = useColors();
   const [graphic, setGraphic] = useState<string | null>(null);
@@ -169,6 +181,39 @@ export function BroadcastControls({ match: m, catalog, send, refreshCatalog, con
     ) : (
       <Text style={{ color: c.muted, fontSize: 12 }}>Add an image or video under Graphics on the camera phone. It will appear here.</Text>
     )}
+    {cameras?.length ? (
+      <View style={{ borderTopWidth: 1, borderTopColor: c.line, paddingTop: space(3), gap: 8 }}>
+        <Text style={{ fontWeight: '800' }}>Cameras</Text>
+        <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
+          {([1, 2] as const).map((n) => {
+            const cam = cameras.find((p) => p.role === (n === 1 ? 'main' : 'second'));
+            if (!cam) return null;
+            const live = angle === n;
+            return (
+              <Pressable
+                key={n}
+                accessibilityRole="button"
+                accessibilityLabel={`Camera ${n}${live ? ' (live)' : ''}`}
+                onPress={() => onAngle?.(n)}
+                style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: live ? c.primary : c.surface2 }}
+              >
+                <Text style={{ color: live ? '#FFF' : c.text, fontWeight: '700', fontSize: 12 }}>
+                  {`Cam ${n}${live ? ' · LIVE' : ''}`}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        {feed === 'connected' ? (
+          <Text style={{ color: c.muted, fontSize: 12 }}>
+            {`Camera 2 link: ${feedQualityLabel[(feedFps ?? 0) >= 20 ? 'good' : (feedFps ?? 0) >= 8 ? 'weak' : 'lost']}${feedFps ? ` · ${String(feedFps)} fps` : ''}${feedKbps ? ` · ${String(feedKbps)} kbps` : ''}`}
+          </Text>
+        ) : feed === 'lost' ? (
+          <Text style={{ color: c.danger, fontSize: 12 }}>Camera 2 link lost — the stream is on Camera 1. Move Camera 2 closer, or keep it in sight of Camera 1.</Text>
+        ) : null}
+        <Text style={{ color: c.muted, fontSize: 12 }}>{TWO_CAMERAS_SHORT}</Text>
+      </View>
+    ) : null}
     {/* Private team chat with the camera phone — its own MQTT topic, never shown to viewers or on the stream. */}
     {m ? (
       <View style={{ borderTopWidth: 1, borderTopColor: c.line, paddingTop: space(3) }}>

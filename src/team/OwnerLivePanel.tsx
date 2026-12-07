@@ -77,6 +77,12 @@ export function OwnerLivePanel({ matchId }: { matchId: string }) {
         send={(patch) => sendCameraControl(matchId, patch)}
         connected={connected}
         status={cam.seenAt ? 'Camera phone se live controls connect ho jayenge.' : 'Camera phone par Live camera kholen, phir controls connect honge.'}
+        cameras={cam.cameras}
+        angle={cam.angle}
+        feed={cam.feed}
+        feedFps={cam.feedFps}
+        feedKbps={cam.feedKbps}
+        onAngle={(angle) => sendCameraControl(matchId, { angle })}
       />
 
       <Modal visible={edit} transparent animationType="fade" onRequestClose={() => setEdit(false)}>

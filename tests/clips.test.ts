@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cutPlan, moments, playerClips, reelPick, type Moment } from '../src/engine/clips';
+import { cutPlan, inOpenPiece, moments, playerClips, reelPick, type Moment } from '../src/engine/clips';
 import { DEFAULT_RULES, type MatchEvent, type MatchSetup } from '../src/engine/types';
 
 const team = (p: string) => ({ name: p, short: p, players: Array.from({ length: 6 }, (_, i) => ({ id: `${p}${String(i + 1)}`, name: `${p}${String(i + 1)}` })) });
@@ -33,7 +33,7 @@ describe('what to cut', () => {
   const list = moments(setup, events, times);
 
   it('cuts each moment from its own recording, joining pieces that overlap', () => {
-    const plan = cutPlan(list, [{ path: '/r1.mp4', start: T0 + 10_000, end: T0 + 60_000 }, { path: '/r2.mp4', start: T0 + 70_000 }], 9000, 4000);
+    const plan = cutPlan(list, [{ path: '/r1.mp4', start: T0 + 10_000, end: T0 + 60_000 }, { path: '/r2.mp4', start: T0 + 70_000, end: T0 + 100_000 }], 9000, 4000);
     expect(plan).toEqual([
       // four at 10s and six at 35s into r1: separate pieces.
       { path: '/r1.mp4', segments: [[1_000, 14_000], [26_000, 39_000]] },
@@ -47,7 +47,24 @@ describe('what to cut', () => {
       { index: 1, kind: 'four', at: T0 + 2_000, over: '0.1', label: '4', team: 0 },
       { index: 2, kind: 'six', at: T0 + 8_000, over: '0.2', label: '6', team: 0 },
     ];
-    expect(cutPlan(close, [{ path: '/r.mp4', start: T0 }], 9000, 4000)).toEqual([{ path: '/r.mp4', segments: [[0, 12_000]] }]);
+    expect(cutPlan(close, [{ path: '/r.mp4', start: T0, end: T0 + 20_000 }], 9000, 4000)).toEqual([{ path: '/r.mp4', segments: [[0, 12_000]] }]);
+  });
+
+  it('never cuts from a recording still being written (no end): its moments wait for the piece to close', () => {
+    // The six at 35s sits in the finished first piece; the wicket at 80s is only in the open one.
+    const plan = cutPlan(list, [{ path: '/r1.mp4', start: T0 + 10_000, end: T0 + 60_000 }, { path: '/r2.mp4', start: T0 + 70_000 }], 9000, 4000);
+    expect(plan).toEqual([{ path: '/r1.mp4', segments: [[1_000, 14_000], [26_000, 39_000]] }]);
+    expect(cutPlan(list, [{ path: '/r2.mp4', start: T0 + 70_000 }], 9000, 4000)).toEqual([]);
+  });
+
+  it('a moment only in an open piece is flagged, and one in a finished piece is not', () => {
+    const open = [{ path: '/r2.mp4', start: T0 + 70_000 }];
+    const closed = [{ path: '/r1.mp4', start: T0 + 10_000, end: T0 + 60_000 }];
+    const wicket = list[2]!;
+    const six = list[1]!;
+    expect(inOpenPiece(wicket, [...closed, ...open])).toBe(true);
+    expect(inOpenPiece(six, [...closed, ...open])).toBe(false);
+    expect(inOpenPiece(wicket, closed)).toBe(false);
   });
 
   it('picks sixes, then wickets, then fours for a reel, in match order', () => {

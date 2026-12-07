@@ -62,6 +62,13 @@ export function ScoreBar({
       <LowerThird m={m} narrow={narrow} />
     ) : m.layout === 'gradient' ? (
       <Gradient m={m} narrow={narrow} />
+    ) : m.layout === 'tvbug' ? (
+      // The bug is a wide TV bar; on a narrow phone it falls back to the two-row bar.
+      narrow ? (
+        <Narrow m={m} />
+      ) : (
+        <TvBug m={m} />
+      )
     ) : narrow ? (
       <Narrow m={m} />
     ) : (
@@ -78,8 +85,9 @@ export function ScoreBar({
 
 const upper = (s: string) => s.toUpperCase();
 
-/** Layouts that carry the rates themselves, or keep to one line. */
-const NO_STRIP = new Set(['ticker', 'corner', 'stack', 'minimal', 'bug', 'badge', 'blocks']);
+/** Layouts that carry the rates themselves, or keep to one line. The TV bug draws its own
+ * orange line under the centre block, so the generic strip would repeat it. */
+const NO_STRIP = new Set(['ticker', 'corner', 'stack', 'minimal', 'bug', 'badge', 'blocks', 'tvbug']);
 
 function Chips({ chips, size = 26 }: { chips: Chip[]; size?: number }) {
   return (
@@ -851,5 +859,80 @@ function Gradient({ m, narrow }: { m: ScoreModel; narrow: boolean }) {
         </View>
       </View>
     </LinearGradient>
+  );
+}
+
+/** Round team badge at the end of the TV bug: short code over BATTING / BOWLING. */
+function BugBadge({ colour, short, label }: { colour: string; short: string; label: string }) {
+  return (
+    <View style={{ width: 92, alignItems: 'center', justifyContent: 'center' }}>
+      <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: colour, alignItems: 'center', justifyContent: 'center' }}>
+        <Text style={{ color: readableOn(colour), fontWeight: '900', fontSize: 22, fontFamily: CONDENSED }}>{upper(short)}</Text>
+        <Text style={{ color: readableOn(colour), fontWeight: '800', fontSize: 8, letterSpacing: 1, fontFamily: CONDENSED }}>{label}</Text>
+      </View>
+    </View>
+  );
+}
+
+/**
+ * TV score bug, as in the photo: a white bar with a round batting badge on the left and a
+ * round bowling badge on the right, the two batters, a black centre block (team v team, the
+ * big score, the overs), the bowler and this over — and the orange line under the centre
+ * block for the chase, the rates, or the result. The bowler's figures drop their brackets
+ * ("0-9 1.3"), and the batters show runs and balls with no brackets, as in the photo.
+ */
+function TvBug({ m }: { m: ScoreModel }) {
+  const p = m.palette;
+  const overs = m.overs.split(' / ')[0] ?? m.overs;
+  const figures = m.bowler ? m.bowler.figures.replace(/[()]/g, '') : '';
+  return (
+    <View style={{ backgroundColor: p.bg, borderRadius: Math.min(m.corner, 8), overflow: 'hidden', ...shadow }}>
+      <View style={{ flexDirection: 'row', alignItems: 'stretch', minHeight: 84 }}>
+        <BugBadge colour={m.team.colour} short={m.team.short} label="BATTING" />
+        <View style={{ flex: 1, justifyContent: 'center', gap: 4, paddingHorizontal: 14, paddingVertical: 8 }}>
+          {m.batters.map((b) => (
+            <View key={b.name} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Text style={{ color: b.onStrike ? p.accent : 'transparent', fontSize: 18, fontWeight: '900', fontFamily: CONDENSED }}>›</Text>
+              <Text style={{ color: p.text, fontSize: 15, fontWeight: b.onStrike ? '800' : '500', flex: 1, letterSpacing: 0.4, fontFamily: CONDENSED }} numberOfLines={1}>
+                {upper(b.name)}
+              </Text>
+              <Text style={[{ color: p.text, fontSize: 18, fontWeight: '900', fontFamily: CONDENSED }, TABULAR]}>{b.runs}</Text>
+              <Text style={[{ color: p.muted, fontSize: 14, fontWeight: '600', fontFamily: CONDENSED }, TABULAR]}>{b.balls}</Text>
+            </View>
+          ))}
+        </View>
+        <View style={{ width: 340, backgroundColor: '#111318', justifyContent: 'center' }}>
+          <View style={{ paddingHorizontal: 16, paddingTop: 8, gap: 2 }}>
+            <Text style={{ color: '#B9BEC9', fontSize: 13, fontWeight: '800', letterSpacing: 1, fontFamily: CONDENSED }}>
+              {upper(m.team.short)} v {upper(m.opponent)}
+            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 12 }}>
+              <Text style={[{ color: '#FFFFFF', fontWeight: '900', fontSize: 40, lineHeight: 44, fontFamily: CONDENSED }, TABULAR]}>{m.score}</Text>
+              <Text style={[{ color: '#FFFFFF', fontWeight: '800', fontSize: 20, fontFamily: CONDENSED }, TABULAR]}>{overs}</Text>
+            </View>
+          </View>
+          {m.bugStrip ? (
+            <View style={{ backgroundColor: p.accent, paddingHorizontal: 14, paddingVertical: 5, marginTop: 6 }}>
+              <Text style={{ color: readableOn(p.accent), fontSize: 12, fontWeight: '800', letterSpacing: 0.5, fontFamily: CONDENSED }} numberOfLines={1}>
+                {m.bugStrip}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+        <View style={{ paddingHorizontal: 14, paddingVertical: 8, justifyContent: 'center', alignItems: 'flex-end', gap: 6, minWidth: 210 }}>
+          <Text style={{ color: p.text, fontSize: 14, fontWeight: '700', letterSpacing: 0.4, fontFamily: CONDENSED }} numberOfLines={1}>
+            {m.bowler ? (
+              <>
+                {upper(m.bowler.name)} <Text style={{ color: p.accent, fontWeight: '900' }}>{figures}</Text>
+              </>
+            ) : (
+              upper(m.opponent)
+            )}
+          </Text>
+          <Chips chips={m.chips} />
+        </View>
+        <BugBadge colour={m.opponentColour} short={m.opponent} label="BOWLING" />
+      </View>
+    </View>
   );
 }

@@ -38,7 +38,8 @@ export type Layout =
   | 'badge'
   | 'bug'
   | 'lowerthird'
-  | 'gradient';
+  | 'gradient'
+  | 'tvbug';
 
 export interface Design {
   id: string;
@@ -57,6 +58,16 @@ export const DESIGNS: Design[] = [
     shape: 'sharp',
     layout: 'bar',
     palette: { bg: '#0A1430', panel: '#15244B', text: '#FFFFFF', muted: '#A7B4D4', accent: '#F4C430', four: '#1A6FD1', six: '#7E3FD8', wicket: '#D7263D' },
+  },
+  {
+    // TV score bug: a white bar, round team badges at each end, a black centre block for
+    // team v team and the score, and an orange line under it for the chase (target / need /
+    // required rate) or the rates and partnership in the first innings.
+    id: 'tv-bug',
+    name: 'TV Bug',
+    shape: 'sharp',
+    layout: 'tvbug',
+    palette: { bg: '#FFFFFF', panel: '#F1F2F4', text: '#111318', muted: '#5D6675', accent: '#FF7A00', four: '#0A66C2', six: '#7B3FE4', wicket: '#D93025' },
   },
   {
     id: 'stadium',

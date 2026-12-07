@@ -9,7 +9,7 @@ import { deleteMatch, stateOf, type StoredMatch } from '@/store/matches';
 import { TeamDot } from '@/ui/kit';
 import { Squish } from '@/ui/Motion';
 import { Text } from '@/ui/Text';
-import { space, useColors } from '@/ui/tokens';
+import { radius, space, useColors } from '@/ui/tokens';
 
 const GOLD = '#FFC93C';
 const NAVY = '#101B3A';
@@ -165,6 +165,36 @@ export function LiveCard({ m, width, compact, onLongPress, selected }: { m: Stor
   );
 }
 
+/** A match that has not started yet: who plays whom, the overs, when it was made; a tap opens the scorer. */
+export function ScheduledCard({ m, onLongPress, selected }: { m: StoredMatch; onLongPress?: () => void; selected?: boolean }) {
+  const c = useColors();
+  const when = new Date(m.createdAt);
+  return (
+    <Squish accessibilityRole="button" accessibilityLabel={`${m.setup.teams[0].name} vs ${m.setup.teams[1].name}, scheduled`} onPress={() => router.push(`/match/${m.setup.id}`)} {...(onLongPress ? { onLongPress } : {})} scaleTo={0.98} style={{ backgroundColor: c.surface, borderWidth: selected ? 2 : 1, borderColor: selected ? '#FFC93C' : c.line, borderRadius: 20, overflow: 'hidden', shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 3 }}>
+      <LinearGradient colors={[m.teamColours[0], m.teamColours[1]]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ height: 5 }} />
+      <View style={{ padding: space(4), gap: space(2) }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <View style={{ backgroundColor: '#E8EEF7', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 }}>
+            <Text style={{ color: '#1B2A5E', fontWeight: '800', fontSize: 10, letterSpacing: 1 }}>SCHEDULED</Text>
+          </View>
+          <Text style={{ flex: 1, color: c.text, fontSize: 12, fontWeight: '600', textAlign: 'right' }}>
+            {m.setup.overs} overs · {when.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}
+          </Text>
+        </View>
+        {m.setup.teams.map((tm, i) => (
+          <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <TeamDot name={tm.name} colour={m.teamColours[i as 0 | 1]} size={26} logoUrl={tm.logoUrl} />
+            <Text style={{ flex: 1, fontWeight: '700', color: c.text }} numberOfLines={1}>
+              {tm.name}
+            </Text>
+          </View>
+        ))}
+        <Text style={{ color: c.primary, fontWeight: '700', fontSize: 13, marginTop: 2 }}>Tap to start scoring</Text>
+      </View>
+    </Squish>
+  );
+}
+
 /** A finished match as a card in the results row: team colours on top, the winner in gold. */
 export function ResultCard({ m, wide, onLongPress, selected }: { m: StoredMatch; wide?: boolean; onLongPress?: () => void; selected?: boolean }) {
   const c = useColors();
@@ -201,6 +231,91 @@ export function ResultCard({ m, wide, onLongPress, selected }: { m: StoredMatch;
           </Pressable>
         </View>
       </View>
+    </Squish>
+  );
+}
+
+export type MatchListBucket = 'live' | 'upcoming' | 'completed';
+
+/**
+ * A match in the My Matches list, like the Gemini design: status badge top-left,
+ * info top-right, the two teams with the score (or VS) in the middle, and a
+ * "View Details" button at the bottom. On a completed card the winner gets a gold
+ * trophy above its logo. An upcoming card shows the date it was created — the app
+ * stores no future date, so a scheduled time is never invented.
+ */
+export function MatchListCard({ m, bucket, onLongPress, selected }: { m: StoredMatch; bucket: MatchListBucket; onLongPress?: () => void; selected?: boolean }) {
+  const c = useColors();
+  const st = stateOf(m);
+  const winner = bucket === 'completed' && st.result?.kind === 'won' ? st.result.winner : null;
+  const bpo = m.setup.rules.ballsPerOver;
+  // The score in the middle: the innings in progress while live; once finished, the
+  // winner's innings (so the trophy above the winner and the score agree), or the
+  // first innings total on a tie / no result. A 2nd innings that has not started yet
+  // shows the 1st total.
+  const current = st.current;
+  const middle =
+    bucket === 'completed' && winner !== null
+      ? scoreOf(m, st, winner)
+      : current.order.length > 0
+        ? { runs: `${String(current.runs)}/${String(current.wickets)}`, overs: oversText(current.legalBalls, bpo) }
+        : scoreOf(m, st, m.setup.battingFirst);
+  const info =
+    bucket === 'live'
+      ? `${st.innings.length >= 2 ? '2nd' : '1st'} Innings`
+      : bucket === 'upcoming'
+        ? `Created ${new Date(m.createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`
+        : new Date(m.updatedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  const badge =
+    bucket === 'live' ? (
+      <View style={styles.livePill}>
+        <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: '#FFF' }} />
+        <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 11, letterSpacing: 0.5 }}>Live</Text>
+      </View>
+    ) : bucket === 'upcoming' ? (
+      <View style={{ backgroundColor: '#E8F6EE', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 }}>
+        <Text style={{ color: '#1E7A4C', fontWeight: '800', fontSize: 11 }}>Upcoming</Text>
+      </View>
+    ) : (
+      <View style={{ backgroundColor: '#EEF0F3', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 }}>
+        <Text style={{ color: '#5A6472', fontWeight: '800', fontSize: 11 }}>Completed</Text>
+      </View>
+    );
+  const go = () => router.push(`/match/${m.setup.id}`);
+  const teamCol = (side: 0 | 1) => (
+    <View style={{ flex: 1, alignItems: 'center', gap: 6 }}>
+      {/* The 24dp slot keeps both logos level whether or not one side has the trophy. */}
+      <View style={{ height: 24, alignItems: 'center', justifyContent: 'center' }}>
+        {winner === side ? <Ionicons name="trophy" size={20} color="#E0A800" /> : null}
+      </View>
+      <TeamDot name={m.setup.teams[side].name} colour={m.teamColours[side]} size={48} logoUrl={m.setup.teams[side].logoUrl} />
+      <Text style={{ fontWeight: '700', fontSize: 13, textAlign: 'center' }} numberOfLines={1}>
+        {m.setup.teams[side].name}
+      </Text>
+    </View>
+  );
+  return (
+    <Squish accessibilityRole="button" accessibilityLabel={`${m.setup.teams[0].name} vs ${m.setup.teams[1].name}, ${bucket}`} onPress={go} {...(onLongPress ? { onLongPress } : {})} scaleTo={0.98} style={{ backgroundColor: c.surface, borderWidth: selected ? 2 : 1, borderColor: selected ? '#FFC93C' : c.line, borderRadius: 20, padding: space(4), gap: space(3), shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 3 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        {badge}
+        <Text style={{ flex: 1, color: c.text, fontSize: 12, fontWeight: '600', textAlign: 'right' }}>{info}</Text>
+      </View>
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        {teamCol(0)}
+        {bucket === 'upcoming' || !middle ? (
+          <Text style={{ fontWeight: '900', fontSize: 18, color: c.text, paddingHorizontal: 8 }}>VS</Text>
+        ) : (
+          <View style={{ alignItems: 'center', paddingHorizontal: 8 }}>
+            <Text style={{ fontWeight: '900', fontSize: 22 }}>{middle.runs}</Text>
+            <Text style={{ color: c.muted, fontSize: 12, fontWeight: '600' }}>({middle.overs} ov)</Text>
+          </View>
+        )}
+        {teamCol(1)}
+      </View>
+      <Pressable accessibilityRole="button" accessibilityLabel={`View details of ${m.setup.teams[0].name} vs ${m.setup.teams[1].name}`} onPress={go} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, backgroundColor: c.surface2, borderRadius: radius.pill, paddingVertical: 10, opacity: pressed ? 0.8 : 1 })}>
+        <Text style={{ fontWeight: '700', fontSize: 14 }}>View Details</Text>
+        <Ionicons name="chevron-forward" size={16} color={c.text} />
+      </Pressable>
     </Squish>
   );
 }

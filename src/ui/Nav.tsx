@@ -1,18 +1,19 @@
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
+import { Fragment } from 'react';
 import { Pressable, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Squish } from './Motion';
 import { Text } from './Text';
 import { radius, space, useColors } from './tokens';
 
-export type Tab = 'home' | 'matches' | 'tournaments' | 'players' | 'settings';
+export type Tab = 'home' | 'matches' | 'tournaments' | 'players' | 'settings' | 'teams';
 
 const TABS: { id: Tab; label: string; icon: keyof typeof Ionicons.glyphMap; on: keyof typeof Ionicons.glyphMap; href: string }[] = [
   { id: 'home', label: 'Home', icon: 'home-outline', on: 'home', href: '/' },
   { id: 'matches', label: 'Matches', icon: 'baseball-outline', on: 'baseball', href: '/matches' },
   { id: 'tournaments', label: 'Tournaments', icon: 'trophy-outline', on: 'trophy', href: '/tournaments' },
+  { id: 'teams', label: 'Teams', icon: 'people-outline', on: 'people', href: '/teams' },
 ];
 
 /** Desktop and big tablets get a side rail; phones a floating bar at the bottom. */
@@ -22,24 +23,30 @@ export function useWide(): boolean {
 }
 
 const go = (href: string) => router.replace(href as never);
-const SETTINGS = { id: 'settings' as Tab, label: 'Settings', icon: 'settings-outline' as const, on: 'settings' as const, href: '/settings' };
 
-/** Floating white bar: two places either side of a raised red "new match" button. */
+/** The tab the user is on, in red; the others in navy — the same red as the live pill. */
+const NAV_ACTIVE = '#E5383B';
+const NAV_IDLE = '#1B2A5E';
+
+/**
+ * White pill bar like the style reference: four tabs of equal width, thin vertical dividers
+ * between them, icon above label, the active tab red with a red bar beneath it, the rest navy.
+ * No + button — the red NEW card on Home is the only way to create. Settings lives in the
+ * Home header gear, not here.
+ */
 export function BottomNav({ active }: { active: Tab }) {
-  const c = useColors();
   const insets = useSafeAreaInsets();
-  const left = TABS.slice(0, 2);
-  const right = [TABS[2], SETTINGS];
   const item = (t: (typeof TABS)[number]) => {
     const on = t.id === active;
+    const colour = on ? NAV_ACTIVE : NAV_IDLE;
     return (
-      <Squish accessibilityLabel={t.label} key={t.id} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => !on && (t.id === 'settings' ? router.push(t.href as never) : go(t.href))} box={{ flex: 1 }} style={{ alignItems: 'center', paddingVertical: 8 }}>
-        <View style={{ width: 40, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.primarySoft : 'transparent' }}>
-          <Ionicons name={on ? t.on : t.icon} size={20} color={on ? c.primary : c.muted} />
-        </View>
-        <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ fontSize: 10, marginTop: 3, color: on ? c.primary : c.muted, fontWeight: on ? '800' : '600' }}>
+      <Squish accessibilityLabel={t.label} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => !on && go(t.href)} box={{ flex: 1 }} style={{ alignItems: 'center', paddingVertical: 6 }}>
+        <Ionicons name={on ? t.on : t.icon} size={22} color={colour} />
+        {/* 10pt: "Tournaments" at the active 800 weight still fits a quarter of a phone bar — at 11pt it truncated to "Tourname…". */}
+        <Text numberOfLines={1} style={{ fontSize: 10, marginTop: 3, color: colour, fontWeight: on ? '800' : '600' }}>
           {t.label}
         </Text>
+        <View style={{ width: 56, height: 4, borderRadius: 2, marginTop: 4, backgroundColor: on ? NAV_ACTIVE : 'transparent' }} />
       </Squish>
     );
   };
@@ -51,12 +58,12 @@ export function BottomNav({ active }: { active: Tab }) {
           alignItems: 'center',
           width: '100%',
           maxWidth: 520,
-          backgroundColor: c.surface,
+          backgroundColor: '#FFFFFF',
           borderRadius: 26,
           paddingHorizontal: 4,
-          paddingVertical: 2,
+          paddingVertical: 4,
           borderWidth: 1,
-          borderColor: c.line,
+          borderColor: '#E3E6EC',
           shadowColor: '#1B1B1F',
           shadowOpacity: 0.14,
           shadowRadius: 22,
@@ -64,31 +71,25 @@ export function BottomNav({ active }: { active: Tab }) {
           elevation: 12,
         }}
       >
-        {left.map(item)}
-        <Squish accessibilityRole="button" accessibilityLabel="New match" onPress={() => router.push('/new')} scaleTo={0.9} box={{ marginHorizontal: 6 }} style={{ marginTop: -18, padding: 3, borderRadius: 34, backgroundColor: c.surface, shadowColor: '#C8102E', shadowOpacity: 0.35, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 10 }}>
-          <LinearGradient colors={['#EC2A45', '#B00D23']} style={{ width: 50, height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center' }}>
-            <Ionicons name="add" size={28} color="#FFF" />
-          </LinearGradient>
-        </Squish>
-        {right.map(item)}
+        {TABS.map((t, i) => (
+          <Fragment key={t.id}>
+            {i > 0 ? <View style={{ width: 1, height: 40, backgroundColor: '#E3E6EC' }} /> : null}
+            {item(t)}
+          </Fragment>
+        ))}
       </View>
     </View>
   );
 }
 
-/** Desktop: a calm column on the left with the brand, the sections and the new-match button. */
+/** Desktop: a calm column on the left with the brand and the sections. No New button here either — the red NEW card on Home is the only way to create. */
 export function SideRail({ active }: { active: Tab }) {
   const c = useColors();
   return (
     <View style={{ width: 232, paddingVertical: space(6), paddingHorizontal: space(4), gap: space(2), borderRightWidth: 1, borderRightColor: c.line }}>
-      <Brand />
-      <Pressable accessibilityRole="button" accessibilityLabel="New match"
-        onPress={() => router.push('/new')}
-        style={({ pressed }) => ({ marginTop: space(6), marginBottom: space(4), flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: c.primary, borderRadius: radius.pill, paddingVertical: 12, paddingHorizontal: 18, opacity: pressed ? 0.9 : 1 })}
-      >
-        <Ionicons name="add-circle" size={20} color={c.onPrimary} />
-        <Text style={{ color: c.onPrimary, fontWeight: '700' }}>New match</Text>
-      </Pressable>
+      <View style={{ marginBottom: space(4) }}>
+        <Brand />
+      </View>
       {TABS.map((t) => {
         const on = t.id === active;
         return (

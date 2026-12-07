@@ -3,10 +3,12 @@ import { getRandomBytes } from 'expo-crypto';
 import { loadPlan } from '@/accounts/plan';
 import { prepareLive, resumePrepared, serializeSessions } from '@/accounts/prepare';
 import type { LiveSession } from '@/accounts/youtubeApi';
+import { FEED_PORT, clearLiveAngle, setLiveAngle, type CameraAngle } from '@/live/cameraAngles';
 import { getBroadcastAds } from '@/store/broadcastAds';
 import { allMatches, getMatch, record, setLiveSession, setWatch, subscribeMatches, undo } from '@/store/matches';
 import { loadStreamKeys } from '@/store/streamKeys';
 import { applyCommand } from './apply';
+import { suggestAutoSpeed } from '@/live/autoSpeed';
 import { TeamHost, keysFor } from './link';
 import { lockCameraAds, openCameraAds, readCameraControl, type CameraAdCatalog, type CameraControl, type CamOrder } from './protocol';
 
@@ -23,7 +25,30 @@ export interface CamState {
   problems?: string[];
   ads?: CameraAdCatalog;
   localControl?: CameraControl;
+  /** The camera phones of this match, first announced = Camera 1 (the streamer). */
+  cameras?: CameraPresence[];
+  /** Which angle is live now (1 = main camera, 2 = second camera). */
+  angle?: CameraAngle;
+  /** How the second camera's link is doing, as the main camera last reported it. */
+  feed?: 'connected' | 'connecting' | 'lost' | 'off';
+  /** The measured feed rate, when the main camera reports it. */
+  feedFps?: number;
+  feedKbps?: number;
 }
+
+/** One camera phone, as the owner knows it. */
+export interface CameraPresence {
+  id: string;
+  role: 'main' | 'second';
+  ip: string;
+  port: number;
+  seenAt: number;
+  /** The owner's own phone filming — always Camera 1. */
+  local?: boolean;
+}
+
+/** A camera not heard from for this long has left; it stops being offered as an angle. */
+const CAMERA_STALE_MS = 120_000;
 
 const localCameras = new Set<string>();
 const localControlTimes = new Map<string, number>();
@@ -40,6 +65,50 @@ export function registerLocalCamera(id: string): () => void {
     localCameras.delete(id);
     setCam(id, { localControl: undefined });
   };
+}
+
+/**
+ * The owner's own phone filming is Camera 1 by definition. Called with its camera id
+ * and LAN address once the camera screen opens; without a LAN address (no WiFi or
+ * hotspot) two angles cannot work from this phone, and the single camera is unaffected.
+ */
+export function setLocalCameraFeed(id: string, cameraId: string, ip: string | null): void {
+  if (!ip) return;
+  noteCamera(id, { id: cameraId, ip, port: FEED_PORT, seenAt: Date.now(), local: true });
+}
+
+/** The cameras of a match that are still around, oldest first. */
+function liveCameras(id: string): CameraPresence[] {
+  const now = Date.now();
+  return (cams.get(id)?.cameras ?? []).filter((c) => now - c.seenAt < CAMERA_STALE_MS);
+}
+
+/**
+ * A camera phone announced itself. The first camera is Camera 1 (it streams to
+ * YouTube/Facebook); the second is Camera 2 (it feeds Camera 1 over the LAN). A third
+ * phone gets no role and no order, so it can never stream by accident. The owner's
+ * own phone filming is always Camera 1: if it opens after a remote Camera 1, the
+ * remote one is demoted to Camera 2 and both orders are re-sent.
+ */
+function noteCamera(id: string, presence: Omit<CameraPresence, 'role'>): void {
+  const now = Date.now();
+  let list = liveCameras(id).filter((c) => c.id !== presence.id);
+  const wasMain = list.some((c) => c.role === 'main');
+  if (presence.local) {
+    // The owner's phone takes Camera 1; a remote Camera 1 becomes Camera 2.
+    list = list.map((c) => (c.role === 'main' ? { ...c, role: 'second' as const } : c));
+    list.unshift({ ...presence, role: 'main', seenAt: now });
+  } else if (!wasMain) {
+    list.push({ ...presence, role: 'main', seenAt: now });
+  } else if (list.some((c) => c.role === 'second')) {
+    // Both roles are taken: this phone is a spare and gets no order.
+    return;
+  } else {
+    list.push({ ...presence, role: 'second', seenAt: now });
+  }
+  list = list.slice(0, 2);
+  setCam(id, { cameras: list });
+  publishCameraOrders(id);
 }
 
 const hosts = new Map<string, { host: TeamHost; secret: string }>();
@@ -63,14 +132,47 @@ function publishOrder(id: string, order: Omit<CamOrder, 'at'>) {
   hosts.get(id)?.host.sendCam({ ...order, at });
 }
 
+/**
+ * The order, tailored per camera. Camera 1 gets the stream addresses and listens for
+ * the feed; Camera 2 gets no addresses (it must never stream to YouTube itself) and
+ * the main phone's LAN address to send its picture to. With no cameras known yet the
+ * plain order goes out as before, so a camera joining later picks it up — and the
+ * per-camera orders replace it as soon as the cameras announce.
+ */
+function publishCameraOrders(id: string): void {
+  const base = lastOrders.get(id);
+  if (!base) return;
+  const list = liveCameras(id);
+  const cameras = list.map(({ id: cid, role }) => ({ id: cid, role }));
+  if (!list.length) {
+    publishOrder(id, { ...base, ...(cameras.length ? { cameras } : {}) });
+    return;
+  }
+  const main = list.find((c) => c.role === 'main');
+  for (const cam of list) {
+    if (cam.role === 'main') {
+      publishOrder(id, { ...base, forCamera: cam.id, feed: { role: 'main', listenPort: FEED_PORT }, cameras });
+    } else {
+      publishOrder(id, {
+        ...base,
+        forCamera: cam.id,
+        urls: ['', ''] as [string, string],
+        live: false,
+        feed: main ? { role: 'second', to: { host: main.ip, port: main.port } } : { role: 'second' },
+        cameras,
+      });
+    }
+  }
+}
+
 function order(id: string, o: Omit<CamOrder, 'at'>): void {
   const transport = { ...o, transportAt: Math.max(Date.now(), (lastOrders.get(id)?.transportAt ?? 0) + 1) };
   lastOrders.set(id, transport);
-  publishOrder(id, transport);
+  publishCameraOrders(id);
   setCam(id, { live: o.live, problems: o.note ? [o.note] : [] });
 }
 
-/** Sends replay, graphic, break-slate, or ticker controls from the scoring phone to the camera phone. */
+/** Sends replay, graphic, break-slate, ticker or angle controls from the scoring phone to the camera phone. */
 export function sendCameraControl(
   id: string,
   patch: CameraControl,
@@ -79,8 +181,24 @@ export function sendCameraControl(
   const next: Omit<CamOrder, 'at'> = { ...prev, ...patch };
   if (patch.adPick?.id) next.breakSlate = false;
   if (patch.breakSlate) next.adPick = { id: null, at: Math.max(Date.now(), (prev.adPick?.at ?? 0) + 1) };
+  if (patch.angle === 1 || patch.angle === 2) {
+    // The switch shows at once on this phone and in the public snapshot; the main
+    // camera's own report (below) confirms it when it lands.
+    setLiveAngle(id, patch.angle);
+    setCam(id, { angle: patch.angle });
+  }
   lastOrders.set(id, next);
   publishOrder(id, next);
+}
+
+/**
+ * The owner's own camera phone reporting its angle and second-link state — the
+ * same state a remote main camera reports over MQTT. Only the main camera calls
+ * this; it is main by definition (its own phone is always Camera 1).
+ */
+export function noteLocalAngle(id: string, angle: CameraAngle, feed: 'connected' | 'connecting' | 'lost' | 'off', fps?: number, kbps?: number): void {
+  setLiveAngle(id, angle);
+  setCam(id, { angle, feed, feedFps: fps, feedKbps: kbps });
 }
 
 /** Owner side of "Sirf scoring": make the live with this phone's accounts, send it to the camera. */
@@ -170,6 +288,19 @@ function hostFor(id: string, liveCode: string, secret: string): TeamHost {
         if (ask === 'request') void startCameraLive(id);
         else void stopCameraLive(id);
       },
+      // The camera phone measured a ball speed off its replay; it lands in the
+      // same suggestion store the scorer's SpeedTimer reads.
+      suggestSpeed: (speedKmh, confidence, at) => suggestAutoSpeed(speedKmh, confidence, at),
+      // Two angles: a camera phone saying "here I am" (first = Camera 1, second = Camera 2).
+      announceCamera: (cameraId, ip, port) => noteCamera(id, { id: cameraId, ip, port, seenAt: Date.now() }),
+      // The main camera reporting which angle is live and how the second link is doing.
+      // Only the main camera's report counts; a second camera never sends one.
+      reportAngle: (cameraId, angle, feed, fps, kbps) => {
+        const main = liveCameras(id).find((cam) => cam.role === 'main');
+        if (!main || main.id !== cameraId) return;
+        setLiveAngle(id, angle);
+        setCam(id, { angle, feed, feedFps: fps, feedKbps: kbps });
+      },
     });
   });
 }
@@ -184,7 +315,8 @@ function sync(): void {
       h.host.close();
       hosts.delete(id);
       lastCatalogTimes.delete(id);
-      setCam(id, { ads: undefined });
+      clearLiveAngle(id);
+      setCam(id, { ads: undefined, cameras: undefined, angle: undefined, feed: undefined, feedFps: undefined, feedKbps: undefined });
     }
   }
   for (const [id, m] of want) {

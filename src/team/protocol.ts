@@ -63,7 +63,19 @@ export type CommandBody =
   | { op: 'ads'; payload: string }
   | { op: 'camera-catalog' }
   | { op: 'camera-control'; control: CameraControl }
-  | { op: 'hello' };
+  | { op: 'speed'; speedKmh: number; confidence: 'high' | 'medium' | 'low'; at: number }
+  | { op: 'hello' }
+  /**
+   * A camera phone announcing itself for two angles: its stable camera id, its LAN
+   * address and the port it listens on for a second camera's feed. The owner assigns
+   * the first camera Camera 1 (the streamer) and the second Camera 2 (the feeder).
+   */
+  | { op: 'cam-announce'; cameraId: string; ip: string; port: number }
+  /**
+   * The main camera phone reporting which angle is live and how the second camera's
+   * link is doing, so the scorer always sees it. fps/kbps are the measured feed rate.
+   */
+  | { op: 'angle'; cameraId: string; angle: 1 | 2; feed: 'connected' | 'connecting' | 'lost' | 'off'; fps?: number; kbps?: number };
 
 export type Command = CommandBody & { v: 1; n: string; at: number; mac: string };
 
@@ -129,6 +141,22 @@ export interface CamOrder {
   breakSlate?: boolean;
   /** Remote ticker patti settings from the scoring phone. */
   ticker?: { on: boolean; text: string; pos: 'top' | 'bottom' };
+  /**
+   * Which camera this order is for (its stable camera id). Absent means every camera
+   * phone — the old orders never set it, so a single camera behaves exactly as before.
+   */
+  forCamera?: string;
+  /**
+   * Two angles: what this camera does about the second feed. The main camera listens
+   * on `listenPort` for the second camera; the second camera sends its picture to
+   * `to` (the main phone's LAN address). `width`/`height` are the feed size the main
+   * phone's stream wants. Absent means one camera, as before.
+   */
+  feed?: { role: 'main' | 'second'; listenPort?: number; to?: { host: string; port: number }; width?: number; height?: number };
+  /** Which angle is live now (1 = main camera, 2 = second camera). */
+  angle?: 1 | 2;
+  /** The cameras the owner knows about, so a remote scorer sees both too. */
+  cameras?: { id: string; role: 'main' | 'second' }[];
 }
 
 export interface CameraAdCatalog {
@@ -136,11 +164,12 @@ export interface CameraAdCatalog {
   active: string | null;
 }
 
-export type CameraControl = Pick<CamOrder, 'graphic' | 'replayAt' | 'replayStopAt' | 'breakSlate' | 'ticker' | 'adPick'>;
+export type CameraControl = Pick<CamOrder, 'graphic' | 'replayAt' | 'replayStopAt' | 'breakSlate' | 'ticker' | 'adPick' | 'angle'>;
 
 /** Normalize a scorer's command using the camera phone's clock. */
 export function readCameraControl(input: CameraControl | undefined, at: number): CameraControl | null {
   if (!input || typeof input !== 'object') return null;
+  if (input.angle === 1 || input.angle === 2) return { angle: input.angle };
   if (input.graphic === null || (typeof input.graphic === 'string' && /^[a-z][a-z0-9-]{0,39}$/.test(input.graphic))) {
     return { graphic: input.graphic };
   }

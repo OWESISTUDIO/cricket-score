@@ -1,0 +1,40 @@
+import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
+import { Pressable, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
+import { RedBallMark } from '@/ui/BrandMark';
+import { Text } from '@/ui/Text';
+import { space } from '@/ui/tokens';
+
+const GOLD = '#FFC93C';
+const NAVY = '#101B3A';
+
+/**
+ * The navy brand header (same measurements as the Gemini header crop:
+ * ~134dp tall, ball ~38dp, CRICKET cap ~21dp, gear ~34dp, bottom edge sagging ~9dp
+ * in a gentle arc). ONE shared component, used by Home and every other screen with
+ * the top bar — the wordmark lines sit tight (small leading), like the design.
+ * The gear always goes to Settings.
+ */
+export function AppHeader() {
+  return (
+    <View style={{ marginHorizontal: -space(5), marginTop: -space(5), backgroundColor: NAVY, paddingHorizontal: space(5), paddingTop: 32, paddingBottom: 22, flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+      <RedBallMark width={82} height={48} />
+      <View style={{ flex: 1 }}>
+        <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 30, letterSpacing: 0.5, lineHeight: 31 }}>CRICKET</Text>
+        <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 27, lineHeight: 28 }}>
+          with <Text style={{ color: GOLD, fontWeight: '800' }}>MOOSA</Text>
+        </Text>
+      </View>
+      <Pressable accessibilityRole="button" accessibilityLabel="Settings" hitSlop={10} onPress={() => router.push('/settings')} style={{ padding: 4 }}>
+        <Ionicons name="settings-outline" size={34} color="#FFF" />
+      </Pressable>
+      {/* Bottom-edge curve: the design's navy edge dips down mid-header. */}
+      <View style={{ position: 'absolute', left: 0, right: 0, bottom: -12, height: 12 }}>
+        <Svg width="100%" height={12} viewBox="0 0 390 12" preserveAspectRatio="none">
+          <Path d="M0 0 H390 V1 C 300 3.5, 220 10.5, 155 11 C 95 11.5, 40 9.5, 0 6 Z" fill={NAVY} />
+        </Svg>
+      </View>
+    </View>
+  );
+}

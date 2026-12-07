@@ -1,18 +1,26 @@
+import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useMemo, useState } from 'react';
-import { router } from 'expo-router';
+import { Stack, router } from 'expo-router';
 import { Pressable, View } from 'react-native';
+import { AppHeader } from '@/ui/AppHeader';
 import { Text } from '@/ui/Text';
 import { battingAverage, economy, playerStats, strikeRate } from '@/engine/stats';
 import { stateOf, useMatches } from '@/store/matches';
 import { Card, Empty, Screen, Segmented } from '@/ui/kit';
-import { radius, space, useColors } from '@/ui/tokens';
-import { LinearGradient } from 'expo-linear-gradient';
+import { radius, space, useColors, useIsDark } from '@/ui/tokens';
+
+/** Sharp light-blue stadium photo behind the leaderboards, like Home and My Teams. */
+const STADIUM = require('../../assets/images/stadium-blue.jpg') as number;
 
 /** Leaderboards built from every match on this phone. */
 export default function Stats() {
   const c = useColors();
+  const dark = useIsDark();
   const matches = useMatches();
   const [tab, setTab] = useState<'bat' | 'bowl'>('bat');
+  const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
   const stats = useMemo(() => playerStats(matches.map(stateOf)), [matches]);
   const rows =
     tab === 'bat'
@@ -28,8 +36,21 @@ export default function Stats() {
       : [String(s.wickets), economy(s).toFixed(1), s.bestRuns < 0 ? '-' : `${String(s.bestWickets)}/${String(s.bestRuns)}`];
 
   return (
-    <Screen>
-      <Text style={{ color: c.muted, marginBottom: space(4) }}>Every match on this phone</Text>
+    <Screen nav="matches">
+      <Stack.Screen options={{ headerShown: false }} />
+      <AppHeader />
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: space(5), marginBottom: space(4) }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} onPress={goBack} style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}>
+          <Ionicons name="arrow-back" size={24} color={c.text} />
+        </Pressable>
+        <Text style={{ color: c.text, fontSize: 26, fontWeight: '800', letterSpacing: -0.4 }}>Player rankings</Text>
+      </View>
+      {/* Crisp stadium behind the leaderboards, fading into the page near the bottom only. */}
+      <View style={{ position: 'relative', marginHorizontal: -space(5), paddingHorizontal: space(5), paddingTop: space(1), paddingBottom: space(4) }}>
+        <Image source={STADIUM} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 560, opacity: dark ? 0.22 : 1 }} contentFit="cover" />
+        <LinearGradient colors={['transparent', c.bg]} style={{ position: 'absolute', top: 480, left: 0, right: 0, height: 80 }} />
+        <View style={{ gap: space(4) }}>
+      <Text style={{ color: c.muted }}>Every match on this phone</Text>
       <Segmented
         value={tab}
         onChange={setTab}
@@ -39,7 +60,7 @@ export default function Stats() {
         ]}
       />
       {!lead ? (
-        <Card>
+        <Card style={{ backgroundColor: c.surface, shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 3 }}>
           <Empty emoji="📊" title="No records yet" text="Runs and wickets add up here as you score matches." />
         </Card>
       ) : (
@@ -81,7 +102,7 @@ export default function Stats() {
           </Pressable>
 
           {rest.length ? (
-            <Card style={{ padding: 0, overflow: 'hidden' }}>
+            <Card style={{ padding: 0, overflow: 'hidden', backgroundColor: c.surface, shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 3 }}>
               <View style={{ flexDirection: 'row', paddingHorizontal: space(4), paddingVertical: space(3), backgroundColor: c.surface2 }}>
                 <Text style={{ width: 28 }} />
                 <Text style={{ flex: 1, color: c.muted, fontWeight: '700', fontSize: 12 }}>PLAYER</Text>
@@ -111,6 +132,8 @@ export default function Stats() {
           ) : null}
         </View>
       )}
+        </View>
+      </View>
     </Screen>
   );
 }

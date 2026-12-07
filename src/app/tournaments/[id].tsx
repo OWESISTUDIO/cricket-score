@@ -33,7 +33,7 @@ export default function TournamentPage() {
   const byId = useMemo(() => new Map(matches.map((m) => [m.setup.id, m])), [matches]);
   if (!t) {
     return (
-      <Screen>
+      <Screen nav="tournaments">
         <Empty emoji="🔎" title="Tournament not found" text="It may have been deleted." />
       </Screen>
     );
@@ -51,7 +51,7 @@ export default function TournamentPage() {
   const top = table[0];
 
   return (
-    <Screen>
+    <Screen nav="tournaments">
       <Stack.Screen options={{ title: t.name }} />
       <LinearGradient colors={['#14224A', '#0B1226']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ borderRadius: 24, padding: space(5), gap: space(3), marginBottom: space(4) }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -114,7 +114,7 @@ export default function TournamentPage() {
                       </View>
                     );
                     return (
-                      <Pressable accessibilityRole="button" accessibilityLabel={`${team(f.home)?.name ?? ""} vs ${team(f.away)?.name ?? ""}`} key={f.id} onPress={() => void openFixture(t, f, m?.setup.id)} style={({ pressed }) => ({ backgroundColor: pressed ? c.surface2 : c.surface, borderWidth: 1, borderColor: c.line, borderRadius: radius.lg, padding: space(3), gap: 8 })}>
+                      <Pressable accessibilityRole="button" accessibilityLabel={`${team(f.home)?.name ?? ""} vs ${team(f.away)?.name ?? ""}`} key={f.id} onPress={() => void openFixture(t, f, m?.setup.id)} style={({ pressed }) => ({ backgroundColor: pressed ? c.surface2 : c.surface, borderWidth: 1, borderColor: c.line, borderRadius: radius.lg, padding: space(3), gap: 8, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 2 })}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                           {side(f.home)}
                           <Text style={{ color: c.muted, fontWeight: '700', fontSize: 12 }}>vs</Text>
