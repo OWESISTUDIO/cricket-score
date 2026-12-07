@@ -2,7 +2,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Platform, Pressable, View } from 'react-native';
-import { AppHeader } from '@/ui/AppHeader';
 import { deleteTeam, filterTeams, useTeams, type StoredTeam } from '@/team/teams';
 import { Button, Empty, Screen, TeamDot } from '@/ui/kit';
 import { Text, TextInput } from '@/ui/Text';
@@ -64,7 +63,6 @@ export default function Teams() {
   const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
   return (
     <Screen nav="teams">
-      <AppHeader />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: space(5), marginBottom: space(4) }}>
         <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} onPress={goBack} style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}>
           <Ionicons name="arrow-back" size={24} color={c.text} />
@@ -84,6 +82,19 @@ export default function Teams() {
           </View>
 
           <Button title="Create Team" icon={<Ionicons name="add" size={20} color="#FFF" />} onPress={() => router.push('/teams/new' as never)} />
+
+          {/* Player rankings live here now (moved from My Matches, FAISAL's call): the
+              Teams tab is where the players are, so their leaderboards sit with them. */}
+          <Pressable accessibilityRole="button" accessibilityLabel="Player rankings" onPress={() => router.push('/stats' as never)} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, padding: space(4), borderRadius: radius.xl, borderWidth: 1, borderColor: c.line, backgroundColor: pressed ? c.surface2 : c.surface, shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 3 })}>
+            <View style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: c.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
+              <Ionicons name="podium" size={26} color={c.primary} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontWeight: '800', fontSize: 16 }}>Player rankings</Text>
+              <Text style={{ color: c.muted, fontSize: 13, marginTop: 3 }}>Top run scorers and wicket takers</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={c.muted} />
+          </Pressable>
 
           {shown.length ? (
             shown.map((t) => <TeamRow key={t.id} team={t} />)

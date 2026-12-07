@@ -5,7 +5,6 @@ import { Modal, Pressable, ScrollView, View } from 'react-native';
 import { feed } from '@/engine/feed';
 import type { DismissalKind, Extra, MatchEvent } from '@/engine/types';
 import { editEvent, setOvers, useMatch } from '@/store/matches';
-import { AppHeader } from '@/ui/AppHeader';
 import { Button, Card, Choice, Empty, Label, Screen } from '@/ui/kit';
 import { Text } from '@/ui/Text';
 import { radius, space, useColors } from '@/ui/tokens';
@@ -32,7 +31,6 @@ export default function EditMatch() {
   const header = (
     <>
       <Stack.Screen options={{ headerShown: false }} />
-      <AppHeader />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: space(5), marginBottom: space(2) }}>
         <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} onPress={goBack} style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}>
           <Ionicons name="arrow-back" size={24} color={c.text} />

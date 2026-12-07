@@ -4,7 +4,8 @@ import { oversText, problemWith, replay } from '@/engine/replay';
 import { rosterChangeProblem } from '@/engine/roster';
 import { battingFirstAfter } from '@/engine/summary';
 import type { MatchEvent, MatchSetup, MatchState, Toss } from '@/engine/types';
-import { LivePublisher, newLiveCode, type LiveSnapshot, type PublicCard } from '@/live/sync';
+import { LivePublisher, newLiveCode, type LiveSnapshot, type PollSnapshot, type PublicCard } from '@/live/sync';
+import { applyVote as applyPollVote, clearPoll, getPollSnapshot, PollVoteListener, subscribePollChanges } from '@/live/poll';
 import { getLiveAngle } from '@/live/cameraAngles';
 import { newUid } from '@/live/random';
 import { helperRoleFor, type OwnerRole } from '@/team/protocol';
@@ -53,6 +54,12 @@ export interface StoredMatch {
   startedAt?: number;
   /** Where the match is live on video (YouTube, Facebook), while it is. */
   watch?: [string, string];
+  /**
+   * The current viewer poll, only on a helper phone's rebuilt copy of the match (from
+   * its live snapshot — see useHelper). The owner's own record never carries it: on
+   * the owner's phone the poll lives in live/poll's host store, not with the match.
+   */
+  poll?: PollSnapshot;
   /** Saved live broadcast IDs/URLs so a paused or dropped live can be resumed on the same link. */
   liveSession?: {
     yt?: { id: string; url: string; watchUrl: string };
@@ -223,6 +230,11 @@ export function stateOf(m: StoredMatch): MatchState {
 }
 
 function snapshot(m: StoredMatch): LiveSnapshot {
+  // The current viewer poll rides inside the snapshot (question + the host's tallied
+  // counts), and its own update time can move the snapshot's: viewers only accept a
+  // snapshot newer than the last, and a vote changes no ball — without this, fresh
+  // poll results would be dropped as "not newer" until the next ball was scored.
+  const poll = getPollSnapshot(m.setup.id);
   return {
     v: 1,
     // Only gallery-picked local logos ever leave this phone: a legacy stored match
@@ -231,7 +243,8 @@ function snapshot(m: StoredMatch): LiveSnapshot {
     events: m.events,
     designId: m.designId,
     teamColours: m.teamColours,
-    updatedAt: m.updatedAt,
+    updatedAt: Math.max(m.updatedAt, poll?.updatedAt ?? 0),
+    ...(poll ? { poll } : {}),
     ...(m.team ? { helper: helperRoleFor(m.team.ownerRole) } : {}),
     ...(getLiveAngle(m.setup.id) ? { angle: getLiveAngle(m.setup.id) } : {}),
     ...(m.watch && (m.watch[0] || m.watch[1]) ? { watch: m.watch } : {}),
@@ -262,6 +275,26 @@ function cardFor(m: StoredMatch): PublicCard {
   };
 }
 
+/** One vote inbox per live match, on the owner's phone (see live/poll). */
+const pollListeners = new Map<string, PollVoteListener>();
+
+/**
+ * Starts hearing viewer votes for a match — lazily, when its first poll starts,
+ * so a match that never polls opens no extra broker connections. The listener
+ * then lives as long as the match does on this phone; deleteMatch closes it.
+ * Votes only ever count through live/poll's tally (one per device, open poll only).
+ */
+function ensurePollListener(m: StoredMatch): void {
+  const id = m.setup.id;
+  if (pollListeners.has(id)) return;
+  pollListeners.set(
+    id,
+    new PollVoteListener(m.liveCode, (vote) => {
+      applyPollVote(id, vote);
+    }),
+  );
+}
+
 /** Mirrors the match to its live link. Cheap to call on every change. */
 function broadcast(m: StoredMatch): void {
   let p = publishers.get(m.setup.id);
@@ -289,6 +322,45 @@ function broadcast(m: StoredMatch): void {
     retiring.set(m.setup.id, p);
   }
 }
+
+/**
+ * A poll change (started, a vote counted, ended, cleared) re-publishes the match's
+ * snapshot so viewers see it with the score. Votes can arrive in a rush, and every
+ * snapshot carries the whole event list, so re-publishes are throttled to about
+ * one per 1.5 s per match with a trailing one — the tally itself is never throttled,
+ * only how often it is mirrored.
+ */
+const pollMirrorAt = new Map<string, number>();
+const pollMirrorTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const POLL_MIRROR_MS = 1500;
+
+function mirrorPollChange(matchId: string): void {
+  const m = matches.get(matchId);
+  if (!m) return;
+  const wait = POLL_MIRROR_MS - (Date.now() - (pollMirrorAt.get(matchId) ?? 0));
+  if (wait <= 0) {
+    pollMirrorAt.set(matchId, Date.now());
+    broadcast(m);
+    return;
+  }
+  if (pollMirrorTimers.has(matchId)) return;
+  pollMirrorTimers.set(
+    matchId,
+    setTimeout(() => {
+      pollMirrorTimers.delete(matchId);
+      pollMirrorAt.set(matchId, Date.now());
+      const latest = matches.get(matchId);
+      if (latest) broadcast(latest);
+    }, wait),
+  );
+}
+
+subscribePollChanges((matchId) => {
+  // A poll that just started needs its vote inbox before the first vote arrives.
+  const m = matches.get(matchId);
+  if (m && getPollSnapshot(matchId)) ensurePollListener(m);
+  mirrorPollChange(matchId);
+});
 
 async function save(m: StoredMatch): Promise<void> {
   matches.set(m.setup.id, m);
@@ -555,6 +627,16 @@ export async function deleteMatch(id: string): Promise<void> {
   const victim = matches.get(id);
   const liveCode = victim?.liveCode;
   matches.delete(id);
+  // The poll goes with the match: stop hearing its votes and drop its poll, so the
+  // cleared snapshot below is the last word (a late vote must not re-publish a poll
+  // for a match that no longer exists — mirrorPollChange already finds no match).
+  pollListeners.get(id)?.close();
+  pollListeners.delete(id);
+  const mirrorTimer = pollMirrorTimers.get(id);
+  if (mirrorTimer) clearTimeout(mirrorTimer);
+  pollMirrorTimers.delete(id);
+  pollMirrorAt.delete(id);
+  clearPoll(id);
   // Clear both retained copies before closing: the public card and the live snapshot itself.
   // Clearing only the card left a deleted match's whole scoreboard viewable by its live code.
   let p = publishers.get(id);

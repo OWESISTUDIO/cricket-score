@@ -12,6 +12,27 @@ export { BROKERS } from './brokers';
  * What a live link carries: everything a viewer needs to rebuild the scoreboard itself. The
  * viewer replays the events with the same engine as the scorer, so both always agree.
  */
+/**
+ * A live viewer poll, as the host publishes it inside the snapshot: the question, the
+ * options, the host's tallied counts and whether voting is still open. The host is the
+ * only tally authority — viewers send votes on the poll-votes topic (see poll.ts) and
+ * read results from here, so every viewer sees the same numbers. Counts are bounded
+ * (MAX_POLL_COUNT) so a spoofed snapshot cannot render absurd totals.
+ */
+export interface PollSnapshot {
+  id: string;
+  question: string;
+  options: string[];
+  counts: number[];
+  status: 'open' | 'closed';
+  startedAt: number;
+  endedAt?: number;
+  updatedAt: number;
+}
+
+/** The most votes one option may ever show; anything past it is not a real tally. */
+export const MAX_POLL_COUNT = 1_000_000;
+
 export interface LiveSnapshot {
   v: 1;
   setup: MatchSetup;
@@ -19,6 +40,8 @@ export interface LiveSnapshot {
   designId: string;
   teamColours: [string, string];
   updatedAt: number;
+  /** The current viewer poll (open, or just closed with its final counts), when one exists. */
+  poll?: PollSnapshot;
   /** When a second phone is joined, what that phone does ('score' or 'camera'). */
   helper?: 'score' | 'camera';
   /** Which camera angle is live (1 = main camera, 2 = second camera), when two are joined. */
@@ -300,6 +323,28 @@ function isEvent(x: unknown): boolean {
  * event used to reach the engine and crash the viewer's app. Shape-valid but rule-breaking
  * events are still refused by the engine's own checks where they apply.
  */
+/**
+ * A poll riding in a snapshot is untrusted like the rest of it: shape, lengths and
+ * count bounds are all checked before any screen renders a question or a total. A
+ * far-future poll timestamp is rejected for the same reason as the snapshot's own
+ * (issue #2): it must never win a newest-wins comparison it has no right to.
+ */
+export function isPollSnapshot(x: unknown): x is PollSnapshot {
+  if (!isRecord(x)) return false;
+  if (!isStr(x.id) || x.id.length === 0 || x.id.length > 64) return false;
+  if (!isStr(x.question) || x.question.trim().length === 0 || x.question.length > 120) return false;
+  if (!Array.isArray(x.options) || x.options.length < 2 || x.options.length > 4) return false;
+  if (!x.options.every((o) => isStr(o) && o.trim().length > 0 && o.length <= 40)) return false;
+  if (!Array.isArray(x.counts) || x.counts.length !== x.options.length) return false;
+  if (!x.counts.every((n) => isIntIn(n, 0, MAX_POLL_COUNT))) return false;
+  if (x.status !== 'open' && x.status !== 'closed') return false;
+  if (!isNum(x.startedAt) || x.startedAt <= 0) return false;
+  if (!isNum(x.updatedAt) || x.updatedAt <= 0 || x.updatedAt > Date.now() + CLOCK_SKEW_MS) return false;
+  if (x.endedAt !== undefined && !isNum(x.endedAt)) return false;
+  if (x.status === 'closed' && x.endedAt === undefined) return false;
+  return true;
+}
+
 export function isSnapshot(value: unknown): value is LiveSnapshot {
   const v = value as Partial<LiveSnapshot> | null;
   if (!v || v.v !== 1 || !isNum(v.updatedAt) || !isSetup(v.setup)) return false;
@@ -321,6 +366,7 @@ export function isSnapshot(value: unknown): value is LiveSnapshot {
   if (v.scheduledDay !== undefined && !isNum(v.scheduledDay)) return false;
   if (v.scheduledTime !== undefined && (!isStr(v.scheduledTime) || v.scheduledTime.length > 8)) return false;
   if (v.venue !== undefined && (!isStr(v.venue) || v.venue.length > 120)) return false;
+  if (v.poll !== undefined && !isPollSnapshot(v.poll)) return false;
   return true;
 }
 

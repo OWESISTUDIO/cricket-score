@@ -3,9 +3,11 @@ import { Image, View } from 'react-native';
 import { snapshot } from '@/ui/snapshot';
 import { ScoreBar } from '@/design/ScoreBar';
 import type { MatchState } from '@/engine/types';
+import type { PollSnapshot } from '@/live/sync';
 import { Text } from '@/ui/Text';
 import { GraphicView, type Graphic } from './Graphics';
 import { overlaySignature, sizeChanged } from './overlaySignature';
+import { PollOverlayCard, pollOverlayVisible } from './PollOverlayCard';
 
 /** A TV graphic shown on the live video, only when the scorer chooses. */
 export type { Graphic } from './Graphics';
@@ -32,6 +34,7 @@ export function OverlayCapture({
   adImageUri,
   onAdImageError,
   breakSlate,
+  poll = null,
 }: {
   state: MatchState;
   designId: string;
@@ -54,6 +57,12 @@ export function OverlayCapture({
   onAdImageError?: () => void;
   /** Optional "Match will be continued shortly" slate. */
   breakSlate?: { title: string; score: string } | null;
+  /**
+   * The current viewer poll, when the host is running one. Shown as a compact card
+   * above the score bar while it is open (and briefly after it closes) — never over
+   * a sponsor ad or the break slate, which take the whole frame.
+   */
+  poll?: PollSnapshot | null;
 }) {
   const frame = useRef<ComponentRef<typeof View>>(null);
   const turn = useRef(0);
@@ -89,6 +98,12 @@ export function OverlayCapture({
   const measuredRef = useRef<{ g: Graphic; w: number; h: number } | null>(null);
   const natural = measured && measured.g === graphic ? measured : null;
   const fit = natural ? Math.min((w - 60) / natural.w, (h - 60) / natural.h, 2.2) : 1;
+  // The poll card rides above the score bar while the poll is open (and briefly
+  // after it closes). A re-render after the grace window drops it: during a match
+  // the score changes at least every ball, so the card never lingers long past it.
+  // eslint-disable-next-line react-hooks/purity -- wall-clock grace check, like OwnerLivePanel's freshness flag.
+  const pollVisible = !breakSlate && !adShown ? pollOverlayVisible(poll, Date.now()) : false;
+  const pollSig = pollVisible && poll ? JSON.stringify(poll) : null;
 
   useEffect(() => {
     if (graphic && !natural) return; // wait until the graphic has been measured
@@ -110,6 +125,7 @@ export function OverlayCapture({
       adLoaded: !adShown || loadedImage === adShown,
       breakTitle: breakSlate?.title,
       breakScore: breakSlate?.score,
+      pollSig,
     });
     // Nothing the frame shows actually changed: skip the snapshot. The signature is
     // only marked captured when a snapshot is delivered below, never when one is
@@ -135,7 +151,7 @@ export function OverlayCapture({
       turn.current += 1;
       clearTimeout(t);
     };
-  }, [state, designId, teamColours, upright, w, h, scale, graphic, natural, hideBar, badge, ticker?.text, ticker?.pos, adShown, loadedImage, breakSlate?.title, breakSlate?.score]);
+  }, [state, designId, teamColours, upright, w, h, scale, graphic, natural, hideBar, badge, ticker?.text, ticker?.pos, adShown, loadedImage, breakSlate?.title, breakSlate?.score, pollSig]);
 
   const tickerNode = ticker?.text ? (
     <View
@@ -211,6 +227,11 @@ export function OverlayCapture({
               <View style={{ width: 0, height: 0, borderTopWidth: 9, borderBottomWidth: 9, borderLeftWidth: 14, borderTopColor: 'transparent', borderBottomColor: 'transparent', borderLeftColor: '#FFFFFF' }} />
             </View>
             <Text style={{ color: '#FFFFFF', fontWeight: '900', fontSize: 22, letterSpacing: 4, paddingHorizontal: 16, paddingVertical: 9 }}>{badge}</Text>
+          </View>
+        ) : null}
+        {pollVisible && poll && !graphic ? (
+          <View style={{ alignSelf: 'flex-start', marginBottom: 12 }}>
+            <PollOverlayCard poll={poll} />
           </View>
         ) : null}
         {graphic ? (

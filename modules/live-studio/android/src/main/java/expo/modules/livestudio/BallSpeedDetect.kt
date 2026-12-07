@@ -138,7 +138,11 @@ object BallSpeedDetect {
     }
     val width = format.getInteger(MediaFormat.KEY_WIDTH)
     val height = format.getInteger(MediaFormat.KEY_HEIGHT)
-    val mime = format.getString(MediaFormat.KEY_MIME) ?: return emptyList().also { extractor.release() }
+    val mime = format.getString(MediaFormat.KEY_MIME)
+    if (mime == null) {
+      extractor.release()
+      return emptyList()
+    }
     val fromUs = maxOf(0L, durationUs - windowMs * 1000)
     val codec = try {
       MediaCodec.createDecoderByType(mime)

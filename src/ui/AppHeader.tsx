@@ -12,9 +12,10 @@ const NAVY = '#101B3A';
 /**
  * The navy brand header (same measurements as the Gemini header crop:
  * ~134dp tall, ball ~38dp, CRICKET cap ~21dp, gear ~34dp, bottom edge sagging ~9dp
- * in a gentle arc). ONE shared component, used by Home and every other screen with
- * the top bar — the wordmark lines sit tight (small leading), like the design.
- * The gear always goes to Settings.
+ * in a gentle arc). It belongs to the HOME screen only (FAISAL's ruling) — every
+ * other screen carries its own small title/back row instead. The gear goes to
+ * Settings; keeping it here, on Home alone, is also what stops Settings from
+ * stacking on itself (its screen used to carry this header, gear and all).
  */
 export function AppHeader() {
   return (

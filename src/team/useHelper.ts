@@ -25,6 +25,12 @@ export interface HelperView {
   controlCamera: (control: CameraControl) => Promise<string | null>;
   /** An auto-measured ball speed from this camera phone, for the owner's next ball. */
   reportSpeed: (speedKmh: number, confidence: 'high' | 'medium' | 'low') => Promise<string | null>;
+  /** The current viewer poll, as the owner's snapshot last published it. */
+  poll: import('@/live/sync').PollSnapshot | null;
+  /** Ask the owner's phone to start a viewer poll; resolves with a problem or null. */
+  pollStart: (question: string, options: string[]) => Promise<string | null>;
+  /** Ask the owner's phone to end the viewer poll. */
+  pollEnd: () => Promise<string | null>;
   /** Whether the owner's phone has answered this phone yet. */
   ownerHeard: boolean;
   /** This phone's stable camera id (for two angles). */
@@ -104,6 +110,7 @@ export function useHelper(code: string | undefined): HelperView {
             teamColours: snapshot.teamColours,
             createdAt: snapshot.updatedAt,
             updatedAt: snapshot.updatedAt,
+            ...(snapshot.poll ? { poll: snapshot.poll } : {}),
           }
         : null,
     [snapshot, parsed],
@@ -147,6 +154,18 @@ export function useHelper(code: string | undefined): HelperView {
     return ack.ok ? null : ack.why ?? 'The scoring phone did not accept the speed.';
   }, []);
 
+  const pollStart = useCallback(async (question: string, options: string[]) => {
+    if (!helper.current) return 'The scoring phone is connecting. Try again in a moment.';
+    const ack = await helper.current.send({ op: 'poll', action: 'start', question, options });
+    return ack.ok ? null : ack.why ?? 'The owner’s phone did not start the poll.';
+  }, []);
+
+  const pollEnd = useCallback(async () => {
+    if (!helper.current) return 'The scoring phone is connecting. Try again in a moment.';
+    const ack = await helper.current.send({ op: 'poll', action: 'end' });
+    return ack.ok ? null : ack.why ?? 'The owner’s phone did not end the poll.';
+  }, []);
+
   const announceCamera = useCallback(async (ip: string) => {
     if (!helper.current || !cameraId) return false;
     const ack = await helper.current.send({ op: 'cam-announce', cameraId, ip, port: FEED_PORT });
@@ -173,6 +192,9 @@ export function useHelper(code: string | undefined): HelperView {
     loadCameraCatalog,
     controlCamera,
     reportSpeed,
+    poll: snapshot?.poll ?? null,
+    pollStart,
+    pollEnd,
     ownerHeard,
     cameraId,
     feedPort: FEED_PORT,

@@ -4,7 +4,6 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, Share, View } from 'react-native';
-import { AppHeader } from '@/ui/AppHeader';
 import { summaryText, tossText } from '@/engine/summary';
 import { liveUrl } from '@/live/links';
 import { MatchCentre, type CentreTab } from '@/scoring/MatchCentre';
@@ -30,7 +29,6 @@ export default function Scorecard() {
     return (
       <Screen nav="matches">
         <Stack.Screen options={{ headerShown: false }} />
-        <AppHeader />
         <Empty emoji="🔎" title="Match not found" text="It may have been deleted." />
       </Screen>
     );
@@ -47,7 +45,6 @@ export default function Scorecard() {
   return (
     <Screen nav="matches">
       <Stack.Screen options={{ headerShown: false }} />
-      <AppHeader />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: space(5), marginBottom: space(4) }}>
         <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} onPress={goBack} style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}>
           <Ionicons name="arrow-back" size={24} color={c.text} />

@@ -21,7 +21,6 @@ import { VideoPlayerModal } from '@/scoring/VideoPlayer';
 import { clearMatchRecordings, stateOf, useMatches, type StoredMatch } from '@/store/matches';
 import { playableMatchVideo } from '@/store/matchVideo';
 import { fileUri, videoFileSizes } from '@/store/videoFiles';
-import { AppHeader } from '@/ui/AppHeader';
 import { Button, Card, Empty, Screen } from '@/ui/kit';
 import { Text } from '@/ui/Text';
 import { radius, space, useColors } from '@/ui/tokens';
@@ -165,7 +164,6 @@ export default function VideosScreen() {
   return (
     <Screen>
       <Stack.Screen options={{ title: 'Videos', headerShown: false }} />
-      <AppHeader />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: space(5), marginBottom: space(2) }}>
         <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} onPress={goBack} style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}>
           <Ionicons name="arrow-back" size={24} color={c.text} />

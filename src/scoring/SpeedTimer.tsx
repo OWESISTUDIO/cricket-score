@@ -1,14 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { Pressable, View } from 'react-native';
 import { Text } from '@/ui/Text';
-import { Button } from '@/ui/kit';
-import { radius, space, useColors } from '@/ui/tokens';
-import {
-  accuracyEstimate,
-  formatSpeed,
-  speedFromTaps,
-  type MarkingRate,
-} from '@/engine/ballSpeed';
+import { formatSpeed } from '@/engine/ballSpeed';
 import {
   clearAutoSpeed,
   loadAutoSpeedSetting,
@@ -16,32 +9,22 @@ import {
   useAutoSpeed,
   useAutoSpeedEnabled,
 } from '@/live/autoSpeed';
+import { radius, space, useColors } from '@/ui/tokens';
 
 /**
- * Ball speed for the scorer. Automatic first, manual as the fallback:
+ * Ball speed for the scorer — automatic only (FAISAL's ruling, 2026-12-07:
+ * the manual Release/Bat taps are gone). The camera phone measures each
+ * delivery off its replay while it plays: a high-confidence speed attaches to
+ * the next ball on its own; a medium one is shown here for the scorer to tap
+ * Use; when the detector is unsure it says so and the ball simply goes
+ * unmeasured. The switch turns the measuring off for low-end phones —
+ * sampling frames costs CPU while a replay plays — and it is persisted.
  *
- * - AUTO (on by default): the camera phone measures the last delivery off its
- *   replay while it plays. A high-confidence speed attaches to the next ball on
- *   its own; a medium one is shown here to tap to use; when the detector is
- *   unsure it says so and the taps below are the fallback. The switch at the
- *   bottom turns auto off for low-end phones.
- * - MANUAL: tap "Release" as the bowler lets go and "Bat" as the ball reaches
- *   the bat, while watching live (1x) or the slow-motion replay (0.5x). The
- *   measured speed is handed to the next ball the scorer records, so it lands
- *   on that delivery in the scorecard and on the stream scorebar. The two taps
- *   share the scorer's reaction delay, so most of it cancels in the difference
- *   — the remaining error is shown next to the speed.
- *
- * The number is always an estimate (see src/engine/ballSpeed.ts): the pitch is
- * a known 22 yards, but the timing is by hand or by motion detection.
+ * The number is always an estimate (see src/engine/ballSpeed.ts): the pitch
+ * is a known 22 yards, but the timing comes from motion detection.
  */
 export function SpeedTimer({ onMeasured }: { onMeasured: (speedKmh: number) => void }) {
   const c = useColors();
-  const [rate, setRate] = useState<MarkingRate>(0.5);
-  const [releaseAt, setReleaseAt] = useState<number | null>(null);
-  const [speed, setSpeed] = useState<number | null>(null);
-  const [accuracy, setAccuracy] = useState<string | null>(null);
-  const [note, setNote] = useState<string | null>(null);
   const auto = useAutoSpeed();
   const autoOn = useAutoSpeedEnabled();
 
@@ -53,40 +36,8 @@ export function SpeedTimer({ onMeasured }: { onMeasured: (speedKmh: number) => v
   // this panel only shows them. A medium one waits here for the scorer to tap
   // Use; anything else is shown, not applied.
 
-  const reset = () => {
-    setReleaseAt(null);
-    setSpeed(null);
-    setAccuracy(null);
-    setNote(null);
-  };
-
-  const markRelease = () => {
-    reset();
-    setReleaseAt(Date.now());
-  };
-
-  const markBat = () => {
-    if (releaseAt === null) return;
-    const arrival = Date.now();
-    const flight = ((arrival - releaseAt) / 1000) * rate;
-    const kmh = speedFromTaps(releaseAt, arrival, rate);
-    if (kmh === null) {
-      setNote('That gap was not a real delivery — try again, release then bat.');
-      setReleaseAt(null);
-      return;
-    }
-    const acc = accuracyEstimate(flight, rate);
-    setSpeed(kmh);
-    setAccuracy(acc ? `±${String(acc.plusMinusKmh)} km/h` : null);
-    setNote(null);
-    onMeasured(kmh);
-  };
-
   const useAutoSuggestion = () => {
     if (auto.status !== 'measured') return;
-    setSpeed(auto.speedKmh);
-    setAccuracy('Auto · check it');
-    setNote(null);
     onMeasured(auto.speedKmh);
     clearAutoSpeed();
   };
@@ -100,20 +51,7 @@ export function SpeedTimer({ onMeasured }: { onMeasured: (speedKmh: number) => v
     <View style={{ backgroundColor: c.surface2, borderRadius: radius.md, padding: space(3), gap: space(2) }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(2) }}>
         <Text style={{ fontWeight: '800', flex: 1 }}>Ball speed · estimated</Text>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => { setRate(1); reset(); }}
-          style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.pill, backgroundColor: rate === 1 ? c.primary : c.surface, borderWidth: 1, borderColor: c.line }}
-        >
-          <Text style={{ fontSize: 12, fontWeight: '800', color: rate === 1 ? '#FFFFFF' : c.text }}>Live 1x</Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => { setRate(0.5); reset(); }}
-          style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.pill, backgroundColor: rate === 0.5 ? c.primary : c.surface, borderWidth: 1, borderColor: c.line }}
-        >
-          <Text style={{ fontSize: 12, fontWeight: '800', color: rate === 0.5 ? '#FFFFFF' : c.text }}>Replay ½x</Text>
-        </Pressable>
+        <Text style={{ color: c.muted, fontSize: 12, fontWeight: '700' }}>AUTO</Text>
       </View>
       {showAutoMeasuring ? (
         <Text style={{ color: c.muted, fontSize: 12 }}>Auto measuring the last ball from the replay…</Text>
@@ -145,31 +83,15 @@ export function SpeedTimer({ onMeasured }: { onMeasured: (speedKmh: number) => v
         </View>
       ) : null}
       {showAutoFailed ? (
-        <Text style={{ color: c.muted, fontSize: 12 }}>Auto couldn&apos;t measure this ball — mark it by hand below.</Text>
+        <Text style={{ color: c.muted, fontSize: 12 }}>Auto couldn&apos;t measure this ball.</Text>
       ) : null}
-      <Text style={{ color: c.muted, fontSize: 12 }}>
-        {rate === 0.5
-          ? 'Mark while the slow-motion replay plays — it is the most accurate way to time by hand.'
-          : 'Mark while watching the ball live. The replay (½x) timing is more accurate.'}
-      </Text>
-      <View style={{ flexDirection: 'row', gap: space(2) }}>
-        <View style={{ flex: 1 }}>
-          <Button title={releaseAt === null ? 'Release' : 'Release ✓'} tone={releaseAt === null ? 'primary' : 'secondary'} onPress={markRelease} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Button title="Bat" tone="primary" disabled={releaseAt === null} onPress={markBat} />
-        </View>
-      </View>
-      {speed !== null ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(2) }}>
-          <Text style={{ fontWeight: '800', fontSize: 16 }}>{formatSpeed(speed)}</Text>
-          {accuracy ? <Text style={{ color: c.muted, fontSize: 12 }}>{accuracy} · goes on the next ball</Text> : null}
-          <Pressable accessibilityRole="button" onPress={reset}>
-            <Text style={{ color: c.primary, fontWeight: '700' }}>Clear</Text>
-          </Pressable>
-        </View>
+      {!showAutoMeasuring && !showAutoHigh && !showAutoMedium && !showAutoFailed ? (
+        <Text style={{ color: c.muted, fontSize: 12 }}>
+          {autoOn
+            ? 'The camera phone measures each ball from its replay — nothing to tap here.'
+            : 'Auto speed is off. Turn it on and the camera phone measures each ball from its replay.'}
+        </Text>
       ) : null}
-      {note ? <Text style={{ color: c.danger, fontSize: 12 }}>{note}</Text> : null}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(2) }}>
         <Text style={{ flex: 1, color: c.muted, fontSize: 12 }}>
           Auto speed {autoOn ? 'on' : 'off'} — the app measures each ball from the replay. Turn it off on low-end phones.

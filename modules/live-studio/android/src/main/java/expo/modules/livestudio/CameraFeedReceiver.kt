@@ -2,10 +2,11 @@ package expo.modules.livestudio
 
 import android.media.MediaCodec
 import android.media.MediaFormat
+import android.graphics.SurfaceTexture
 import android.view.Surface
-import android.view.SurfaceTexture
 import java.io.DataInputStream
 import java.io.IOException
+import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.nio.ByteBuffer
@@ -50,6 +51,14 @@ class CameraFeedReceiver(
   private var acceptThread: Thread? = null
   private val running = AtomicBoolean(false)
 
+  /**
+   * Guards the hand-over of the bound socket between the accept thread and
+   * stop(): stop() must never miss a socket that was bound a moment earlier
+   * (a leaked listener holds the port for the life of the process, and the
+   * process often outlives the camera screen, so the failure looked permanent).
+   */
+  private val bindLock = Object()
+
   /** The Surface the decoder renders into; replaced when the GL surface is recreated. */
   @Volatile
   private var surface: Surface? = null
@@ -89,24 +98,75 @@ class CameraFeedReceiver(
     if (running.getAndSet(true)) return
     acceptThread = Thread({
       try {
-        server = ServerSocket(port)
-        while (running.get()) {
-          val socket = try {
-            server?.accept()
-          } catch (_: IOException) {
-            null
-          } ?: break
-          // One sender at a time: a new connection replaces a stale one.
+        // Bind with SO_REUSEADDR, retrying quietly for a few seconds first. The
+        // port can still be held by the previous session's connection winding
+        // down (TIME_WAIT on the accepted socket) or by a receiver that has
+        // not finished closing; the old code bound a plain ServerSocket, so
+        // that state failed the bind outright with EADDRINUSE — and because
+        // the app process usually survives the camera screen, the error
+        // looked permanent, surviving "restarts" of the app. A rebind is
+        // recoverable, so it is retried here and only a port that stays busy
+        // for the whole window is reported.
+        var bound: ServerSocket? = null
+        var attempts = 0
+        var bindFailure: IOException? = null
+        while (running.get() && bound == null) {
           try {
-            client?.close()
-          } catch (_: Exception) {
+            bound = ServerSocket().apply {
+              reuseAddress = true
+              bind(InetSocketAddress(port))
+            }
+          } catch (e: IOException) {
+            bindFailure = e
+            attempts++
+            if (attempts >= BIND_ATTEMPTS || !running.get()) break
+            try {
+              Thread.sleep(BIND_RETRY_MS)
+            } catch (_: InterruptedException) {
+              break
+            }
           }
-          client = socket
-          readLoop(socket)
-          if (!running.get()) break
         }
-      } catch (e: IOException) {
-        if (running.get()) callbacks.onFeedError("Could not listen for Camera 2: ${e.message ?: "port busy"}")
+        val listener = bound
+        if (listener == null) {
+          if (running.get() && bindFailure != null) {
+            callbacks.onFeedError("Could not listen for Camera 2 — the port stayed busy. Reopen the camera screen to try again.")
+          }
+        } else {
+          // Hand the socket to stop() under the lock: if stop() already ran
+          // while the bind was retrying it could not close a socket that did
+          // not exist yet, so close it here instead of leaking the port.
+          val leaked = synchronized(bindLock) {
+            if (running.get()) {
+              server = listener
+              false
+            } else {
+              true
+            }
+          }
+          if (leaked) {
+            try {
+              listener.close()
+            } catch (_: Exception) {
+            }
+          } else {
+            while (running.get()) {
+              val socket = try {
+                listener.accept()
+              } catch (_: IOException) {
+                null
+              } ?: break
+              // One sender at a time: a new connection replaces a stale one.
+              try {
+                client?.close()
+              } catch (_: Exception) {
+              }
+              client = socket
+              readLoop(socket)
+              if (!running.get()) break
+            }
+          }
+        }
       } finally {
         running.set(false)
       }
@@ -114,13 +174,18 @@ class CameraFeedReceiver(
   }
 
   fun stop() {
-    running.set(false)
-    try {
-      client?.close()
-    } catch (_: Exception) {
+    // Under the same lock as the bind hand-over, so a socket bound a moment
+    // ago is always the one closed here — never missed, never leaked.
+    synchronized(bindLock) {
+      running.set(false)
+      try {
+        server?.close()
+      } catch (_: Exception) {
+      }
+      server = null
     }
     try {
-      server?.close()
+      client?.close()
     } catch (_: Exception) {
     }
     acceptThread?.interrupt()
@@ -309,5 +374,11 @@ class CameraFeedReceiver(
         return
       }
     }
+  }
+
+  companion object {
+    /** Quiet bind retries before a busy port is reported (8 × 400 ms ≈ 3 s). */
+    private const val BIND_ATTEMPTS = 8
+    private const val BIND_RETRY_MS = 400L
   }
 }

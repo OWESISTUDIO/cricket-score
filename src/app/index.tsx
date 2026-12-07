@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
 import { Alert, Linking, Pressable, View } from 'react-native';
 import { Screen } from '@/ui/kit';
@@ -9,7 +10,7 @@ import { AppHeader } from '@/ui/AppHeader';
 import { BatBallMark } from '@/ui/BrandMark';
 import { openCreateSheet } from '@/ui/CreateSheet';
 import { Rise, Squish } from '@/ui/Motion';
-import { APP_VERSION, installUpdate, useUpdate } from '@/update/useUpdate';
+import { installUpdate, useUpdate } from '@/update/useUpdate';
 import { Text } from '@/ui/Text';
 import { space, useColors, useIsDark } from '@/ui/tokens';
 
@@ -26,19 +27,12 @@ const STADIUM = require('../../assets/images/stadium-blue.jpg') as number;
 export default function Home() {
   const c = useColors();
   const dark = useIsDark();
-  const { update, checking, checkForUpdate } = useUpdate();
-  // Feedback for a manual check ("You're on the latest version" / "Could not check").
-  const [checkNote, setCheckNote] = useState<string | null>(null);
+  // Home only listens: the banner appears when the website genuinely lists a newer
+  // build, and nothing stands here otherwise (FAISAL: a permanent "Check for update"
+  // row sat on Home at all times — the manual check now lives quietly in Settings).
+  const { update } = useUpdate();
   // True while a tapped update is being downloaded and hash-checked before opening.
   const [installing, setInstalling] = useState(false);
-
-  // Manual re-check, from the same place the update banner lives.
-  const onCheckForUpdate = async () => {
-    setCheckNote(null);
-    const result = await checkForUpdate();
-    if (result.status === 'none') setCheckNote(`You're on the latest version · v${APP_VERSION}`);
-    else if (result.status === 'error') setCheckNote('Could not check — tap to try again');
-  };
 
   // Tap the banner: without a published checksum the URL opens as before; with one, the
   // APK is downloaded and hashed first, and only opens when the hash matches.
@@ -75,7 +69,11 @@ export default function Home() {
 
   return (
     <Screen nav="home">
-      {/* Navy header: the shared top bar (AppHeader), same on every screen. */}
+      {/* Home's top is the navy AppHeader in both themes, so the status bar is light
+          here whatever the theme (the root rule follows the theme's page colour). */}
+      <StatusBar style="light" />
+      {/* Navy header: the shared top bar (AppHeader) — Home is the ONLY screen that
+          carries it (FAISAL's ruling); every other screen uses its own title row. */}
       <AppHeader />
 
       {update ? (
@@ -92,12 +90,7 @@ export default function Home() {
           </View>
           <Ionicons name="chevron-forward" size={18} color={c.muted} />
         </Squish>
-      ) : (
-        <Pressable accessibilityRole="button" accessibilityLabel="Check for update" onPress={() => void onCheckForUpdate()} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 10, marginBottom: space(3), marginTop: space(3) }}>
-          <Ionicons name="refresh" size={18} color={c.text} />
-          <Text style={{ color: c.text, fontWeight: '700', fontSize: 13 }}>{checking ? 'Checking for updates…' : checkNote ?? 'Check for update'}</Text>
-        </Pressable>
-      )}
+      ) : null}
 
       {/* The crisp stadium behind the new card and the tiles. Nothing lives below them.
           The fade into the page background is kept short and low (480–560) so the stadium

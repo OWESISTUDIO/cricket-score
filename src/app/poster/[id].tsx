@@ -7,7 +7,6 @@ import { Platform, Pressable, View } from 'react-native';
 import { POSTER_H, POSTER_W, ResultPoster, UpcomingPoster } from '@/poster/Poster';
 import { resultPosterData, upcomingPosterData } from '@/poster/posterData';
 import { stateOf, useMatch } from '@/store/matches';
-import { AppHeader } from '@/ui/AppHeader';
 import { Button, Empty, Screen } from '@/ui/kit';
 import { snapshot } from '@/ui/snapshot';
 import { Text } from '@/ui/Text';
@@ -32,7 +31,6 @@ export default function MatchPoster() {
   if (!match || !state) {
     return (
       <Screen>
-        <AppHeader />
         <Empty emoji="🔎" title="Match not found" text="It may have been deleted." />
       </Screen>
     );
@@ -99,7 +97,6 @@ export default function MatchPoster() {
 
   return (
     <Screen>
-      <AppHeader />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: space(5), marginBottom: space(4) }}>
         <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} onPress={goBack} style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}>
           <Ionicons name="arrow-back" size={24} color={c.text} />

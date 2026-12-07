@@ -2,19 +2,21 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { rosterNames } from '@/engine/roster';
 import { tossPending } from '@/engine/toss';
 import { DEFAULT_RULES, type MatchSetup, type TeamSetup } from '@/engine/types';
 import { DESIGNS, TEAM_COLOURS, readableOn } from '@/design/themes';
+import { DesignPicker } from '@/design/DesignPicker';
+import { FALLBACK_DESIGN_ID, loadDefaultDesign, saveDefaultDesign } from '@/design/defaultDesign';
 import { liveUrl } from '@/live/links';
 import { newUid } from '@/live/random';
+import { rememberGround, useGrounds } from '@/store/grounds';
 import { createMatch, startMatch, type StoredMatch } from '@/store/matches';
 import { upsertTeam, useTeams, type StoredTeam } from '@/team/teams';
 import { logoImageSource } from '@/team/defaultLogos';
 import { sanitizeLogoUrl } from '@/team/teamLogo';
-import { AppHeader } from '@/ui/AppHeader';
 import { Card, Screen } from '@/ui/kit';
 import { QrCode } from '@/ui/QrCode';
 import { BottomSheet } from '@/ui/Sheet';
@@ -22,7 +24,7 @@ import { Text, TextInput } from '@/ui/Text';
 import { radius, space, useColors, type Colors } from '@/ui/tokens';
 
 const NAVY = '#101B3A';
-const STEP_LABELS = ['Match Details', 'Format', 'Venue & Time'] as const;
+const STEP_LABELS = ['Match Details', 'Format', 'Scorecard Design', 'Ground & Time'] as const;
 
 /** The formats FAISAL approved for the wizard. Test is parked — it needs its own engine. */
 const FORMATS: { key: string; label: string; overs: number; sub: string }[] = [
@@ -83,7 +85,8 @@ const startOfDay = (t: number) => {
 /**
  * Create a match — the 3-step wizard from FAISAL's Gemini design, with his step
  * grouping: 1 Match Details (title + the two teams), 2 Format (T10 / T20 / 30 /
- * 40 / ODI — no Test yet), 3 Venue & Time (venue, date and time, all optional).
+ * 40 / ODI — no Test yet), 3 Scorecard Design (the picker, preselected to the
+ * app's standing design), 4 Ground & Time (ground, date and time, all optional).
  * A picked date parks the match in Future Events until it is started; starting
  * it (here, or later from its card) makes it live with that day's date. Creating
  * lands on the "Match Created Successfully!" screen with the real match code,
@@ -96,8 +99,23 @@ export default function NewMatchWizard() {
 
   const [step, setStep] = useState(0);
   const [title, setTitle] = useState('');
+  // Once he types a title himself it is his — the "A vs B" auto-fill below never
+  // overwrites it. Picking or swapping teams only fills a title he has not touched.
+  const [titleEdited, setTitleEdited] = useState(false);
+  const grounds = useGrounds();
   const [slots, setSlots] = useState<[Slot, Slot]>(() => [emptySlot(TEAM_COLOURS[0] ?? '#D62828'), emptySlot(TEAM_COLOURS[4] ?? '#118AB2')]);
   const [formatIdx, setFormatIdx] = useState(1); // T20, the design's default
+  // Step 3's design: the app's standing choice (the same store the Scoreboard
+  // Design screen edits), loaded once and preselected; changing it here updates
+  // that same choice, so the two entry points never disagree.
+  const [designId, setDesignId] = useState<string | null>(null);
+  useEffect(() => {
+    void loadDefaultDesign().then((v) => setDesignId(v ?? FALLBACK_DESIGN_ID));
+  }, []);
+  const pickDesign = (id: string) => {
+    setDesignId(id);
+    void saveDefaultDesign(id);
+  };
   const [venue, setVenue] = useState('');
   const [day, setDay] = useState<number | null>(null);
   const [time, setTime] = useState<string | null>(null);
@@ -146,7 +164,17 @@ export default function NewMatchWizard() {
 
   const format = FORMATS[formatIdx] ?? FORMATS[1];
 
-  const setSlot = (i: 0 | 1, slot: Slot) => setSlots((cur) => (i === 0 ? [slot, cur[1]] : [cur[0], slot]));
+  /** Set both slots, and — until he types a title himself — keep the title filled
+      in as "Team A vs Team B" from the two names (FAISAL's request). */
+  const applySlots = (next: [Slot, Slot]) => {
+    setSlots(next);
+    if (!titleEdited) {
+      const a = next[0].name.trim();
+      const b = next[1].name.trim();
+      setTitle(a && b ? `${a} vs ${b}` : '');
+    }
+  };
+  const setSlot = (i: 0 | 1, slot: Slot) => applySlots(i === 0 ? [slot, slots[1]] : [slots[0], slot]);
 
   const goFormat = () => {
     const a = slots[0].name.trim();
@@ -177,13 +205,17 @@ export default function NewMatchWizard() {
         rules: { ...DEFAULT_RULES },
       };
       const m = await createMatch(setup, {
-        designId: DESIGNS[0]?.id ?? 'stadium',
+        // The design from step 3 — which is the standing choice the Scoreboard
+        // Design screen (Settings) edits; the first design if it never loaded.
+        designId: designId ?? (await loadDefaultDesign()) ?? DESIGNS[0]?.id ?? 'stadium',
         teamColours: [slots[0].colour, slots[1].colour],
         public: true,
         ...(venue.trim() ? { venue: venue.trim() } : {}),
         ...(day != null ? { scheduledDay: day } : {}),
         ...(time ? { scheduledTime: time } : {}),
       });
+      // A typed ground is remembered, so the next match can pick it from the list.
+      if (venue.trim()) void rememberGround(venue);
       // Both teams live in My Teams afterwards, as the old setup did: a typed team
       // is added, a saved one keeps the players it was picked with.
       for (const i of [0, 1] as const) {
@@ -204,6 +236,7 @@ export default function NewMatchWizard() {
     setDone(null);
     setStep(0);
     setTitle('');
+    setTitleEdited(false);
     setSlots([emptySlot(TEAM_COLOURS[0] ?? '#D62828'), emptySlot(TEAM_COLOURS[4] ?? '#118AB2')]);
     setFormatIdx(1);
     setVenue('');
@@ -238,7 +271,6 @@ export default function NewMatchWizard() {
   return (
     <Screen scroll={false}>
       <View style={{ flex: 1 }}>
-        <AppHeader />
 
         {done ? (
           <SuccessView
@@ -271,6 +303,7 @@ export default function NewMatchWizard() {
                   title={title}
                   onTitle={(v) => {
                     setTitle(v);
+                    setTitleEdited(true);
                     if (error) setError(null);
                   }}
                   slots={slots}
@@ -280,22 +313,33 @@ export default function NewMatchWizard() {
                     setPickerFor(i);
                   }}
                   onSwap={() => {
-                    setSlots((cur) => [cur[1], cur[0]]);
+                    applySlots([slots[1], slots[0]]);
                     if (error) setError(null);
                   }}
                 />
               ) : step === 1 ? (
                 <StepFormat c={c} formatIdx={formatIdx} onFormat={setFormatIdx} />
-              ) : (
+              ) : step === 3 ? (
                 <StepSchedule
                   c={c}
                   venue={venue}
                   onVenue={setVenue}
+                  grounds={grounds}
                   day={day}
                   time={time}
                   onOpenDate={openDate}
                   onOpenTime={openTime}
                 />
+              ) : designId ? (
+                <DesignPicker
+                  designId={designId}
+                  onChange={pickDesign}
+                  names={[slots[0].name.trim() || 'Team A', slots[1].name.trim() || 'Team B']}
+                  shorts={[shortName(slots[0].name.trim() || 'Team A'), shortName(slots[1].name.trim() || 'Team B')]}
+                  colours={[slots[0].colour, slots[1].colour]}
+                />
+              ) : (
+                <View style={{ flex: 1 }} />
               )}
             </View>
 
@@ -304,8 +348,8 @@ export default function NewMatchWizard() {
               {step > 0 ? <WizardButton title="Back" icon={<Ionicons name="chevron-back" size={18} color={c.text} />} onPress={() => setStep(step - 1)} style={{ flex: 1 }} /> : null}
               {step === 0 ? (
                 <WizardButton title="Next" primary iconAfter={<Ionicons name="chevron-forward" size={18} color="#FFF" />} onPress={goFormat} style={{ flex: 1 }} />
-              ) : step === 1 ? (
-                <WizardButton title="Next" primary iconAfter={<Ionicons name="chevron-forward" size={18} color="#FFF" />} onPress={() => setStep(2)} style={{ flex: 2 }} />
+              ) : step === 1 || step === 2 ? (
+                <WizardButton title="Next" primary iconAfter={<Ionicons name="chevron-forward" size={18} color="#FFF" />} onPress={() => setStep(step + 1)} style={{ flex: 2 }} />
               ) : (
                 <WizardButton title={creating ? 'Creating…' : 'Create Match'} primary disabled={creating} onPress={() => void create()} style={{ flex: 2 }} />
               )}
@@ -413,7 +457,7 @@ function Stepper({ step }: { step: number }) {
               >
                 {doneStep ? <Ionicons name="checkmark" size={16} color="#FFF" /> : <Text style={{ color: current ? '#FFF' : c.muted, fontWeight: '800', fontSize: 13 }}>{String(i + 1)}</Text>}
               </View>
-              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ marginTop: 5, fontSize: 12.5, fontWeight: current ? '800' : '600', color: current ? c.primary : c.text }}>
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ marginTop: 5, fontSize: n > 3 ? 11 : 12.5, fontWeight: current ? '800' : '600', color: current ? c.primary : c.text }}>
                 {label}
               </Text>
               <View style={{ marginTop: 3, height: 3, width: 44, borderRadius: 2, backgroundColor: current ? c.primary : 'transparent' }} />
@@ -742,11 +786,12 @@ function StepFormat({ c, formatIdx, onFormat }: { c: Colors; formatIdx: number; 
   );
 }
 
-/** Step 3 — Venue & Time: everything optional; a future date parks the match in Future Events. */
+/** Step 4 — Ground & Time: everything optional; a future date parks the match in Future Events. */
 function StepSchedule({
   c,
   venue,
   onVenue,
+  grounds,
   day,
   time,
   onOpenDate,
@@ -755,6 +800,8 @@ function StepSchedule({
   c: Colors;
   venue: string;
   onVenue: (v: string) => void;
+  /** Grounds saved from earlier matches — one tap fills the field. */
+  grounds: string[];
   day: number | null;
   time: string | null;
   onOpenDate: () => void;
@@ -796,10 +843,42 @@ function StepSchedule({
             <Ionicons name="location" size={19} color={NAVY} />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={{ fontSize: 14.5, fontWeight: '700', color: c.text }}>Venue</Text>
-            <TextInput placeholder="Enter venue name..." placeholderTextColor={c.muted} value={venue} onChangeText={onVenue} maxLength={60} style={{ paddingVertical: 5, color: c.text, fontSize: 13.5 }} />
+            <Text style={{ fontSize: 14.5, fontWeight: '700', color: c.text }}>Ground Name</Text>
+            <TextInput placeholder="Enter ground name..." placeholderTextColor={c.muted} value={venue} onChangeText={onVenue} maxLength={60} style={{ paddingVertical: 5, color: c.text, fontSize: 13.5 }} />
           </View>
         </View>
+        {grounds.length ? (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
+            {grounds.map((g) => {
+              const on = venue.trim().toLowerCase() === g.toLowerCase();
+              return (
+                <Pressable
+                  key={g}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Ground ${g}`}
+                  accessibilityState={{ selected: on }}
+                  onPress={() => onVenue(g)}
+                  style={({ pressed }) => ({
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 5,
+                    paddingHorizontal: 11,
+                    paddingVertical: 7,
+                    borderRadius: radius.pill,
+                    borderWidth: 1.5,
+                    borderColor: on ? c.primary : c.line,
+                    backgroundColor: on ? c.primarySoft : c.surface,
+                    opacity: pressed ? 0.85 : 1,
+                  })}
+                >
+                  <Ionicons name="location" size={13} color={on ? c.primary : c.muted} />
+                  <Text style={{ fontSize: 13, fontWeight: on ? '800' : '600', color: on ? c.primary : c.text }}>{g}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : null}
+        <Text style={{ color: c.muted, fontSize: 12, marginTop: 8 }}>Pick a saved ground, or type a new one — a new ground is saved for next time.</Text>
       </View>
 
       {row('calendar', 'Match Date', day != null ? dayText(day) : 'Select date', day != null, onOpenDate)}
@@ -1060,7 +1139,7 @@ function SuccessView({
 
       <View style={{ gap: 9, marginTop: space(4), paddingHorizontal: space(2) }}>
         {infoRow('trophy', 'Format', `${formatLabel} · ${String(m.setup.overs)} overs`)}
-        {infoRow('location', 'Venue', m.venue ?? 'Not set')}
+        {infoRow('location', 'Ground', m.venue ?? 'Not set')}
         {infoRow('calendar', 'Date', m.scheduledDay != null ? dayText(m.scheduledDay) : 'Today')}
         {infoRow('time', 'Time', m.scheduledTime ? time12(m.scheduledTime) : 'Not set')}
       </View>

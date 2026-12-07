@@ -382,7 +382,7 @@ class CameraFeedSender(
         lastDropAt = System.currentTimeMillis()
       }
       sendQueue.addLast(frame)
-      sendQueue.notifyAll()
+      (sendQueue as Object).notifyAll()
     }
   }
 

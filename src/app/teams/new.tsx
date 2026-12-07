@@ -9,7 +9,6 @@ import { pickTeamLogo } from '@/team/logoPicker';
 import { DEFAULT_LOGO_KEYS, defaultLogoKey, defaultLogoValue, sanitizeLogoUrl, type DefaultLogoKey } from '@/team/teamLogo';
 import { logoImageSource } from '@/team/defaultLogos';
 import { readableOn, TEAM_COLOURS } from '@/design/themes';
-import { AppHeader } from '@/ui/AppHeader';
 import { Card, Screen } from '@/ui/kit';
 import { ColorPicker } from '@/ui/ColorPicker';
 import { Text, TextInput } from '@/ui/Text';
@@ -92,7 +91,6 @@ export default function TeamWizard() {
   return (
     <Screen scroll={false}>
       <View style={{ flex: 1 }}>
-        <AppHeader />
 
         {/* Back + title, like the design: the title centred on the row. */}
         <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: space(4), marginBottom: space(2) }}>

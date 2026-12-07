@@ -48,7 +48,7 @@ export function ScoringPanel({ match, state, compact, actions, allowEndInnings, 
   const persistError = usePersistError();
   // The ball just undone, so a stray tap on Undo can be put back in one touch.
   const [undone, setUndone] = useState<MatchEvent | null>(null);
-  // Speed timed for the next ball (SpeedTimer) — attached to it when recorded, then cleared.
+  // Speed measured for the next ball (SpeedTimer) — attached to it when recorded, then cleared.
   const [pendingSpeed, setPendingSpeed] = useState<number | null>(null);
   // Bumps when a ball is recorded, so the timer remounts fresh for the next ball.
   const [speedNonce, setSpeedNonce] = useState(0);
@@ -67,9 +67,9 @@ export function ScoringPanel({ match, state, compact, actions, allowEndInnings, 
       const now = Date.now();
       if (now - lastBallAt.current < 400) return;
       lastBallAt.current = now;
-      // The speed on the ball, in order: the scorer's manual mark, then a
-      // fresh high-confidence auto measurement from the replay. A medium auto
-      // speed only lands here if the scorer tapped Use (it sets pendingSpeed).
+      // The speed on the ball: a fresh high-confidence auto measurement from
+      // the replay. A medium auto speed only lands here if the scorer tapped
+      // Use in the speed panel (it sets pendingSpeed).
       let speed = pendingSpeed;
       if (speed === null) {
         const auto = getAutoSpeedState();

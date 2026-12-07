@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, View } from 'react-native';
 import { loadPlan, savePlan, type LivePlan } from '@/accounts/plan';
 import { LiveSetup } from '@/camera/LiveSetup';
+import { endPoll, startPoll, usePoll } from '@/live/poll';
 import { usePro } from '@/pro/license';
 import { getMatch } from '@/store/matches';
 import { loadStreamKeys, saveStreamKeys, type StreamKeys } from '@/store/streamKeys';
@@ -19,6 +20,7 @@ export function OwnerLivePanel({ matchId }: { matchId: string }) {
   const pro = usePro();
   const c = useColors();
   const cam = useCamState(matchId);
+  const poll = usePoll(matchId);
   const [keys, setKeys] = useState<StreamKeys | null>(null);
   const [plan, setPlan] = useState<LivePlan | null>(null);
   const [edit, setEdit] = useState(false);
@@ -77,6 +79,11 @@ export function OwnerLivePanel({ matchId }: { matchId: string }) {
         send={(patch) => sendCameraControl(matchId, patch)}
         connected={connected}
         status={cam.seenAt ? 'Camera phone se live controls connect ho jayenge.' : 'Camera phone par Live camera kholen, phir controls connect honge.'}
+        pollUi={{
+          poll,
+          onStart: (question, options) => startPoll(matchId, question, options),
+          onEnd: () => endPoll(matchId),
+        }}
         cameras={cam.cameras}
         angle={cam.angle}
         feed={cam.feed}

@@ -8,7 +8,6 @@ import { pointsTable, tournamentLeaders, type Fixture, type Tournament } from '@
 import { DEFAULT_RULES, type MatchSetup } from '@/engine/types';
 import { createMatch, stateOf, useMatches } from '@/store/matches';
 import { linkFixture, useTournament } from '@/store/tournaments';
-import { AppHeader } from '@/ui/AppHeader';
 import { Card, Empty, Screen, Segmented } from '@/ui/kit';
 import { newUid } from '@/live/random';
 import { radius, space, useColors } from '@/ui/tokens';
@@ -35,7 +34,6 @@ export default function TournamentPage() {
   const header = (
     <>
       <Stack.Screen options={{ headerShown: false }} />
-      <AppHeader />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: space(5), marginBottom: space(4) }}>
         <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} onPress={goBack} style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}>
           <Ionicons name="arrow-back" size={24} color={c.text} />
