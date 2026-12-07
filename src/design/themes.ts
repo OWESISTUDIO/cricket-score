@@ -39,7 +39,10 @@ export type Layout =
   | 'bug'
   | 'lowerthird'
   | 'gradient'
-  | 'tvbug';
+  | 'tvbug'
+  | 'probug'
+  | 'glassleague'
+  | 'grand';
 
 export interface Design {
   id: string;
@@ -201,6 +204,39 @@ export const DESIGNS: Design[] = [
     shape: 'pill',
     layout: 'glass',
     palette: { bg: 'rgba(255,255,255,0.80)', panel: 'rgba(16,27,58,0.08)', text: '#101B3A', muted: '#4A5568', accent: '#D10F25', four: '#0A66C2', six: '#7B3FE4', wicket: '#D93025' },
+  },
+  {
+    // Pro Bug (FAISAL's pick, 2026-12-07): a compact bug at the bottom-left that leaves the
+    // pitch clear — the batting side's colour block, a navy batters segment, the bowler and
+    // this over, a thin gold line on top and the rates as chips underneath. Panel is the
+    // this-over ball colour (#22335C in the design); the bowler segment's deeper navy is a
+    // fixed part of the layout, drawn by the renderers.
+    id: 'pro-bug',
+    name: 'Pro Bug',
+    shape: 'sharp',
+    layout: 'probug',
+    palette: { bg: '#101B3A', panel: '#22335C', text: '#FFFFFF', muted: '#9FB0C9', accent: '#FFC93C', four: '#2563A8', six: '#7E3FD8', wicket: '#D7263D' },
+  },
+  {
+    // Glass League (FAISAL's pick, 2026-12-07): one full-width dark-glass bar, rounded, with
+    // ringed team discs at both ends, a huge score, and the rates and match title as pills
+    // along the bottom. Kept deliberately slim: the renderers trim the vertical padding so
+    // the bar hugs its content. Panel is the pills' translucent white.
+    id: 'glass-league',
+    name: 'Glass League',
+    shape: 'soft',
+    layout: 'glassleague',
+    palette: { bg: 'rgba(9,15,33,0.78)', panel: 'rgba(255,255,255,0.09)', text: '#FFFFFF', muted: '#9FB0C9', accent: '#FFC93C', four: '#2563A8', six: '#B76BFF', wicket: '#FF5C5C' },
+  },
+  {
+    // Grand Broadcast (FAISAL's pick, 2026-12-07): the full TV strap, edge to edge in two
+    // tiers — a match strip (both teams, the title and venue, a red rule under it) over the
+    // play tier (big score and overs, batters, bowler, this over, the rates).
+    id: 'grand',
+    name: 'Grand Broadcast',
+    shape: 'sharp',
+    layout: 'grand',
+    palette: { bg: '#0D1730', panel: '#131F42', text: '#FFFFFF', muted: '#9FB0C9', accent: '#FFC93C', four: '#2563A8', six: '#7E3FD8', wicket: '#D7263D' },
   },
 ];
 

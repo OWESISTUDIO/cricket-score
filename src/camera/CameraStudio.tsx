@@ -81,7 +81,7 @@ export interface RemoteCamera {
 export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: RemoteCamera }) {
   const insets = useSafeAreaInsets();
   const state = useMemo(() => stateOf(match), [match]);
-  const model = useMemo(() => scoreModel(state, match.designId, match.teamColours), [state, match.designId, match.teamColours]);
+  const model = useMemo(() => scoreModel(state, match.designId, match.teamColours, match.venue ?? null), [state, match.designId, match.teamColours, match.venue]);
   const voice = useVoicePrefs();
   const adsState = useBroadcastAds();
   // Picture grading (the Adjust panel): five sliders, persisted, sent to the native

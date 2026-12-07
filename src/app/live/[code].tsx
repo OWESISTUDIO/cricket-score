@@ -246,7 +246,7 @@ export default function LiveViewer() {
         ) : null}
       </Card>
       <View style={{ marginTop: space(4), marginBottom: space(2) }}>
-        <ScoreBar state={state} designId={snapshot.designId} teamColours={snapshot.teamColours} />
+        <ScoreBar state={state} designId={snapshot.designId} teamColours={snapshot.teamColours} venue={snapshot.venue ?? null} />
       </View>
       <Segmented
         value={tab}

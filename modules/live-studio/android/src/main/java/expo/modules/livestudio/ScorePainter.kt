@@ -212,8 +212,113 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
   }
 
   private fun drawBar(m: JSONObject) {
-    if (m.optString("layout") == "tvbug" && !tall) drawTvBug(m)
-    else if (tall) drawTall(m) else drawWide(m)
+    if (!tall) {
+      when (m.optString("layout")) {
+        "tvbug" -> { drawTvBug(m); return }
+        "probug" -> { drawProBug(m); return }
+        "glassleague" -> { drawGlassLeague(m); return }
+        "grand" -> { drawGrand(m); return }
+      }
+    }
+    if (tall) drawTall(m) else drawWide(m)
+  }
+
+  /** A model string that may be JSON null (venue, the rates): null and "" both read as absent. */
+  private fun optStr(m: JSONObject, key: String): String? {
+    if (m.isNull(key)) return null
+    val s = m.optString(key, "")
+    return if (s.isEmpty() || s == "null") null else s
+  }
+
+  /**
+   * CSS colours from the TS palettes: rgba() included (the glass designs), which
+   * Color.parseColor cannot read. Plain hex goes through the usual parser.
+   */
+  private fun colorCss(hex: String?, fallback: Int): Int {
+    val s = hex?.trim().orEmpty()
+    if (s.startsWith("rgba")) {
+      val parts = s.removePrefix("rgba(").removeSuffix(")").split(",").map { it.trim() }
+      if (parts.size == 4) {
+        val r = parts[0].toIntOrNull()
+        val g = parts[1].toIntOrNull()
+        val b = parts[2].toIntOrNull()
+        val a = parts[3].toFloatOrNull()
+        if (r != null && g != null && b != null && a != null) {
+          return Color.argb((a * 255).toInt().coerceIn(0, 255), r.coerceIn(0, 255), g.coerceIn(0, 255), b.coerceIn(0, 255))
+        }
+      }
+      return fallback
+    }
+    return color(s, fallback)
+  }
+
+  /**
+   * One ball of this over as a disc in the design's own colours: the palette's blue for
+   * a four, its purple for a six, red for a wicket, gold for an extra, deep blue (or
+   * translucent white on glass) for a plain ball; the latest ball gets a pale ring.
+   */
+  private fun ballDisc(c: JSONObject, cx: Float, cy: Float, r: Float, ring: Boolean, plain: Int, p: JSONObject) {
+    val kind = c.optString("kind")
+    val bgc = when (kind) {
+      "four" -> color(p.optString("four"), Color.rgb(37, 99, 168))
+      "six" -> color(p.optString("six"), Color.rgb(126, 63, 216))
+      "wicket" -> color(p.optString("wicket"), Color.rgb(215, 38, 61))
+      "extra" -> color(p.optString("accent"), Color.rgb(255, 201, 60))
+      else -> plain
+    }
+    fill(bgc)
+    canvas.drawCircle(cx, cy, r, paint)
+    if (ring) {
+      paint.reset()
+      paint.isAntiAlias = true
+      paint.style = Paint.Style.STROKE
+      paint.strokeWidth = 2f
+      paint.color = Color.argb(140, 255, 255, 255)
+      canvas.drawCircle(cx, cy, r - 1f, paint)
+    }
+    text(r * 0.92f, heavy, if (kind == "extra") readableOn(bgc) else Color.WHITE, Paint.Align.CENTER)
+    canvas.drawText(c.optString("label"), cx, cy + r * 0.33f, paint)
+  }
+
+  /**
+   * A team's disc for the glass and grand designs: the gallery logo in its white circle
+   * when there is one, else the colour chip with the short name; either way the pale
+   * ring the demos draw around it.
+   */
+  private fun teamDisc(cx: Float, cy: Float, r: Float, colour: Int, short: String, logoPath: String?) {
+    val bmp = logoBitmap(logoPath)
+    if (bmp != null) drawLogo(bmp, cx, cy, r) else {
+      fill(colour)
+      canvas.drawCircle(cx, cy, r, paint)
+      text(r * 0.62f, heavy, readableOn(colour), Paint.Align.CENTER)
+      canvas.drawText(fit(short.uppercase(), r * 1.66f), cx, cy + r * 0.22f, paint)
+    }
+    paint.reset()
+    paint.isAntiAlias = true
+    paint.style = Paint.Style.STROKE
+    paint.strokeWidth = 3f
+    paint.color = Color.argb(217, 255, 255, 255)
+    canvas.drawCircle(cx, cy, r + 2f, paint)
+  }
+
+  /** Width of one strip fact ("CRR 8.00") drawn by drawFact at the given size. */
+  private fun factW(s: String, size: Float): Float {
+    text(size, heavy, Color.WHITE)
+    var w = paint.measureText(s.substringBefore(' ').uppercase())
+    if (s.contains(' ')) w += paint.measureText(" " + s.substringAfter(' '))
+    return w
+  }
+
+  /** One strip fact with its label pale and its value in the second colour. */
+  private fun drawFact(s: String, x: Float, y: Float, size: Float, labelC: Int, valueC: Int) {
+    val head = s.substringBefore(' ').uppercase()
+    text(size, heavy, labelC)
+    canvas.drawText(head, x, y, paint)
+    if (s.contains(' ')) {
+      val hw = paint.measureText(head)
+      text(size, heavy, valueC)
+      canvas.drawText(" " + s.substringAfter(' '), x + hw, y, paint)
+    }
   }
 
   /**
@@ -331,6 +436,488 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
       canvas.drawRect(centreX, y0 + barH, centreX + centreW, y0 + barH + stripH, paint)
       text(16f, heavy, readableOn(accent))
       canvas.drawText(fit(bugStrip, centreW - 28f), centreX + 14f, y0 + barH + stripH / 2 + 6f, paint)
+    }
+  }
+
+  /**
+   * Pro Bug: a compact bug at the bottom-left — the batting side's colour block with a
+   * slanted seam (short name, the big score, overs and the other side's name), a navy
+   * batters segment, the bowler and this over on deeper navy, a thin gold line on top
+   * and the rates as dark chips underneath. Flat — no gradients, no shadows.
+   */
+  private fun drawProBug(m: JSONObject) {
+    val p = m.optJSONObject("palette") ?: return
+    val bg = colorCss(p.optString("bg"), Color.rgb(16, 27, 58))
+    val accent = color(p.optString("accent"), Color.rgb(255, 201, 60))
+    val team = m.optJSONObject("team")
+    val teamColour = color(team?.optString("colour"), Color.RED)
+    val teamInk = readableOn(teamColour)
+    val strip = m.optJSONArray("strip")
+    val stripCount = strip?.length() ?: 0
+    val subH = if (stripCount > 0) 24f else 0f
+    val barH = 92f
+    val x0 = 36f
+    val y0 = H - 12f - subH - barH
+
+    val scoreText = m.optString("score").replace('-', '/')
+    val oversLine = "${m.optString("overs").substringBefore(" / ")} OV v ${(optStr(m, "opponentName") ?: m.optString("opponent")).uppercase()}"
+    text(30f, heavy, teamInk)
+    val shortW = paint.measureText((team?.optString("short") ?: "").uppercase())
+    text(40f, heavy, teamInk)
+    val scoreW = paint.measureText(scoreText)
+    text(13f, heavy, teamInk)
+    val oversW = paint.measureText(oversLine)
+    val teamW = 18f + shortW + 16f + max(scoreW, oversW) + 30f
+
+    // Batters segment width: the name column plus runs and balls at their drawn sizes.
+    val batters = m.optJSONArray("batters")
+    var nameW = 0f
+    for (i in 0 until (batters?.length() ?: 0)) {
+      val b = batters!!.getJSONObject(i)
+      text(20f, heavy, Color.WHITE)
+      nameW = max(nameW, paint.measureText(b.optString("name").uppercase()) + if (b.optBoolean("onStrike")) 14f else 0f)
+    }
+    val batW = max(252f, nameW + 90f)
+    // Bowler segment: the wider of the bowler row and the this-over row.
+    val bowler = m.optJSONObject("bowler")
+    val bowlerName = (bowler?.optString("name") ?: optStr(m, "opponentName") ?: "").uppercase()
+    val figures = bowler?.optString("figures") ?: ""
+    text(18f, heavy, Color.WHITE)
+    var bowlW = paint.measureText(bowlerName)
+    if (figures.isNotEmpty()) {
+      text(19f, heavy, accent)
+      bowlW += 14f + paint.measureText(figures)
+    }
+    text(12f, heavy, Color.WHITE)
+    val labelW = paint.measureText("THIS OVER")
+    val chips = m.optJSONArray("chips")
+    val n = chips?.length() ?: 0
+    val shown = min(n, 6)
+    bowlW = max(bowlW, labelW + 12f + shown * 30f)
+    bowlW = max(238f, bowlW + 30f)
+
+    val batX = x0 + teamW - 14f
+    val bowlX = batX + batW
+    val totalW = teamW - 14f + batW + bowlW
+
+    // Segments (the batters rect tucks under the team block's slanted edge).
+    fill(bg)
+    canvas.drawRect(batX, y0, bowlX, y0 + barH, paint)
+    fill(Color.rgb(11, 20, 46))
+    canvas.drawRect(bowlX, y0, x0 + totalW, y0 + barH, paint)
+    fill(teamColour)
+    canvas.drawPath(Path().apply {
+      moveTo(x0, y0)
+      lineTo(x0 + teamW, y0)
+      lineTo(x0 + teamW - 14f, y0 + barH)
+      lineTo(x0, y0 + barH)
+      close()
+    }, paint)
+    fill(accent)
+    canvas.drawRect(x0, y0, x0 + totalW, y0 + 3f, paint)
+    fill(Color.argb(36, 255, 255, 255))
+    canvas.drawRect(bowlX, y0, bowlX + 1.5f, y0 + barH, paint)
+
+    // Team block texts.
+    text(30f, heavy, teamInk)
+    canvas.drawText((team?.optString("short") ?: "").uppercase(), x0 + 18f, y0 + 58f, paint)
+    val sx = x0 + 18f + shortW + 16f
+    text(40f, heavy, teamInk)
+    canvas.drawText(scoreText, sx, y0 + 52f, paint)
+    text(13f, heavy, Color.argb(209, Color.red(teamInk), Color.green(teamInk), Color.blue(teamInk)))
+    canvas.drawText(oversLine, sx, y0 + 74f, paint)
+
+    // Batters.
+    val batRight = bowlX - 16f
+    for (i in 0 until (batters?.length() ?: 0)) {
+      val b = batters!!.getJSONObject(i)
+      val y = y0 + 38f + i * 30f
+      val onStrike = b.optBoolean("onStrike")
+      val balls = b.optInt("balls").toString()
+      text(15f, normal, color(p.optString("muted"), Color.LTGRAY), Paint.Align.RIGHT)
+      val bw = paint.measureText(balls)
+      canvas.drawText(balls, batRight, y, paint)
+      val runs = b.optInt("runs").toString()
+      text(21f, heavy, Color.WHITE, Paint.Align.RIGHT)
+      canvas.drawText(runs, batRight - 8f - bw, y, paint)
+      val figW = paint.measureText(runs) + bw + 14f
+      text(20f, if (onStrike) heavy else normal, if (onStrike) Color.WHITE else Color.rgb(199, 210, 228))
+      val nm = fit(b.optString("name").uppercase(), batW - figW - 24f)
+      canvas.drawText(nm, batX + 20f, y, paint)
+      if (onStrike) {
+        val nw = paint.measureText(nm)
+        text(20f, heavy, accent)
+        canvas.drawText("*", batX + 20f + nw + 4f, y, paint)
+      }
+    }
+
+    // Bowler + this over.
+    text(19f, heavy, accent, Paint.Align.RIGHT)
+    val figW2 = if (figures.isNotEmpty()) paint.measureText(figures) else 0f
+    if (figures.isNotEmpty()) canvas.drawText(figures, x0 + totalW - 14f, y0 + 36f, paint)
+    text(18f, heavy, Color.rgb(232, 238, 248))
+    canvas.drawText(fit(bowlerName, bowlW - 44f - figW2), bowlX + 16f, y0 + 36f, paint)
+    text(12f, heavy, Color.rgb(143, 163, 196))
+    canvas.drawText("THIS OVER", bowlX + 16f, y0 + 70f, paint)
+    var cx = bowlX + 16f + labelW + 12f + 12f
+    val from = max(0, n - shown)
+    for (i in from until n) {
+      ballDisc(chips!!.getJSONObject(i), cx, y0 + 66f, 12f, i == n - 1, Color.rgb(34, 51, 92), p)
+      cx += 30f
+    }
+
+    // Rate chips underneath.
+    if (stripCount > 0 && strip != null) {
+      var fx = x0
+      val sy = y0 + barH + 6f
+      for (i in 0 until min(3, stripCount)) {
+        val t = strip.getJSONObject(i).optString("text")
+        val wChip = factW(t, 13f) + 16f
+        fill(Color.argb(209, 10, 16, 34))
+        canvas.drawRoundRect(RectF(fx, sy, fx + wChip, sy + 18f), 3f, 3f, paint)
+        drawFact(t, fx + 8f, sy + 13.5f, 13f, Color.rgb(232, 238, 248), accent)
+        fx += wChip + 6f
+      }
+    }
+  }
+
+  /**
+   * Glass League: one full-width dark-glass bar, rounded, with ringed team discs, a
+   * huge score, the batters in the middle, the fielding side and the bowler on the
+   * right, and the rates and match title as pills along the bottom. FAISAL asked for
+   * it slimmer than the first demo, so the vertical padding is trimmed (10 at the top
+   * and bottom, the pills hugging the row above) while the content keeps its size.
+   * Flat — no gradients, no shadows.
+   */
+  private fun drawGlassLeague(m: JSONObject) {
+    val p = m.optJSONObject("palette") ?: return
+    val bg = colorCss(p.optString("bg"), Color.argb(199, 9, 15, 33))
+    val panel = colorCss(p.optString("panel"), Color.argb(23, 255, 255, 255))
+    val ink = color(p.optString("text"))
+    val muted = color(p.optString("muted"), Color.LTGRAY)
+    val accent = color(p.optString("accent"), Color.rgb(255, 201, 60))
+    val team = m.optJSONObject("team")
+    val teamColour = color(team?.optString("colour"), Color.RED)
+    val oppColour = color(m.optString("opponentColour"), Color.RED)
+    val strip = m.optJSONArray("strip")
+    val stripCount = strip?.length() ?: 0
+    val title = optStr(m, "title") ?: ""
+    val hasPills = stripCount > 0 || title.isNotBlank()
+
+    val padX = 30f
+    val padTop = 10f
+    val contentH = 96f
+    val pillsH = if (hasPills) 43f else 0f
+    val totalH = padTop + contentH + pillsH + 10f
+    val x0 = 28f
+    val w = W - 56f
+    val y0 = H - 30f - totalH
+    val top = y0 + padTop
+
+    fill(bg)
+    canvas.drawRoundRect(RectF(x0, y0, x0 + w, y0 + totalH), 18f, 18f, paint)
+    paint.reset()
+    paint.isAntiAlias = true
+    paint.style = Paint.Style.STROKE
+    paint.strokeWidth = 1f
+    paint.color = Color.argb(33, 255, 255, 255)
+    canvas.drawRoundRect(RectF(x0, y0, x0 + w, y0 + totalH), 18f, 18f, paint)
+
+    // Batting disc + name + huge score.
+    val cy = top + 48f
+    teamDisc(x0 + padX + 31f, cy, 31f, teamColour, team?.optString("short") ?: "", team?.optString("logo"))
+    val scoreX = x0 + padX + 62f + 20f
+    text(14f, heavy, Color.rgb(185, 199, 222))
+    paint.letterSpacing = 0.12f
+    canvas.drawText(fit((team?.optString("name") ?: "").uppercase(), 300f), scoreX, top + 22f, paint)
+    val scoreText = m.optString("score").replace('-', '/')
+    text(54f, heavy, ink)
+    canvas.drawText(scoreText, scoreX, top + 76f, paint)
+    val scoreW = paint.measureText(scoreText)
+    val oversPart = "${m.optString("overs").substringBefore(" / ")} ov"
+    text(20f, heavy, muted)
+    canvas.drawText(oversPart, scoreX + scoreW + 10f, top + 76f, paint)
+    val oversW = paint.measureText(oversPart)
+
+    // Batters.
+    val batters = m.optJSONArray("batters")
+    var nameW = 0f
+    var runsW = 0f
+    var ballsW = 0f
+    for (i in 0 until (batters?.length() ?: 0)) {
+      val b = batters!!.getJSONObject(i)
+      text(19f, heavy, Color.WHITE)
+      nameW = max(nameW, paint.measureText(b.optString("name").uppercase()) + if (b.optBoolean("onStrike")) 14f else 0f)
+      text(20f, heavy, Color.WHITE)
+      runsW = max(runsW, paint.measureText(b.optInt("runs").toString()))
+      text(14f, normal, Color.WHITE)
+      ballsW = max(ballsW, paint.measureText("(${b.optInt("balls")})"))
+    }
+    val batsX = scoreX + scoreW + oversW + 10f + 64f
+    val batsRight = batsX + nameW + 10f + runsW + 8f + ballsW
+    for (i in 0 until (batters?.length() ?: 0)) {
+      val b = batters!!.getJSONObject(i)
+      val y = top + 38f + i * 32f
+      val onStrike = b.optBoolean("onStrike")
+      text(14f, normal, Color.rgb(147, 166, 196), Paint.Align.RIGHT)
+      canvas.drawText("(${b.optInt("balls")})", batsRight, y, paint)
+      text(20f, heavy, Color.WHITE, Paint.Align.RIGHT)
+      canvas.drawText(b.optInt("runs").toString(), batsRight - ballsW - 8f, y, paint)
+      text(19f, if (onStrike) heavy else normal, if (onStrike) Color.WHITE else Color.rgb(199, 210, 228))
+      val nm = fit(b.optString("name").uppercase(), nameW)
+      canvas.drawText(nm, batsX, y, paint)
+      if (onStrike) {
+        val nw = paint.measureText(nm)
+        text(19f, heavy, accent)
+        canvas.drawText("*", batsX + nw + 4f, y, paint)
+      }
+    }
+
+    // Bowler block (right) — sized first so the fielding block can sit left of it.
+    val bowler = m.optJSONObject("bowler")
+    val bowlerName = (bowler?.optString("name") ?: optStr(m, "opponentName") ?: "").uppercase()
+    val figures = (bowler?.optString("figures") ?: "").replace(")", " ov)")
+    val chips = m.optJSONArray("chips")
+    val n = chips?.length() ?: 0
+    val shown = min(n, 6)
+    text(18f, heavy, Color.WHITE)
+    var bowlW = paint.measureText(bowlerName)
+    if (figures.isNotEmpty()) {
+      text(15f, heavy, accent)
+      bowlW = max(bowlW, paint.measureText(figures))
+    }
+    bowlW = max(bowlW, shown * 32f - 6f)
+    val bowlX = x0 + w - padX - bowlW
+    text(11f, heavy, Color.rgb(126, 146, 180))
+    paint.letterSpacing = 0.18f
+    canvas.drawText("BOWLING", bowlX, top + 11f, paint)
+    text(18f, heavy, Color.WHITE)
+    canvas.drawText(fit(bowlerName, bowlW), bowlX, top + 34f, paint)
+    if (figures.isNotEmpty()) {
+      text(15f, heavy, accent)
+      canvas.drawText(figures, bowlX, top + 55f, paint)
+    }
+    var cx = bowlX + 13f
+    val from = max(0, n - shown)
+    for (i in from until n) {
+      ballDisc(chips!!.getJSONObject(i), cx, top + 80f, 13f, i == n - 1, Color.argb(41, 255, 255, 255), p)
+      cx += 32f
+    }
+
+    // Fielding side: name + state right-aligned against its disc, left of the bowler.
+    val oppScore = optStr(m, "opponentScore")
+    val oppState = if (oppScore != null) "$oppScore (${optStr(m, "opponentOvers") ?: ""})" else "YET TO BAT"
+    val vsDiscX = bowlX - 56f - 23f
+    teamDisc(vsDiscX, cy, 23f, oppColour, m.optString("opponent"), m.optString("opponentLogo"))
+    text(15f, heavy, Color.rgb(185, 199, 222), Paint.Align.RIGHT)
+    paint.letterSpacing = 0.08f
+    canvas.drawText(fit((optStr(m, "opponentName") ?: "").uppercase(), vsDiscX - batsRight - 40f), vsDiscX - 14f, top + 42f, paint)
+    text(13f, heavy, Color.rgb(126, 146, 180), Paint.Align.RIGHT)
+    canvas.drawText(oppState, vsDiscX - 14f, top + 62f, paint)
+
+    // Pills along the bottom: the rates, then the match title outlined on the right.
+    if (hasPills) {
+      val divY = top + contentH + 8f
+      fill(Color.argb(26, 255, 255, 255))
+      canvas.drawRect(x0 + padX, divY, x0 + w - padX, divY + 1f, paint)
+      val py = divY + 8f
+      var fx = x0 + padX
+      if (strip != null) {
+        for (i in 0 until min(2, stripCount)) {
+          val t = strip.getJSONObject(i).optString("text")
+          val pw = factW(t, 13f) + 22f
+          fill(panel)
+          canvas.drawRoundRect(RectF(fx, py, fx + pw, py + 26f), 13f, 13f, paint)
+          drawFact(t, fx + 11f, py + 17.5f, 13f, Color.rgb(220, 230, 245), accent)
+          fx += pw + 8f
+        }
+      }
+      if (title.isNotBlank()) {
+        text(12.5f, heavy, muted)
+        val tw = min(paint.measureText(title.uppercase()), 320f)
+        val tx = x0 + w - padX - tw - 22f
+        paint.reset()
+        paint.isAntiAlias = true
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 1f
+        paint.color = Color.argb(41, 255, 255, 255)
+        canvas.drawRoundRect(RectF(tx, py, tx + tw + 22f, py + 26f), 13f, 13f, paint)
+        text(12.5f, heavy, muted)
+        canvas.drawText(fit(title.uppercase(), 320f), tx + 11f, py + 17f, paint)
+      }
+    }
+  }
+
+  /**
+   * Grand Broadcast: the full TV strap, edge to edge in two tiers — the match strip
+   * (both teams with their discs, the title and venue centred, a red rule under it)
+   * over the play tier (big score and overs, batters, bowler, this over, the rates).
+   * Flat — no gradients, no shadows.
+   */
+  private fun drawGrand(m: JSONObject) {
+    val p = m.optJSONObject("palette") ?: return
+    val bg = colorCss(p.optString("bg"), Color.rgb(13, 23, 48))
+    val panel = colorCss(p.optString("panel"), Color.rgb(19, 31, 66))
+    val ink = color(p.optString("text"))
+    val accent = color(p.optString("accent"), Color.rgb(255, 201, 60))
+    val team = m.optJSONObject("team")
+    val teamColour = color(team?.optString("colour"), Color.RED)
+    val oppColour = color(m.optString("opponentColour"), Color.RED)
+    val title = optStr(m, "title") ?: ""
+    val venue = optStr(m, "venue") ?: ""
+
+    val stripH = 62f
+    val playH = 82f
+    val y0 = H - (stripH + 3f + playH)
+    val w = W.toFloat()
+
+    // Match strip.
+    fill(bg)
+    canvas.drawRect(0f, y0, w, y0 + stripH, paint)
+    val scy = y0 + stripH / 2
+    teamDisc(54f, scy, 20f, teamColour, team?.optString("short") ?: "", team?.optString("logo"))
+    text(18f, heavy, ink)
+    canvas.drawText(fit((team?.optString("name") ?: "").uppercase(), 300f), 86f, y0 + 28f, paint)
+    val scoreText = m.optString("score").replace('-', '/')
+    text(17f, heavy, accent)
+    canvas.drawText(scoreText, 86f, y0 + 50f, paint)
+    val sw = paint.measureText(scoreText)
+    text(12.5f, heavy, Color.rgb(159, 176, 201))
+    canvas.drawText("(${m.optString("overs").substringBefore(" / ")} ov)", 86f + sw + 8f, y0 + 50f, paint)
+    if (title.isNotBlank()) {
+      text(17f, heavy, ink, Paint.Align.CENTER)
+      paint.letterSpacing = 0.22f
+      canvas.drawText(fit(title.uppercase(), 440f), w / 2, y0 + 30f, paint)
+    }
+    if (venue.isNotBlank()) {
+      text(12.5f, heavy, Color.rgb(143, 163, 196), Paint.Align.CENTER)
+      paint.letterSpacing = 0.12f
+      canvas.drawText(fit(venue.uppercase(), 440f), w / 2, y0 + 52f, paint)
+    }
+    val oppScore = optStr(m, "opponentScore")
+    val oppState = if (oppScore != null) "$oppScore (${optStr(m, "opponentOvers") ?: ""})" else "YET TO BAT"
+    teamDisc(w - 54f, scy, 20f, oppColour, m.optString("opponent"), m.optString("opponentLogo"))
+    text(18f, heavy, ink, Paint.Align.RIGHT)
+    canvas.drawText(fit((optStr(m, "opponentName") ?: "").uppercase(), 300f), w - 86f, y0 + 28f, paint)
+    text(12.5f, heavy, if (oppScore != null) accent else Color.rgb(143, 163, 196), Paint.Align.RIGHT)
+    canvas.drawText(oppState, w - 86f, y0 + 50f, paint)
+    fill(Color.rgb(209, 15, 37))
+    canvas.drawRect(0f, y0 + stripH, w, y0 + stripH + 3f, paint)
+
+    // Play tier.
+    val py = y0 + stripH + 3f
+    fill(panel)
+    canvas.drawRect(0f, py, w, py + playH, paint)
+    val cy = py + playH / 2
+    text(44f, heavy, ink)
+    canvas.drawText(scoreText, 34f, cy + 16f, paint)
+    val bigW = paint.measureText(scoreText)
+    val metaX = 34f + bigW + 18f
+    text(13f, heavy, Color.rgb(185, 199, 222))
+    canvas.drawText("OVERS", metaX, cy - 4f, paint)
+    text(15f, heavy, accent)
+    canvas.drawText(m.optString("overs"), metaX, cy + 16f, paint)
+    val metaW = paint.measureText(m.optString("overs"))
+    var divX = metaX + metaW + 24f
+    fill(Color.argb(36, 255, 255, 255))
+    canvas.drawRect(divX, py + 14f, divX + 1.5f, py + playH - 14f, paint)
+
+    // Batters.
+    val batters = m.optJSONArray("batters")
+    var nameW = 0f
+    var runsW = 0f
+    var ballsW = 0f
+    for (i in 0 until (batters?.length() ?: 0)) {
+      val b = batters!!.getJSONObject(i)
+      text(20f, heavy, Color.WHITE)
+      nameW = max(nameW, paint.measureText(b.optString("name").uppercase()) + if (b.optBoolean("onStrike")) 14f else 0f)
+      text(21f, heavy, Color.WHITE)
+      runsW = max(runsW, paint.measureText(b.optInt("runs").toString()))
+      text(15f, normal, Color.WHITE)
+      ballsW = max(ballsW, paint.measureText("(${b.optInt("balls")})"))
+    }
+    val batsX = divX + 24f
+    val batsRight = batsX + nameW + 10f + runsW + 8f + ballsW
+    for (i in 0 until (batters?.length() ?: 0)) {
+      val b = batters!!.getJSONObject(i)
+      val y = cy - 8f + i * 30f
+      val onStrike = b.optBoolean("onStrike")
+      text(15f, normal, Color.rgb(147, 166, 196), Paint.Align.RIGHT)
+      canvas.drawText("(${b.optInt("balls")})", batsRight, y, paint)
+      text(21f, heavy, Color.WHITE, Paint.Align.RIGHT)
+      canvas.drawText(b.optInt("runs").toString(), batsRight - ballsW - 8f, y, paint)
+      text(20f, if (onStrike) heavy else normal, if (onStrike) Color.WHITE else Color.rgb(199, 210, 228))
+      val nm = fit(b.optString("name").uppercase(), nameW)
+      canvas.drawText(nm, batsX, y, paint)
+      if (onStrike) {
+        val nw = paint.measureText(nm)
+        text(20f, heavy, accent)
+        canvas.drawText("*", batsX + nw + 4f, y, paint)
+      }
+    }
+    divX = batsRight + 24f
+    fill(Color.argb(36, 255, 255, 255))
+    canvas.drawRect(divX, py + 14f, divX + 1.5f, py + playH - 14f, paint)
+
+    // Bowler.
+    val bowler = m.optJSONObject("bowler")
+    val bowlerName = (bowler?.optString("name") ?: optStr(m, "opponentName") ?: "").uppercase()
+    val figures = bowler?.optString("figures") ?: ""
+    val bowlX = divX + 24f
+    text(11f, heavy, Color.rgb(126, 146, 180))
+    paint.letterSpacing = 0.18f
+    canvas.drawText("BOWLING", bowlX, py + 24f, paint)
+    text(19f, heavy, Color.WHITE)
+    canvas.drawText(fit(bowlerName, 210f), bowlX, py + 48f, paint)
+    if (figures.isNotEmpty()) {
+      text(16f, heavy, accent)
+      canvas.drawText(figures, bowlX, py + 70f, paint)
+    }
+
+    // This over + the rates, right-aligned.
+    text(11f, heavy, Color.rgb(126, 146, 180), Paint.Align.RIGHT)
+    paint.letterSpacing = 0.18f
+    canvas.drawText("THIS OVER", w - 34f, py + 24f, paint)
+    val chips = m.optJSONArray("chips")
+    val n = chips?.length() ?: 0
+    val shown = min(n, 6)
+    var cx = w - 34f - (shown * 32f - 6f) + 13f
+    val from = max(0, n - shown)
+    for (i in from until n) {
+      ballDisc(chips!!.getJSONObject(i), cx, py + 44f, 13f, i == n - 1, Color.rgb(34, 51, 92), p)
+      cx += 32f
+    }
+    val crr = optStr(m, "crr")
+    val pship = optStr(m, "partnership")
+    if (crr != null || pship != null) {
+      // "CRR 8.00 · P'SHIP 56 (34)": labels pale, values white, right-aligned as one line.
+      val parts = mutableListOf<Pair<String, Boolean>>()
+      if (crr != null) {
+        parts.add("CRR " to false)
+        parts.add(crr to true)
+      }
+      if (crr != null && pship != null) parts.add("  ·  " to false)
+      if (pship != null) {
+        parts.add("P'SHIP " to false)
+        parts.add(pship to true)
+      }
+      var total = 0f
+      for ((t, bold) in parts) {
+        text(14f, if (bold) heavy else normal, Color.WHITE)
+        total += paint.measureText(t)
+      }
+      var rx = w - 34f - total
+      for ((t, bold) in parts) {
+        text(14f, if (bold) heavy else normal, if (bold) Color.WHITE else Color.rgb(185, 199, 222))
+        canvas.drawText(t, rx, py + 72f, paint)
+        rx += paint.measureText(t)
+      }
+    } else {
+      val strip = m.optJSONArray("strip")
+      if ((strip?.length() ?: 0) > 0) {
+        text(14f, heavy, Color.rgb(185, 199, 222), Paint.Align.RIGHT)
+        canvas.drawText(fit(strip!!.getJSONObject(0).optString("text").uppercase(), 340f), w - 34f, py + 72f, paint)
+      }
     }
   }
 

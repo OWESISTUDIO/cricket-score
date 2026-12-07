@@ -13,6 +13,9 @@ export interface Chip {
   bg: string;
   fg: string;
   border: string | null;
+  /** What the ball was, so a layout can colour the ball its own way (the Pro Bug /
+   * Glass League / Grand balls are circles in fixed colours, not palette chips). */
+  kind: BallMark['kind'];
 }
 
 export interface ScoreModel {
@@ -21,10 +24,25 @@ export interface ScoreModel {
   corner: number;
   team: { short: string; name: string; colour: string; text: string; /** Gallery-picked local logo, or null: never a remote URL. */ logo: string | null };
   opponent: string;
+  /** The bowling side's full name, for the designs that spell both teams out. */
+  opponentName: string;
+  /** The bowling side's own innings score ("152/8") once they have batted, else null —
+   * the full-width designs show it where the demo says YET TO BAT. */
+  opponentScore: string | null;
+  /** The overs of that innings ("20.0"), when opponentScore is set. */
+  opponentOvers: string | null;
   /** The bowling side's team colour, for its badge on the TV bug. */
   opponentColour: string;
   /** The other side's gallery-picked local logo, or null. */
   opponentLogo: string | null;
+  /** The match's title ("City T20 Final") for the designs that carry it; '' when unset. */
+  title: string;
+  /** Where the match is played, when the creator named a ground (display-only). */
+  venue: string | null;
+  /** Current run rate as "8.00", once a legal ball has been bowled and the match is live. */
+  crr: string | null;
+  /** The standing partnership as "56 (34)", under the same conditions as crr. */
+  partnership: string | null;
   score: string;
   overs: string;
   batters: { name: string; runs: number; balls: number; onStrike: boolean }[];
@@ -59,22 +77,22 @@ export interface Moment {
 export function chipFor(b: BallMark, p: Palette): Chip {
   switch (b.kind) {
     case 'six':
-      return { label: b.label, bg: p.six, fg: readableOn(p.six), border: null };
+      return { label: b.label, bg: p.six, fg: readableOn(p.six), border: null, kind: b.kind };
     case 'four':
-      return { label: b.label, bg: p.four, fg: readableOn(p.four), border: null };
+      return { label: b.label, bg: p.four, fg: readableOn(p.four), border: null, kind: b.kind };
     case 'wicket':
-      return { label: b.label, bg: p.wicket, fg: readableOn(p.wicket), border: null };
+      return { label: b.label, bg: p.wicket, fg: readableOn(p.wicket), border: null, kind: b.kind };
     case 'extra':
-      return { label: b.label, bg: p.accent, fg: readableOn(p.accent), border: null };
+      return { label: b.label, bg: p.accent, fg: readableOn(p.accent), border: null, kind: b.kind };
     case 'dot':
       // Outlined, so a dot reads on light and dark designs alike.
-      return { label: '•', bg: 'transparent', fg: p.text, border: p.muted };
+      return { label: '•', bg: 'transparent', fg: p.text, border: p.muted, kind: b.kind };
     default:
-      return { label: b.label, bg: p.panel, fg: p.text, border: p.muted };
+      return { label: b.label, bg: p.panel, fg: p.text, border: p.muted, kind: b.kind };
   }
 }
 
-export function scoreModel(state: MatchState, designId: string, teamColours: [string, string]): ScoreModel {
+export function scoreModel(state: MatchState, designId: string, teamColours: [string, string], venue?: string | null): ScoreModel {
   const d = designById(designId);
   const p = d.palette;
   const inn = state.current;
@@ -88,6 +106,16 @@ export function scoreModel(state: MatchState, designId: string, teamColours: [st
   const recent: BallMark[] = inn.thisOver.length ? inn.thisOver : (inn.overs[inn.overs.length - 1] ?? []);
   const r = state.result;
   const strip = stripFor(state);
+  // The other side's own innings, once they have batted (the full-width designs show it
+  // where the first innings says YET TO BAT). It is never the current innings: the current
+  // one belongs to the batting side.
+  const oppInn = state.innings.find((i) => i.batting === (inn.batting === 0 ? 1 : 0));
+  // The rates as single facts (the strip carries the same numbers as text): the Pro Bug's
+  // chips and the Grand's rates line read them directly. Nothing before the first legal
+  // ball, and nothing once the match has a result (the result line takes over).
+  const bpo = state.setup.rules.ballsPerOver;
+  const lastWicket = inn.fallOfWickets[inn.fallOfWickets.length - 1];
+  const live = !r && inn.legalBalls > 0;
 
   return {
     palette: p,
@@ -95,8 +123,15 @@ export function scoreModel(state: MatchState, designId: string, teamColours: [st
     corner: d.shape === 'pill' ? 999 : d.shape === 'soft' ? 14 : 3,
     team: { short: bat.short, name: bat.name, colour, text: readableOn(colour), logo: sanitizeLogoUrl(bat.logoUrl) ?? null },
     opponent: bowl.short,
+    opponentName: bowl.name,
+    opponentScore: oppInn ? `${String(oppInn.runs)}/${String(oppInn.wickets)}` : null,
+    opponentOvers: oppInn ? oversText(oppInn.legalBalls, bpo) : null,
     opponentColour: teamColours[inn.batting === 0 ? 1 : 0],
     opponentLogo: sanitizeLogoUrl(bowl.logoUrl) ?? null,
+    title: state.setup.title,
+    venue: venue ?? null,
+    crr: live ? rate(inn.runs, inn.legalBalls, bpo) : null,
+    partnership: live ? `${String(inn.runs - (lastWicket?.runs ?? 0))} (${String(inn.legalBalls - (lastWicket?.balls ?? 0))})` : null,
     score: `${String(inn.runs)}-${String(inn.wickets)}`,
     overs: `${oversText(inn.legalBalls, state.setup.rules.ballsPerOver)} / ${String(state.setup.overs)}`,
     batters: [inn.striker, inn.nonStriker]
