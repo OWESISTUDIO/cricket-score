@@ -27,7 +27,7 @@ class CameraFeedView(context: Context, appContext: AppContext) : ExpoView(contex
   private val textureView = TextureView(context).apply {
     layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
   }
-  private val sender = CameraFeedSender(context, object : CameraFeedSender.Callbacks {
+  private val sender: CameraFeedSender = CameraFeedSender(context, object : CameraFeedSender.Callbacks {
     override fun onStatus(state: String, message: String?) {
       main.post { onFeedStatus(mapOf("state" to state, "message" to message)) }
       if (state == "preview") {

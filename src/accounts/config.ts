@@ -4,7 +4,7 @@
  * Both apps are in testing mode: only listed test users can connect until they are verified.
  */
 export const GOOGLE = {
-  androidClientId: '849339393601-dciithrbjtujbv7c1n7cmpu46ni7u17j.apps.googleusercontent.com',
+  androidClientId: '849339393601-jnalv5lrm3v7fof40uckonjtfbbnv8ve.apps.googleusercontent.com',
   webClientId: '849339393601-mn5tnddav0nv87t368vm01tv78i51v76.apps.googleusercontent.com',
   /** Create, start and end live broadcasts on the signed-in channel. */
   scopes: ['https://www.googleapis.com/auth/youtube'],
