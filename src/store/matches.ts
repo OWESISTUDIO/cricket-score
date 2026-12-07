@@ -2,13 +2,16 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
 import { oversText, problemWith, replay } from '@/engine/replay';
 import { rosterChangeProblem } from '@/engine/roster';
-import type { MatchEvent, MatchSetup, MatchState } from '@/engine/types';
+import { battingFirstAfter } from '@/engine/summary';
+import type { MatchEvent, MatchSetup, MatchState, Toss } from '@/engine/types';
 import { LivePublisher, newLiveCode, type LiveSnapshot, type PublicCard } from '@/live/sync';
 import { getLiveAngle } from '@/live/cameraAngles';
 import { newUid } from '@/live/random';
 import { helperRoleFor, type OwnerRole } from '@/team/protocol';
 import { sanitizeSetupLogos, sanitizedSetup } from '@/team/teamLogo';
 import type { Recording } from '@/engine/clips';
+import { recordingPaths } from '@/engine/storage';
+import { deleteJoinedVideos, deleteVideoFiles } from './videoFiles';
 
 /**
  * Matches live on the phone first: the app tries to save every ball as it is recorded, so a
@@ -370,6 +373,20 @@ export async function undo(id: string): Promise<void> {
   });
 }
 
+/**
+ * Records the toss on a match: who won it, what they chose, and — from the two —
+ * who bats first. Only the first recording counts; a toss already on the setup
+ * (or a match that has vanished) is left exactly as it is.
+ */
+export async function recordToss(id: string, toss: Toss): Promise<void> {
+  return enqueue(async () => {
+    const m = matches.get(id);
+    if (!m || m.setup.toss) return;
+    const setup: MatchSetup = { ...m.setup, toss, battingFirst: battingFirstAfter(toss) };
+    await save({ ...m, setup, updatedAt: Math.max(Date.now(), m.updatedAt + 1) });
+  });
+}
+
 export async function updateLook(id: string, look: Partial<Pick<StoredMatch, 'designId' | 'teamColours'>>): Promise<void> {
   return enqueue(async () => {
     const m = matches.get(id);
@@ -535,7 +552,8 @@ export async function deleteMatch(id: string): Promise<void> {
   // The live code is needed to clear the broker after the record is gone — and the
   // publisher is in-memory only: a finished match (broadcast already retired it) or any
   // match after an app restart has no publisher left, so one is created just for the clear.
-  const liveCode = matches.get(id)?.liveCode;
+  const victim = matches.get(id);
+  const liveCode = victim?.liveCode;
   matches.delete(id);
   // Clear both retained copies before closing: the public card and the live snapshot itself.
   // Clearing only the card left a deleted match's whole scoreboard viewable by its live code.
@@ -554,6 +572,31 @@ export async function deleteMatch(id: string): Promise<void> {
   emit();
   await AsyncStorage.removeItem(keyFor(id));
   await AsyncStorage.setItem(INDEX_KEY, JSON.stringify([...matches.keys()]));
+  // The recording files go with the record. Leaving them behind filled phones with
+  // gigabytes of video for matches that no longer exist (the 60 GB phone). Best-effort
+  // per file, and only files under this app's own directories are touched. Any joined
+  // whole-match video the Videos screen cached for it goes too.
+  if (victim) {
+    await deleteVideoFiles(recordingPaths(victim));
+    await deleteJoinedVideos(id);
+  }
+}
+
+/**
+ * Deletes a match's recording files and forgets the recordings; the match itself —
+ * scorecard, result, everything that was scored — stays exactly as it is. Highlights
+ * and replays for it then behave like a match that was never recorded (every reader
+ * already works from `recordings ?? []`). The Settings storage screen's way of
+ * freeing space without losing a single score.
+ */
+export async function clearMatchRecordings(id: string): Promise<void> {
+  return enqueue(async () => {
+    const m = matches.get(id);
+    if (!m || !(m.recordings?.length)) return;
+    await deleteVideoFiles(recordingPaths(m));
+    await deleteJoinedVideos(id);
+    await save({ ...m, recordings: [], updatedAt: Math.max(Date.now(), m.updatedAt + 1) });
+  });
 }
 
 /**

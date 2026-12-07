@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { Alert, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { scoreModel } from '@/design/scoreModel';
 import { oversText } from '@/engine/replay';
+import { tossPending } from '@/engine/toss';
 import type { MatchState } from '@/engine/types';
 import { deleteMatch, startMatch, stateOf, type StoredMatch } from '@/store/matches';
 import { TeamDot } from '@/ui/kit';
@@ -183,7 +184,7 @@ export function ScheduledCard({ m, onLongPress, selected }: { m: StoredMatch; on
   // have none stored, so they show the day they were created — never an invented one.
   const when = new Date(m.scheduledDay ?? m.createdAt);
   return (
-    <Squish accessibilityRole="button" accessibilityLabel={`${m.setup.teams[0].name} vs ${m.setup.teams[1].name}, scheduled`} onPress={() => { void startMatch(m.setup.id); router.push(`/match/${m.setup.id}`); }} {...(onLongPress ? { onLongPress } : {})} scaleTo={0.98} style={{ backgroundColor: c.surface, borderWidth: selected ? 2 : 1, borderColor: selected ? '#FFC93C' : c.line, borderRadius: 20, overflow: 'hidden', shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 3 }}>
+    <Squish accessibilityRole="button" accessibilityLabel={`${m.setup.teams[0].name} vs ${m.setup.teams[1].name}, scheduled`} onPress={() => { void startMatch(m.setup.id); router.push(tossPending(m.setup, m.startedAt, m.events.length) ? `/toss/${m.setup.id}` : `/match/${m.setup.id}`); }} {...(onLongPress ? { onLongPress } : {})} scaleTo={0.98} style={{ backgroundColor: c.surface, borderWidth: selected ? 2 : 1, borderColor: selected ? '#FFC93C' : c.line, borderRadius: 20, overflow: 'hidden', shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 3 }}>
       <LinearGradient colors={[m.teamColours[0], m.teamColours[1]]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ height: 5 }} />
       <View style={{ padding: space(4), gap: space(2) }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
