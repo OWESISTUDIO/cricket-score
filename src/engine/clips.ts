@@ -31,6 +31,14 @@ export interface Moment {
 /** Whether a moment falls inside one of the recordings. */
 export const recorded = (m: Moment, recordings: readonly Recording[]) => recordings.some((r) => m.at >= r.start && m.at <= (r.end ?? Number.POSITIVE_INFINITY));
 
+/**
+ * Whether a moment's only recording is a piece still being written (no `end` yet). It is being
+ * recorded, but nothing can be cut from it until that piece closes — the file has no index
+ * until the recorder stops — so the cutter must skip it rather than choke on it.
+ */
+export const inOpenPiece = (m: Moment, recordings: readonly Recording[]) =>
+  !recordings.some((r) => r.end != null && m.at >= r.start && m.at <= r.end) && recordings.some((r) => r.end == null && m.at >= r.start);
+
 /** The 4s, 6s and wickets that have a time (balls scored on this phone). */
 export function moments(setup: MatchSetup, events: readonly MatchEvent[], times: readonly number[] | undefined, kinds: readonly MomentKind[] = ['six', 'four', 'wicket']): Moment[] {
   if (!times?.length) return [];
@@ -67,11 +75,14 @@ export const AFTER_MS = 4000;
 /**
  * Which pieces to cut from which recording: each moment becomes [at - before, at + after] in
  * that recording's own time, overlapping pieces are joined, and recordings with nothing are left out.
+ * A recording still being written (no `end`) is never in the plan: its file has no index until
+ * the recorder stops, so the cutter would fail on it. Those moments wait for the piece to close.
  */
 export function cutPlan(list: readonly Moment[], recordings: readonly Recording[], before = BEFORE_MS, after = AFTER_MS): { path: string; segments: [number, number][] }[] {
   const out: { path: string; segments: [number, number][] }[] = [];
   for (const r of recordings) {
-    const end = r.end ?? Number.POSITIVE_INFINITY;
+    if (r.end == null) continue;
+    const end = r.end;
     const raw = list
       .filter((m) => m.at >= r.start && m.at <= end)
       .map((m) => [Math.max(0, m.at - r.start - before), Math.min(m.at - r.start + after, end - r.start)] as [number, number])

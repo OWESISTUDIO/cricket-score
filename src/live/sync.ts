@@ -21,6 +21,8 @@ export interface LiveSnapshot {
   updatedAt: number;
   /** When a second phone is joined, what that phone does ('score' or 'camera'). */
   helper?: 'score' | 'camera';
+  /** Which camera angle is live (1 = main camera, 2 = second camera), when two are joined. */
+  angle?: 1 | 2;
   /** Where the match is live on video (YouTube, Facebook), when it is. */
   watch?: [string, string];
 }
@@ -269,6 +271,7 @@ function isEvent(x: unknown): boolean {
       return x.reason === 'declared' || x.reason === 'abandoned';
     case 'ball':
       if (!isIntIn(x.runs, 0, 100)) return false;
+      if (x.speedKmh !== undefined && !isIntIn(x.speedKmh, 40, 200)) return false;
       if (x.extra !== undefined && (!isStr(x.extra) || !EXTRAS.has(x.extra))) return false;
       if (x.noBallRunsFrom !== undefined && x.noBallRunsFrom !== 'bat' && x.noBallRunsFrom !== 'bye' && x.noBallRunsFrom !== 'legbye') return false;
       if (x.boundary !== undefined && typeof x.boundary !== 'boolean') return false;
@@ -298,6 +301,7 @@ export function isSnapshot(value: unknown): value is LiveSnapshot {
   if (!isStr(v.designId) || v.designId.length > 64) return false;
   if (!Array.isArray(v.teamColours) || v.teamColours.length !== 2 || !v.teamColours.every((c) => isStr(c))) return false;
   if (v.helper !== undefined && v.helper !== 'score' && v.helper !== 'camera') return false;
+  if (v.angle !== undefined && v.angle !== 1 && v.angle !== 2) return false;
   // Viewers open these links from the live screen, so the same allowlist as cards applies.
   if (v.watch !== undefined && !isWatchLinks(v.watch)) return false;
   return true;

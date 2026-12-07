@@ -212,7 +212,126 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
   }
 
   private fun drawBar(m: JSONObject) {
-    if (tall) drawTall(m) else drawWide(m)
+    if (m.optString("layout") == "tvbug" && !tall) drawTvBug(m)
+    else if (tall) drawTall(m) else drawWide(m)
+  }
+
+  /**
+   * TV score bug: a white bar, round batting badge left and bowling badge right, the two
+   * batters, a black centre block (team v team, the big score, the overs — no powerplay
+   * marker) with the orange line under it for the chase, the rates, or the result. The
+   * bowler's figures drop their brackets ("0-9 1.3"), and the batters show runs and balls
+   * with no brackets, as in the photo. Coordinates are the 1280×720 wide frame.
+   */
+  private fun drawTvBug(m: JSONObject) {
+    val p = m.optJSONObject("palette") ?: return
+    val bg = color(p.optString("bg"), Color.WHITE)
+    val ink = color(p.optString("text"), Color.BLACK)
+    val muted = color(p.optString("muted"), Color.GRAY)
+    val accent = color(p.optString("accent"), Color.rgb(255, 122, 0))
+    val bugStrip = m.optString("bugStrip", "")
+    val stripH = if (bugStrip.isNotBlank()) 30f else 0f
+    val corner = min(m.optDouble("corner", 8.0).toFloat(), 8f)
+
+    val barH = 84f
+    val x0 = 40f
+    val w = W - 80f
+    val y0 = H - 28f - stripH - barH
+    val bar = RectF(x0, y0, x0 + w, y0 + barH)
+
+    fill(bg)
+    paint.setShadowLayer(22f, 0f, 4f, Color.argb(115, 0, 0, 0))
+    canvas.drawRoundRect(bar, corner, corner, paint)
+    paint.clearShadowLayer()
+    canvas.save()
+    canvas.clipPath(Path().apply { addRoundRect(bar, corner, corner, Path.Direction.CW) })
+
+    val team = m.optJSONObject("team")
+    val teamColour = color(team?.optString("colour"), Color.RED)
+    val oppColour = color(m.optString("opponentColour"), Color.RED)
+
+    // Round badges at each end: short code over BATTING / BOWLING.
+    fun badge(cx: Float, colour: Int, short: String, label: String) {
+      fill(colour)
+      canvas.drawCircle(cx, y0 + barH / 2, 40f, paint)
+      val badgeInk = readableOn(colour)
+      text(26f, heavy, badgeInk, Paint.Align.CENTER)
+      canvas.drawText(short.uppercase(), cx, y0 + barH / 2 - 6f, paint)
+      text(11f, heavy, badgeInk, Paint.Align.CENTER)
+      canvas.drawText(label, cx, y0 + barH / 2 + 18f, paint)
+    }
+    badge(x0 + 46f, teamColour, team?.optString("short") ?: "", "BATTING")
+
+    // Batters: striker marked ›, name, runs and balls with no brackets.
+    val centreW = 360f
+    val centreX = x0 + (w - centreW) / 2
+    val batX = x0 + 96f
+    val batW = centreX - batX - 10f
+    val batters = m.optJSONArray("batters")
+    for (i in 0 until (batters?.length() ?: 0)) {
+      val b = batters!!.getJSONObject(i)
+      val y = y0 + 34f + i * 30f
+      val onStrike = b.optBoolean("onStrike")
+      if (onStrike) {
+        text(22f, heavy, accent)
+        canvas.drawText("›", batX, y, paint)
+      }
+      val balls = b.optInt("balls").toString()
+      text(18f, normal, muted, Paint.Align.RIGHT)
+      val ballsW = paint.measureText(balls)
+      canvas.drawText(balls, batX + batW - 6f, y, paint)
+      val runs = b.optInt("runs").toString()
+      text(24f, heavy, ink, Paint.Align.RIGHT)
+      canvas.drawText(runs, batX + batW - 12f - ballsW, y, paint)
+      val figW = paint.measureText(runs) + ballsW + 10f
+      text(22f, if (onStrike) heavy else normal, ink)
+      canvas.drawText(fit(b.optString("name").uppercase(), batW - figW - 36f), batX + 22f, y, paint)
+    }
+
+    // Black centre block: team v team, the big score, the overs.
+    fill(Color.rgb(17, 19, 24))
+    canvas.drawRect(centreX, y0, centreX + centreW, y0 + barH, paint)
+    text(15f, heavy, Color.rgb(185, 190, 201))
+    canvas.drawText("${(team?.optString("short") ?: "").uppercase()} v ${m.optString("opponent").uppercase()}", centreX + 16f, y0 + 24f, paint)
+    text(46f, heavy, Color.WHITE)
+    canvas.drawText(m.optString("score"), centreX + 16f, y0 + 62f, paint)
+    text(22f, heavy, Color.WHITE, Paint.Align.RIGHT)
+    canvas.drawText(m.optString("overs").substringBefore(" / "), centreX + centreW - 16f, y0 + 62f, paint)
+
+    // Bowler + this over, right of the centre block.
+    val bx = centreX + centreW + 18f
+    val bowler = m.optJSONObject("bowler")
+    val bowlerName = (if (bowler != null) bowler.optString("name") else m.optString("opponent")).uppercase()
+    val figures = (bowler?.optString("figures") ?: "").replace("(", "").replace(")", "")
+    text(19f, heavy, accent)
+    val figW = if (figures.isNotEmpty()) paint.measureText(figures) + 10f else 0f
+    text(19f, heavy, ink)
+    val shown = fit(bowlerName, w - (bx - x0) - 110f - figW)
+    canvas.drawText(shown, bx, y0 + 30f, paint)
+    if (figures.isNotEmpty()) {
+      val nameW = paint.measureText(shown)
+      text(19f, heavy, accent)
+      canvas.drawText(figures, bx + nameW + 10f, y0 + 30f, paint)
+    }
+    var cx = bx
+    val chips = m.optJSONArray("chips")
+    val n = chips?.length() ?: 0
+    val from = max(0, n - 6)
+    for (i in from until n) {
+      val size = if (i == n - 1) 32f else 30f
+      cx += chip(chips!!.getJSONObject(i), cx, y0 + 44f - (size - 30f) / 2f, size) + 6f
+    }
+
+    badge(x0 + w - 46f, oppColour, m.optString("opponent"), "BOWLING")
+    canvas.restore()
+
+    // Orange line under the centre block only, hanging below the bar like the photo.
+    if (bugStrip.isNotBlank()) {
+      fill(accent)
+      canvas.drawRect(centreX, y0 + barH, centreX + centreW, y0 + barH + stripH, paint)
+      text(16f, heavy, readableOn(accent))
+      canvas.drawText(fit(bugStrip, centreW - 28f), centreX + 14f, y0 + barH + stripH / 2 + 6f, paint)
+    }
   }
 
   /** Upright stream (720 wide): team + score + this over on top, batters and bowler below, strip under. */

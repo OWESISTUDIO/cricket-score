@@ -24,8 +24,37 @@ class LiveStudioModule : Module() {
       )
     }
 
+    // Motion samples out of the last windowMs of a replay clip, every stepMs, for
+    // automatic ball-speed detection (BallSpeedDetect.kt). Returns a JSON string.
+    AsyncFunction("sampleMotion") { path: String, windowMs: Double, stepMs: Double ->
+      BallSpeedDetect.sampleMotion(path, windowMs.toLong(), stepMs.toLong())
+    }
+
+    // This phone's LAN address (WiFi or hotspot), for the second camera's feed.
+    // Null when there is no local network — on mobile data alone the two camera
+    // phones cannot reach each other, so two angles do not work.
+    AsyncFunction("getLanAddress") {
+      var found: String? = null
+      try {
+        val interfaces = java.net.NetworkInterface.getNetworkInterfaces()
+        while (interfaces.hasMoreElements()) {
+          val nic = interfaces.nextElement()
+          if (!nic.isUp || nic.isLoopback) continue
+          for (address in nic.inetAddresses) {
+            if (address is java.net.Inet4Address && address.isSiteLocalAddress) {
+              // Prefer the WiFi interface (wlan0 / the hotspot's ap0) over others.
+              if (nic.name.startsWith("wlan") || nic.name.startsWith("ap")) return@AsyncFunction address.hostAddress
+              if (found == null) found = address.hostAddress
+            }
+          }
+        }
+      } catch (_: Exception) {
+      }
+      found
+    }
+
     View(LiveStudioView::class) {
-      Events("onStatus", "onZoom", "onExposure", "onRecord", "onReplay", "onAdVideo")
+      Events("onStatus", "onZoom", "onExposure", "onRecord", "onReplay", "onAdVideo", "onFeed")
 
       Prop("urls") { view: LiveStudioView, urls: List<String>? -> view.setUrls(urls ?: emptyList()) }
       Prop("resumeBreak") { view: LiveStudioView, on: Boolean? -> view.setResumeBreak(on == true) }
@@ -46,8 +75,22 @@ class LiveStudioModule : Module() {
       Prop("focusAt") { view: LiveStudioView, f: String? -> view.setFocusAt(f ?: "") }
       Prop("adVideo") { view: LiveStudioView, v: String? -> view.setAdVideo(v ?: "") }
       Prop("celebration") { view: LiveStudioView, json: String? -> view.setCelebration(json) }
+      /** JSON {port}: listen on the LAN for the second camera's feed (main camera). */
+      Prop("feedListen") { view: LiveStudioView, json: String? -> view.setFeedListen(json ?: "") }
+      /** "1|id" / "2|id": which camera angle is live (a new id applies it once). */
+      Prop("angle") { view: LiveStudioView, v: String? -> view.setAngle(v ?: "") }
 
       OnViewDestroys { view: LiveStudioView -> view.release() }
+    }
+
+    View(CameraFeedView::class) {
+      Events("onFeedStatus")
+
+      Prop("host") { view: CameraFeedView, host: String? -> view.setHost(host ?: "") }
+      Prop("port") { view: CameraFeedView, port: Int? -> view.setPort(port ?: FEED_PORT) }
+      Prop("sending") { view: CameraFeedView, on: Boolean? -> view.setSending(on == true) }
+
+      OnViewDestroys { view: CameraFeedView -> view.release() }
     }
   }
 }

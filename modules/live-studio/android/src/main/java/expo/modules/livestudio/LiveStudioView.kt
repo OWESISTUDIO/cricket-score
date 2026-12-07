@@ -44,6 +44,7 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   private val onRecord by EventDispatcher<Map<String, Any?>>()
 
   private val onReplay by EventDispatcher<Map<String, Any?>>()
+  private val onFeed by EventDispatcher<Map<String, Any?>>()
 
   /*
    * Recording: the match (with the scoreboard) goes to the phone while live, or on its own with
@@ -199,6 +200,10 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
       onReplay(mapOf("state" to "failed", "message" to "Start recording (Live or Record) to show a replay."))
       return
     }
+    // A sponsor ad never sits on top of a replay: end any showing ad now. Ending with notify
+    // clears it in the scorer UI too, and the blank ad prop that follows clears lastAdVideoId,
+    // so the same ad can be picked again once the replay ends. Nothing restarts it by itself.
+    if (adVideoFilter != null || lastAdVideoId.isNotEmpty()) endAdVideo()
     replayBusy = true
     replayGeneration++
     onReplay(mapOf("state" to "preparing"))
@@ -213,16 +218,46 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   }
   private var replayBusy = false
 
+  /** The replay window with every ad interval cut out. An interval still open when the replay
+   *  is cut counts as running to the end of the window. */
+  private fun withoutAds(start: Long, end: Long): List<Pair<Long, Long>> {
+    var out = listOf(Pair(start, end))
+    val intervals = synchronized(adIntervals) { adIntervals.toList() } +
+      (if (adIntervalStart > 0) listOf(Pair(adIntervalStart, end)) else emptyList())
+    for ((a, b) in intervals.sortedBy { it.first }) {
+      val next = ArrayList<Pair<Long, Long>>()
+      for ((s, e) in out) {
+        if (b <= s || a >= e) {
+          next.add(Pair(s, e))
+          continue
+        }
+        if (a > s) next.add(Pair(s, a))
+        if (b < e) next.add(Pair(b, e))
+      }
+      out = next
+      if (out.isEmpty()) break
+    }
+    return out.filter { it.second - it.first > 300 }
+  }
+
   private fun cutAndPlay(seconds: Int, generation: Int) {
     try {
       val piece = lastPiece ?: throw IllegalStateException("no recording")
       val end = if (replayEndAt in (piece.second - 60_000)..piece.third) replayEndAt - 400 else piece.third
       val start = end - seconds * 1000L
+      // An ad showing live is baked into the recording, so the replay is cut around it;
+      // if the whole moment was an ad, fail cleanly instead of showing one.
+      val clean = withoutAds(start, end)
+      if (clean.isEmpty()) throw IllegalStateException("That moment was covered by a sponsor ad")
       val parts = ArrayList<Pair<String, List<Pair<Long, Long>>>>()
       for (p in listOfNotNull(previousPiece, piece)) {
-        val a = maxOf(start, p.second)
-        val b = minOf(end, p.third)
-        if (b - a > 300) parts.add(Pair(p.first, listOf(Pair(a - p.second, b - p.second))))
+        val ranges = ArrayList<Pair<Long, Long>>()
+        for ((cs, ce) in clean) {
+          val a = maxOf(cs, p.second)
+          val b = minOf(ce, p.third)
+          if (b - a > 300) ranges.add(Pair(a - p.second, b - p.second))
+        }
+        if (ranges.isNotEmpty()) parts.add(Pair(p.first, ranges))
       }
       if (parts.isEmpty()) throw IllegalStateException("nothing recorded for that moment")
       val out = java.io.File(context.cacheDir, "replay-${System.currentTimeMillis()}.mp4").absolutePath
@@ -252,6 +287,12 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   }
 
   private fun startReplayVideo(path: String, generation: Int) {
+    // A replay covers the picture: hide the second angle while it plays (it is
+    // drawn at the same level), and bring it back when the replay ends.
+    if (feedFilter?.alpha == 1f) {
+      feedFilter?.alpha = 0f
+      restoreFeedAfterReplay = true
+    }
     try {
       val filter = SurfaceFilterRender(object : SurfaceFilterRender.SurfaceReadyCallback {
         override fun surfaceReady(texture: SurfaceTexture) {
@@ -276,7 +317,13 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
             player.prepare()
             if (replaySlow) player.playbackParams = PlaybackParams().setSpeed(0.5f)
             player.start()
-            onReplay(mapOf("state" to "playing"))
+            // The replay's own recorded sound goes into the stream the same way an ad's does,
+            // except in slow motion: the picture runs at half speed and file audio at full speed
+            // would finish early and out of sync, so slow replays stay silent as before.
+            if (!replaySlow && fileAudio.start(path)) applyMic()
+            // The clip path goes to JS with the event so the camera phone can run
+            // automatic ball-speed detection on the delivery it just replayed.
+            onReplay(mapOf("state" to "playing", "path" to path))
           } catch (e: Exception) {
             endReplay()
             onReplay(mapOf("state" to "failed", "message" to (e.message ?: "")))
@@ -301,6 +348,10 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     } catch (_: Exception) {
     }
     replayPlayer = null
+    fileAudio.stop()
+    applyMic()
+    if (restoreFeedAfterReplay && feedAngle == 2 && feedConnected) feedFilter?.alpha = 1f
+    restoreFeedAfterReplay = false
     replayFilter?.let {
       try {
         camera.getGlInterface().removeFilter(it)
@@ -319,6 +370,175 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   private var adBackdrop: ImageObjectFilterRender? = null
   private var adVideoGeneration = 0
   private var lastAdVideoId = ""
+  /** A sponsor ad's or replay's own sound, decoded and fed into the stream (see FileAudioFeed). */
+  private val fileAudio = FileAudioFeed()
+  /** Wall-clock intervals (ms) when an ad video was showing live; replays cut from the recording skip these. */
+  private val adIntervals = ArrayList<Pair<Long, Long>>()
+  /** Written on the main thread, read when a replay is cut on a worker thread. */
+  @Volatile
+  private var adIntervalStart = -1L
+
+  /* ---- second camera angle ---------------------------------------------------------------
+   * The second phone sends its camera to this phone over the LAN (CameraFeedReceiver);
+   * the decoded picture is drawn by a GL filter under the scoreboard, and switching
+   * angles only flips that filter's alpha — the encoder and the RTMP connections
+   * never stop, so viewers see one smooth stream. Sound always stays on this
+   * phone's microphone. If the feed dies while it is live, the stream falls back
+   * to this camera by itself: viewers never see a black or frozen picture.
+   */
+  private var feedReceiver: CameraFeedReceiver? = null
+  private var feedFilter: SurfaceFilterRender? = null
+  private var feedListenPort = 0
+  private var feedAngle = 1
+  private var feedConnected = false
+  private var feedWidth = 0
+  private var feedHeight = 0
+  private var feedRotation = 0
+  private var feedAngleAsk = ""
+  private var pendingAngle2 = false
+  private var restoreFeedAfterReplay = false
+  private var lastFeedStatsAt = 0L
+
+  /** "1|id" / "2|id" from the app: which camera angle is live (a new id applies it once). */
+  fun setAngle(value: String) {
+    if (value == feedAngleAsk) return
+    feedAngleAsk = value
+    val angle = value.substringBefore('|').toIntOrNull() ?: return
+    if (angle != 1 && angle != 2) return
+    if (angle == 2) {
+      if (feedConnected) {
+        applyFeedAngle(2)
+      } else {
+        // The feed is not here yet: remember the ask and switch when it arrives.
+        pendingAngle2 = true
+        onFeed(mapOf("state" to "failed", "angle" to 1, "message" to "Camera 2 is not connected yet"))
+      }
+      return
+    }
+    pendingAngle2 = false
+    applyFeedAngle(1)
+  }
+
+  private fun applyFeedAngle(angle: Int) {
+    feedAngle = angle
+    feedFilter?.alpha = if (angle == 2 && feedConnected) 1f else 0f
+    onFeed(mapOf("state" to "angle", "angle" to angle))
+  }
+
+  /** JSON {port}: listen on the LAN for the second camera's feed (main camera only). */
+  fun setFeedListen(json: String) {
+    val port = try {
+      JSONObject(json).optInt("port", 0)
+    } catch (_: Exception) {
+      0
+    }
+    if (port == feedListenPort) return
+    feedListenPort = port
+    stopFeedReceiver()
+    if (port <= 0) return
+    val receiver = CameraFeedReceiver(object : CameraFeedReceiver.Callbacks {
+      override fun onFeedConnected(width: Int, height: Int, rotation: Int) {
+        main.post {
+          feedWidth = width
+          feedHeight = height
+          feedRotation = rotation
+          feedConnected = true
+          fitFeed()
+          if (pendingAngle2) {
+            pendingAngle2 = false
+            applyFeedAngle(2)
+          }
+          onFeed(mapOf("state" to "connected", "angle" to feedAngle))
+        }
+      }
+
+      override fun onFeedStats(fps: Int, kbps: Int, longestGapMs: Long) {
+        main.post {
+          val now = System.currentTimeMillis()
+          if (now - lastFeedStatsAt < 2000) return@post
+          lastFeedStatsAt = now
+          onFeed(mapOf("state" to "stats", "angle" to feedAngle, "fps" to fps, "kbps" to kbps, "gapMs" to longestGapMs))
+        }
+      }
+
+      override fun onFeedLost(message: String) {
+        main.post {
+          feedConnected = false
+          // The feed is gone while it is live: back to this camera at once.
+          // Viewers see the main angle, never a black or frozen picture.
+          if (feedAngle == 2) applyFeedAngle(1)
+          feedFilter?.alpha = 0f
+          onFeed(mapOf("state" to "lost", "angle" to 1, "message" to message))
+        }
+      }
+
+      override fun onFeedError(message: String) {
+        main.post { onFeed(mapOf("state" to "failed", "angle" to feedAngle, "message" to message)) }
+      }
+    })
+    feedReceiver = receiver
+    val filter = SurfaceFilterRender(object : SurfaceFilterRender.SurfaceReadyCallback {
+      override fun surfaceReady(texture: SurfaceTexture) {
+        main.post {
+          try {
+            receiver.attachSurface(Surface(texture), texture)
+          } catch (_: Exception) {
+          }
+        }
+      }
+    })
+    feedFilter = filter
+    try {
+      camera.getGlInterface().addFilter(0, filter)
+      filter.setScale(100f, 100f)
+      filter.setPosition(0f, 0f)
+      filter.alpha = 0f
+    } catch (_: Exception) {
+      // The camera is not previewing yet: attachOverlay() adds the filter (and
+      // its Surface) when the preview starts, so the feed still comes up.
+    }
+    receiver.start(port)
+  }
+
+  private fun stopFeedReceiver() {
+    try {
+      feedReceiver?.stop()
+    } catch (_: Exception) {
+    }
+    feedReceiver = null
+    feedFilter?.let {
+      try {
+        camera.getGlInterface().removeFilter(it)
+      } catch (_: Exception) {
+      }
+    }
+    feedFilter = null
+    feedConnected = false
+    pendingAngle2 = false
+    if (feedAngle == 2) feedAngle = 1
+  }
+
+  /**
+   * Fits the second picture into the stream frame, turned upright — the same
+   * fit the sponsor ad video uses, with the feed's turned size. Both phones held
+   * the same way round fill the frame exactly; anything else is cropped to fill.
+   */
+  private fun fitFeed() {
+    val filter = feedFilter ?: return
+    if (feedWidth <= 0 || feedHeight <= 0) return
+    val rotated = feedRotation == 90 || feedRotation == 270
+    val w = if (rotated) feedHeight else feedWidth
+    val h = if (rotated) feedWidth else feedHeight
+    val frameWidth = if (frameUpright) size.second else size.first
+    val frameHeight = if (frameUpright) size.first else size.second
+    val scale = maxOf(frameWidth.toFloat() / w, frameHeight.toFloat() / h)
+    val scaleX = 100f * w * scale / frameWidth
+    val scaleY = 100f * h * scale / frameHeight
+    filter.setScale(scaleX, scaleY)
+    filter.setPosition((100f - scaleX) / 2f, (100f - scaleY) / 2f)
+    filter.rotation = feedRotation
+    filter.alpha = if (feedAngle == 2 && feedConnected) 1f else 0f
+  }
 
   private fun fitAdVideo(width: Int, height: Int) {
     if (width <= 0 || height <= 0) return
@@ -369,6 +589,10 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
                 if (player === adVideoPlayer) {
                   fitAdVideo(player.videoWidth, player.videoHeight)
                   player.start()
+                  // The ad's own sound goes into the stream (not the phone speaker, which stays
+                  // silent); a video-only ad simply has no sound, as before.
+                  adIntervalStart = System.currentTimeMillis()
+                  if (fileAudio.start(path)) applyMic()
                   onAdVideo(mapOf("state" to "playing"))
                 }
               }
@@ -401,6 +625,17 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
 
   private fun endAdVideo(notify: Boolean = true) {
     adVideoGeneration++
+    fileAudio.stop()
+    if (adIntervalStart > 0) {
+      synchronized(adIntervals) {
+        adIntervals.add(Pair(adIntervalStart, System.currentTimeMillis()))
+        // Replays reach back at most ~90 s; drop older history.
+        val cutoff = System.currentTimeMillis() - 10 * 60 * 1000L
+        adIntervals.removeAll { it.second < cutoff }
+      }
+      adIntervalStart = -1L
+    }
+    applyMic()
     try {
       adVideoPlayer?.release()
     } catch (_: Exception) {
@@ -504,6 +739,12 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     val id = obj.optString("id")
     val uri = obj.optString("uri")
     if (id.isBlank() || uri.isBlank() || id == lastAdVideoId) return
+    // No ad on top of a replay: refuse, and tell the scorer UI so the pick clears and the
+    // same ad can be chosen again once the replay ends. lastAdVideoId is left untouched.
+    if (replayPlayer != null || replayBusy) {
+      onAdVideo(mapOf("state" to "failed", "message" to "Replay is playing — the ad will not start now."))
+      return
+    }
     lastAdVideoId = id
     startAdVideo(uri)
   }
@@ -547,6 +788,8 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     keepScreenOn = true
     addView(glView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     camera = MultiCamera2(glView, arrayOf(checker(0), checker(1)), null, null, null)
+    // A file's own sound (ad video, replay) reaches the stream through the mic path — see FileAudioFeed.
+    camera.setCustomAudioEffect(fileAudio.effect)
     glView.holder.addCallback(this)
     // Two fingers on the picture zoom the camera (one finger is left to the app's buttons).
     glView.setOnTouchListener { _, e ->
@@ -694,7 +937,10 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
 
   private fun applyMic() {
     try {
-      if (micOn) camera.enableAudio() else camera.disableAudio()
+      // The file-audio feed rides the mic path: its effect only runs while the mic is live,
+      // so an ad or replay with sound keeps the mic un-muted, and the scorer's choice is
+      // restored when it ends. The mic's own samples are replaced, never mixed in.
+      if (micOn || fileAudio.isActive) camera.enableAudio() else camera.disableAudio()
     } catch (_: Exception) {
       // Audio not prepared yet; applied again once it is.
     }
@@ -911,6 +1157,10 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     camera.getGlInterface().addFilter(overlayFilter)
     adVideoFilter?.let { attachAdFilters(it) }
     replayFilter?.let { camera.getGlInterface().addFilter(1, it) }
+    feedFilter?.let {
+      camera.getGlInterface().addFilter(0, it)
+      it.alpha = if (feedAngle == 2 && feedConnected) 1f else 0f
+    }
     overlayFilter.setScale(100f, 100f)
     overlayFilter.setPosition(0f, 0f)
     repaint()
@@ -991,9 +1241,16 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     momentAnim?.cancel()
     stingerAnim?.cancel()
     endAdVideo(notify = false)
+    fileAudio.stop()
+    stopFeedReceiver()
     wantLive = false
     main.removeCallbacks(endConnectionBreak)
     stopLive()
+    // The view is going away: stop the recording outright. stopLive() above only stops it
+    // when record-only is off, so with recording on (the default) the recorder used to keep
+    // running with no view — its piece never closed, so the last moments could never be cut
+    // into highlights. stopRecording() is a no-op when nothing is recording.
+    stopRecording()
     if (camera.isOnPreview) camera.stopPreview()
   }
 }
