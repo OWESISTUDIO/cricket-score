@@ -73,7 +73,7 @@ export default function RemoteMatch() {
     );
   }
 
-  const remote = { actions: h.actions, cam: h.cam, askCam: h.askCam, reportAds: h.reportAds, code: code ?? '' };
+  const remote = { actions: h.actions, cam: h.cam, askCam: h.askCam, reportAds: h.reportAds, reportSpeed: h.reportSpeed, code: code ?? '', cameraId: h.cameraId, announceCamera: h.announceCamera, reportAngle: h.reportAngle };
   if (camera && Platform.OS !== 'web') {
     return (
       <>
@@ -86,7 +86,7 @@ export default function RemoteMatch() {
   return (
     <Screen>
       <Stack.Screen options={{ title: h.match.setup.title }} />
-      <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: space(3) }}>
+      <Card style={{ backgroundColor: c.surface, shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 3, flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: space(3) }}>
         <Ionicons name={h.role === 'camera' ? 'videocam' : 'create'} size={22} color={c.primary} />
         <View style={{ flex: 1 }}>
           <Text style={{ fontWeight: '800' }}>{Platform.OS === 'web' ? 'Web scorer & broadcast controls' : h.role === 'camera' ? 'You are the camera phone' : 'You are the scorer'}</Text>
@@ -100,7 +100,7 @@ export default function RemoteMatch() {
       {h.role === 'camera' ? (
         <View style={{ gap: space(3), marginVertical: space(3) }}>
           {Platform.OS === 'web' ? (
-            <Card>
+            <Card style={{ backgroundColor: c.surface, shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 3 }}>
               <Text style={{ color: c.muted }}>Camera live works only in the phone app. You can score here.</Text>
             </Card>
           ) : (
@@ -112,7 +112,7 @@ export default function RemoteMatch() {
 
       {canScore ? (
         <>
-          <Card style={{ marginBottom: space(3) }}>
+          <Card style={{ backgroundColor: c.surface, shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 3, marginBottom: space(3) }}>
               <BroadcastControls
                 match={h.match}
                 catalog={cameraCatalog}
@@ -123,6 +123,12 @@ export default function RemoteMatch() {
                 refreshCatalog={loadCameraCatalog}
                 connected={ownerHeard}
                 status={cameraStatus}
+                cameras={h.cam?.cameras}
+                angle={h.cam?.angle}
+                onAngle={(angle) => {
+                  setCameraStatus('Camera angle badal rahe hain…');
+                  void h.controlCamera({ angle }).then((problem) => setCameraStatus(problem ?? 'Camera angle updated'));
+                }}
               />
           </Card>
           <ScoringPanel match={h.match} state={state} actions={h.actions} />

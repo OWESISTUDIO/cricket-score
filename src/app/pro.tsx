@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -8,13 +9,17 @@ import { activate, refreshPro, usePro } from '@/pro/license';
 import { Button, Screen } from '@/ui/kit';
 import { Group, Row } from '@/ui/SettingsKit';
 import { Text, TextInput } from '@/ui/Text';
-import { radius, space, useColors } from '@/ui/tokens';
+import { radius, space, useColors, useIsDark } from '@/ui/tokens';
 
 const GOLD = '#FFC93C';
+
+/** Sharp light-blue stadium photo behind the Pro content, like Home and My Teams. */
+const STADIUM = require('../../assets/images/stadium-blue.jpg') as number;
 
 /** Getting Pro: what it unlocks, the price, how to pay, and where the activation code goes. */
 export default function ProScreen() {
   const c = useColors();
+  const dark = useIsDark();
   const pro = usePro();
   const cfg = useProConfig();
   const [code, setCode] = useState('');
@@ -31,6 +36,10 @@ export default function ProScreen() {
   return (
     <Screen>
       <Stack.Screen options={{ title: 'Pro' }} />
+      {/* Crisp stadium behind the Pro content, fading into the page near the bottom only. */}
+      <View style={{ position: 'relative', marginHorizontal: -space(5), paddingHorizontal: space(5), paddingTop: space(4), paddingBottom: space(4) }}>
+        <Image source={STADIUM} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 560, opacity: dark ? 0.22 : 1 }} contentFit="cover" />
+        <LinearGradient colors={['transparent', c.bg]} style={{ position: 'absolute', top: 480, left: 0, right: 0, height: 80 }} />
       <LinearGradient colors={['#FFE08A', GOLD, '#D49A00']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ borderRadius: 24, padding: space(5), gap: 6, marginBottom: space(5) }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <View style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: '#3A2A00', alignItems: 'center', justifyContent: 'center' }}>
@@ -110,6 +119,7 @@ export default function ProScreen() {
           <Text style={{ color: c.muted }}>Phone code: {pro.device}</Text>
         </Pressable>
       ) : null}
+      </View>
     </Screen>
   );
 }

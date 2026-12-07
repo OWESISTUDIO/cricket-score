@@ -1,19 +1,23 @@
+import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Stack, router } from 'expo-router';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Sharing from 'expo-sharing';
-import { useEffect, useState } from 'react';
-import { Linking, Platform, View } from 'react-native';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Linking, Platform, Pressable, View } from 'react-native';
 import { lastAccountProblem } from '@/accounts/errors';
 import { loadPlan, savePlan, type LivePlan } from '@/accounts/plan';
 import { setVoicePrefs, useVoicePrefs } from '@/scoring/Voice';
 import { describeImport, exportBackup, importBackup } from '@/store/backup';
 import { loadStreamKeys } from '@/store/streamKeys';
 import { AccountsGroup } from '@/team/AccountsCard';
+import { AppHeader } from '@/ui/AppHeader';
 import { Screen } from '@/ui/kit';
-import { Choices, Group, Row, Toggle } from '@/ui/SettingsKit';
+import { Choices, Toggle } from '@/ui/SettingsKit';
 import { usePro } from '@/pro/license';
 import { Text } from '@/ui/Text';
-import { space, setThemePref, useColors, useThemePref, type ThemeMode } from '@/ui/tokens';
+import { radius, space, setThemePref, useColors, useIsDark, useThemePref, type ThemeMode } from '@/ui/tokens';
 
 const BLUE = '#1A6FD1';
 const GREEN = '#1E9E5A';
@@ -21,10 +25,95 @@ const PURPLE = '#6C4BD8';
 const ORANGE = '#E8862A';
 const GREY = '#6B6B73';
 
+/** Sharp light-blue stadium photo behind the settings, like Home / My Teams. */
+const STADIUM = require('../../assets/images/stadium-blue.jpg') as number;
+
+/**
+ * Settings groups in the new design language: solid dark section titles, clean white
+ * cards with a tight neutral shadow (no coloured glow), and solid dark text for every
+ * label, sub-line and value — no faded grey. Same API as the shared SettingsKit
+ * Group/Row, kept local here so the shared helper (used by other screens) is untouched.
+ */
+function Group({ title, children }: { title?: string; children: ReactNode }) {
+  const c = useColors();
+  return (
+    <View style={{ marginBottom: space(6) }}>
+      {title ? <Text style={{ color: c.text, fontSize: 13, fontWeight: '800', letterSpacing: 1.2, marginBottom: space(2), marginLeft: space(1) }}>{title.toUpperCase()}</Text> : null}
+      {/* Outer view carries the shadow (overflow hidden would clip it); the inner view clips the rows to the rounded card. */}
+      <View style={{ backgroundColor: c.surface, borderRadius: radius.xl, borderWidth: 1, borderColor: c.line, shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 3 }}>
+        <View style={{ borderRadius: radius.xl, overflow: 'hidden' }}>{children}</View>
+      </View>
+    </View>
+  );
+}
+
+/** A coloured rounded square with a white icon, the row's mark. */
+function RowIcon({ name, colour }: { name: keyof typeof Ionicons.glyphMap; colour?: string }) {
+  const c = useColors();
+  return (
+    <View style={{ width: 32, height: 32, borderRadius: 9, backgroundColor: colour ?? c.primary, alignItems: 'center', justifyContent: 'center' }}>
+      <Ionicons name={name} size={18} color="#FFFFFF" />
+    </View>
+  );
+}
+
+function Row({
+  icon,
+  colour,
+  title,
+  sub,
+  right,
+  value,
+  onPress,
+  first,
+  below,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  colour?: string;
+  title: string;
+  sub?: string;
+  /** Anything on the right: a switch, a button. */
+  right?: ReactNode;
+  /** A short current value shown before the chevron. */
+  value?: string;
+  onPress?: () => void;
+  /** The first row in a group has no line above it. */
+  first?: boolean;
+  /** Something full-width under the title (e.g. a segmented choice). */
+  below?: ReactNode;
+}) {
+  const c = useColors();
+  const body = (
+    <View style={{ paddingHorizontal: space(4), paddingVertical: 14, gap: below ? 12 : 0, borderTopWidth: first ? 0 : 1, borderTopColor: c.line }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <RowIcon name={icon} {...(colour ? { colour } : {})} />
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontWeight: '600', fontSize: 15, color: c.text }} numberOfLines={1}>
+            {title}
+          </Text>
+          {sub ? <Text style={{ color: c.text, fontSize: 12, marginTop: 2 }}>{sub}</Text> : null}
+        </View>
+        {value ? <Text style={{ color: c.text, fontSize: 14 }}>{value}</Text> : null}
+        {right}
+        {onPress && !right ? <Ionicons name="chevron-forward" size={18} color={c.text} /> : null}
+      </View>
+      {below ? <View style={{ marginLeft: 44 }}>{below}</View> : null}
+    </View>
+  );
+  return onPress ? (
+    <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={onPress} style={({ pressed }) => ({ backgroundColor: pressed ? c.surface2 : 'transparent' })}>
+      {body}
+    </Pressable>
+  ) : (
+    body
+  );
+}
+
 /** The app's settings: accounts, live defaults, commentary and help. Short words, one line each. */
 export default function Settings() {
   const pro = usePro();
   const c = useColors();
+  const dark = useIsDark();
   const theme = useThemePref();
   const voice = useVoicePrefs();
   const [plan, setPlan] = useState<LivePlan | null>(null);
@@ -75,84 +164,102 @@ export default function Settings() {
     void savePlan(next);
   };
   const problem = lastAccountProblem();
+  const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
   return (
     <Screen>
-      <Stack.Screen options={{ title: 'Settings' }} />
-      <Group title="Pro">
-        <Row first icon="star" colour="#D49A00" title={pro.active ? 'Pro is on' : 'Get Pro'} sub={pro.active && pro.until ? `Until ${new Date(pro.until).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}` : 'Live, replays, highlights, all designs'} onPress={() => router.push('/pro' as never)} />
-      </Group>
+      {/* Native header off: the shared navy AppHeader is the top bar, like My Teams. */}
+      <Stack.Screen options={{ title: 'Settings', headerShown: false }} />
+      <AppHeader />
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: space(5), marginBottom: space(4) }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} onPress={goBack} style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}>
+          <Ionicons name="arrow-back" size={24} color={c.text} />
+        </Pressable>
+        <Text style={{ color: c.text, fontSize: 26, fontWeight: '800', letterSpacing: -0.4 }}>Settings</Text>
+      </View>
 
-      <Group title="Appearance">
-        <Row
-          first
-          icon="moon-outline"
-          colour={PURPLE}
-          title="Theme"
-          right={
-            <Choices<ThemeMode>
-              compact
-              value={theme}
-              options={[['light', 'Light'], ['dark', 'Dark'], ['system', 'Auto']]}
-              onChange={setThemePref}
+      {/* Crisp stadium behind the groups, full opacity in light mode; the fade into the
+          page background is short and low (480–560) so the photo stays sharp and no milky
+          veil sits over the content. Groups below the photo sit on the page background. */}
+      <View style={{ position: 'relative', marginHorizontal: -space(5), paddingHorizontal: space(5), paddingTop: space(1), paddingBottom: space(4) }}>
+        <Image source={STADIUM} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 560, opacity: dark ? 0.22 : 1 }} contentFit="cover" />
+        <LinearGradient colors={['transparent', c.bg]} style={{ position: 'absolute', top: 480, left: 0, right: 0, height: 80 }} />
+        <View>
+          <Group title="Pro">
+            <Row first icon="star" colour="#D49A00" title={pro.active ? 'Pro is on' : 'Get Pro'} sub={pro.active && pro.until ? `Until ${new Date(pro.until).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}` : 'Live, replays, highlights, all designs'} onPress={() => router.push('/pro' as never)} />
+          </Group>
+
+          <Group title="Appearance">
+            <Row
+              first
+              icon="moon-outline"
+              colour={PURPLE}
+              title="Theme"
+              right={
+                <Choices<ThemeMode>
+                  compact
+                  value={theme}
+                  options={[['light', 'Light'], ['dark', 'Dark'], ['system', 'Auto']]}
+                  onChange={setThemePref}
+                />
+              }
             />
-          }
-        />
-      </Group>
+          </Group>
 
-      <AccountsGroup />
+          <AccountsGroup />
 
-      <Group title="Live">
-        <Row first icon="phone-landscape-outline" colour={BLUE} title="Orientation" below={<Choices value={plan?.way ?? 'landscape'} options={[['landscape', 'Landscape'], ['portrait', 'Portrait']]} onChange={(v) => change({ way: v })} />} />
-        <Row icon="sparkles-outline" colour={PURPLE} title="Quality" right={<Choices compact value={String(plan?.quality ?? 1080)} options={[['1080', '1080p'], ['720', '720p']]} onChange={(v) => change({ quality: v === '720' ? 720 : 1080 })} />} />
-        <Row icon="albums-outline" colour={ORANGE} title="Score bar" right={<Choices compact value={plan?.barSize ?? 'small'} options={[['small', 'Small'], ['medium', 'Medium']]} onChange={(v) => change({ barSize: v })} />} />
-        <Row icon="mic-outline" colour={GREEN} title="Microphone" right={<Toggle value={plan?.mic ?? true} onChange={(v) => change({ mic: v })} />} />
-        <Row icon="play-back" title="Instant replay" sub="Records by itself while the camera is open" right={<Toggle value={plan?.record ?? true} onChange={(v) => change({ record: v })} />} />
-        <Row icon="download-outline" colour="#1E7A4C" title="Save full match video" sub="To the gallery, about 2 GB an hour" right={<Toggle value={!!plan?.saveFull} onChange={(v) => change({ saveFull: v, ...(v ? { record: true } : {}) })} />} />
-        <Row icon="logo-facebook" colour="#1877F2" title="Facebook audience" below={<Choices value={plan?.fbPrivacy ?? 'EVERYONE'} options={[['EVERYONE', 'Public'], ['ALL_FRIENDS', 'Friends'], ['SELF', 'Only me']]} onChange={(v) => change({ fbPrivacy: v })} />} />
-      </Group>
+          <Group title="Live">
+            <Row first icon="phone-landscape-outline" colour={BLUE} title="Orientation" value="Landscape" />
+            <Row icon="sparkles-outline" colour={PURPLE} title="Quality" right={<Choices compact value={String(plan?.quality ?? 1080)} options={[['1080', '1080p'], ['720', '720p']]} onChange={(v) => change({ quality: v === '720' ? 720 : 1080 })} />} />
+            <Row icon="albums-outline" colour={ORANGE} title="Score bar" right={<Choices compact value={plan?.barSize ?? 'small'} options={[['small', 'Small'], ['medium', 'Medium']]} onChange={(v) => change({ barSize: v })} />} />
+            <Row icon="play-back" title="Instant replay" sub="Records by itself while the camera is open" right={<Toggle value={plan?.record ?? true} onChange={(v) => change({ record: v })} />} />
+            <Row icon="download-outline" colour="#1E7A4C" title="Save full match video" sub="To the gallery, about 2 GB an hour" right={<Toggle value={!!plan?.saveFull} onChange={(v) => change({ saveFull: v, ...(v ? { record: true } : {}) })} />} />
+            <Row icon="logo-facebook" colour="#1877F2" title="Facebook audience" below={<Choices value={plan?.fbPrivacy ?? 'EVERYONE'} options={[['EVERYONE', 'Public'], ['ALL_FRIENDS', 'Friends'], ['SELF', 'Only me']]} onChange={(v) => change({ fbPrivacy: v })} />} />
+          </Group>
 
-      <Group title="Commentary">
-        <Row first icon="megaphone-outline" title="Voice commentary" right={<Toggle value={voice.on} onChange={(v) => setVoicePrefs({ on: v })} />} />
-        {voice.on ? (
-          <>
-            <Row icon="language-outline" colour={BLUE} title="Language" right={<Choices compact value={voice.lang} options={[['ur', 'Urdu'], ['en', 'English']]} onChange={(v) => setVoicePrefs({ lang: v })} />} />
-            <Row icon="chatbubbles-outline" colour="#E08A1E" title="Style" sub={voice.style === 'short' ? 'One word: Six! Out!' : 'Lively lines with names'} right={<Choices compact value={voice.style === 'short' ? 'short' : 'full'} options={[['full', 'Full'], ['short', 'Short']]} onChange={(v) => setVoicePrefs({ style: v })} />} />
-            <Row icon="list-outline" colour={GREY} title="Every ball" right={<Toggle value={voice.everyBall} onChange={(v) => setVoicePrefs({ everyBall: v })} />} />
-            <Row icon="people-outline" colour={ORANGE} title="Crowd sound" right={<Toggle value={voice.crowd} onChange={(v) => setVoicePrefs({ crowd: v })} />} />
-          </>
-        ) : null}
-        <Row icon="mic-circle-outline" colour={PURPLE} title="My voice clips" onPress={() => router.push('/voice' as never)} />
-      </Group>
+          <Group title="Commentary">
+            <Row first icon="megaphone-outline" title="Voice commentary" right={<Toggle value={voice.on} onChange={(v) => setVoicePrefs({ on: v })} />} />
+            {voice.on ? (
+              <>
+                <Row icon="language-outline" colour={BLUE} title="Language" right={<Choices compact value={voice.lang} options={[['ur', 'Urdu'], ['en', 'English']]} onChange={(v) => setVoicePrefs({ lang: v })} />} />
+                <Row icon="chatbubbles-outline" colour="#E08A1E" title="Style" sub={voice.style === 'short' ? 'One word: Six! Out!' : 'Lively lines with names'} right={<Choices compact value={voice.style === 'short' ? 'short' : 'full'} options={[['full', 'Full'], ['short', 'Short']]} onChange={(v) => setVoicePrefs({ style: v })} />} />
+                <Row icon="list-outline" colour={GREY} title="Every ball" right={<Toggle value={voice.everyBall} onChange={(v) => setVoicePrefs({ everyBall: v })} />} />
+                <Row icon="people-outline" colour={ORANGE} title="Crowd sound" right={<Toggle value={voice.crowd} onChange={(v) => setVoicePrefs({ crowd: v })} />} />
+              </>
+            ) : null}
+            <Row icon="mic-circle-outline" colour={PURPLE} title="My voice clips" onPress={() => router.push('/voice' as never)} />
+          </Group>
 
-      <Group title="Backup">
-        <Row first icon="share-outline" colour={BLUE} title="Share backup" sub="Matches and tournaments as one file" onPress={() => void doBackup()} />
-        <Row icon="download-outline" colour={GREEN} title="Restore backup" sub="Adds what is missing, never overwrites" onPress={() => void doRestore()} />
-        {backupNote ? (
-          <View style={{ padding: space(4) }}>
-            <Text style={{ color: c.muted, fontSize: 12 }}>{backupNote}</Text>
-          </View>
-        ) : null}
-      </Group>
+          <Group title="Backup">
+            <Row first icon="share-outline" colour={BLUE} title="Share backup" sub="Matches and tournaments as one file" onPress={() => void doBackup()} />
+            <Row icon="download-outline" colour={GREEN} title="Restore backup" sub="Adds what is missing, never overwrites" onPress={() => void doRestore()} />
+            {backupNote ? (
+              <View style={{ padding: space(4) }}>
+                <Text style={{ color: c.text, fontSize: 12 }}>{backupNote}</Text>
+              </View>
+            ) : null}
+          </Group>
 
-      <Group title="Help">
-        <Row first icon="phone-portrait-outline" colour={BLUE} title="Join with another phone" onPress={() => router.push('/join' as never)} />
-        <Row icon="logo-facebook" colour="#1877F2" title="Facebook live is private?" onPress={() => void Linking.openURL('https://www.facebook.com/settings/?tab=business_tools')} />
-        <Row icon="logo-youtube" colour="#FF0000" title="Turn on YouTube live" onPress={() => void Linking.openURL('https://www.youtube.com/features')} />
-        <Row icon="shield-checkmark-outline" colour={GREEN} title="Privacy policy" onPress={() => router.push('/privacy' as never)} />
-      </Group>
+          <Group title="Help">
+            <Row first icon="phone-portrait-outline" colour={BLUE} title="Join with another phone" onPress={() => router.push('/join' as never)} />
+            <Row icon="logo-facebook" colour="#1877F2" title="Facebook live is private?" onPress={() => void Linking.openURL('https://www.facebook.com/settings/?tab=business_tools')} />
+            <Row icon="logo-youtube" colour="#FF0000" title="Turn on YouTube live" onPress={() => void Linking.openURL('https://www.youtube.com/features')} />
+            <Row icon="shield-checkmark-outline" colour={GREEN} title="Privacy policy" onPress={() => router.push('/privacy' as never)} />
+          </Group>
 
-      {problem ? (
-        <Group title="Last problem">
-          <View style={{ padding: space(4) }}>
-            <Text selectable style={{ color: c.muted, fontSize: 12 }}>
-              {new Date(problem.at).toLocaleTimeString()} · {problem.text}
-            </Text>
-          </View>
-        </Group>
-      ) : null}
+          {problem ? (
+            <Group title="Last problem">
+              <View style={{ padding: space(4) }}>
+                <Text selectable style={{ color: c.text, fontSize: 12 }}>
+                  {new Date(problem.at).toLocaleTimeString()} · {problem.text}
+                </Text>
+              </View>
+            </Group>
+          ) : null}
 
-      <Text style={{ color: c.muted, fontSize: 12, textAlign: 'center', marginBottom: space(10) }}>Cricket with Moosa</Text>
+          <Text style={{ color: c.text, fontSize: 12, textAlign: 'center', marginBottom: space(10) }}>Cricket with Moosa</Text>
+        </View>
+      </View>
     </Screen>
   );
 }

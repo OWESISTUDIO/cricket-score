@@ -1,21 +1,29 @@
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Linking, Pressable, View } from 'react-native';
+import { AppHeader } from '@/ui/AppHeader';
 import { Text } from '@/ui/Text';
 import { ScoreBar } from '@/design/ScoreBar';
 import { useLive } from '@/live/useLive';
 import { tossText } from '@/engine/summary';
 import { MatchCentre, type CentreTab } from '@/scoring/MatchCentre';
 import { Card, Empty, LiveBadge, Loading, Screen, Segmented, TeamDot } from '@/ui/kit';
-import { space, useColors } from '@/ui/tokens';
+import { space, useColors, useIsDark } from '@/ui/tokens';
+
+/** Sharp light-blue stadium photo behind the live score, like Home and My Teams. */
+const STADIUM = require('../../../assets/images/stadium-blue.jpg') as number;
 
 /** Anyone with the link: works in a browser and inside the app. */
 export default function LiveViewer() {
   const { code } = useLocalSearchParams<{ code: string }>();
   const c = useColors();
+  const dark = useIsDark();
   const live = useLive(code);
   const [tab, setTab] = useState<CentreTab>('overview');
+  const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
   // Nothing for two minutes usually means a mistyped code or a scorer who has not started.
   const [slow, setSlow] = useState(false);
   useEffect(() => {
@@ -25,14 +33,18 @@ export default function LiveViewer() {
 
   if (live.status === 'connecting') {
     return (
-      <Screen>
+      <Screen nav="matches">
+        <Stack.Screen options={{ headerShown: false }} />
+        <AppHeader />
         <Loading title="Connecting…" text={`Getting the score for ${code ?? ''}`} />
       </Screen>
     );
   }
   if (live.status === 'waiting') {
     return (
-      <Screen>
+      <Screen nav="matches">
+        <Stack.Screen options={{ headerShown: false }} />
+        <AppHeader />
         <Empty
           emoji="⏳"
           title={`Match ${code ?? ''} abhi shuru nahi hua`}
@@ -49,10 +61,24 @@ export default function LiveViewer() {
   const { state, snapshot } = live;
   const watch = snapshot.watch;
   return (
-    <Screen>
-      <Stack.Screen options={{ title: `${snapshot.setup.teams[0].short} vs ${snapshot.setup.teams[1].short}` }} />
+    <Screen nav="matches">
+      <Stack.Screen options={{ headerShown: false }} />
+      <AppHeader />
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: space(5), marginBottom: space(4) }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} onPress={goBack} style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}>
+          <Ionicons name="arrow-back" size={24} color={c.text} />
+        </Pressable>
+        <Text style={{ color: c.text, fontSize: 26, fontWeight: '800', letterSpacing: -0.4 }} numberOfLines={1}>
+          {snapshot.setup.teams[0].short} vs {snapshot.setup.teams[1].short}
+        </Text>
+      </View>
+      {/* Crisp stadium behind the live score, fading into the page near the bottom only. */}
+      <View style={{ position: 'relative', marginHorizontal: -space(5), paddingHorizontal: space(5), paddingTop: space(1), paddingBottom: space(4) }}>
+        <Image source={STADIUM} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 560, opacity: dark ? 0.22 : 1 }} contentFit="cover" />
+        <LinearGradient colors={['transparent', c.bg]} style={{ position: 'absolute', top: 480, left: 0, right: 0, height: 80 }} />
+        <View style={{ gap: space(4) }}>
       {watch && (watch[0] || watch[1]) ? (
-        <View style={{ flexDirection: 'row', gap: space(2), marginBottom: space(3) }}>
+        <View style={{ flexDirection: 'row', gap: space(2) }}>
           {watch[0] ? (
             <Pressable accessibilityRole="button" accessibilityLabel="Watch on YouTube" onPress={() => void Linking.openURL(watch[0])} style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 13, borderRadius: 999, backgroundColor: '#FF0000', opacity: pressed ? 0.85 : 1 })}>
               <Ionicons name="logo-youtube" size={18} color="#FFF" />
@@ -68,7 +94,7 @@ export default function LiveViewer() {
         </View>
       ) : null}
       {/* Match-up: both sides face to face, with the state of play */}
-      <Card style={{ gap: space(3) }}>
+      <Card style={{ backgroundColor: c.surface, shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 3, gap: space(3) }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           {state.result ? (
             <Text style={{ color: c.primary, fontWeight: '700', fontSize: 12, letterSpacing: 1.2 }}>RESULT</Text>
@@ -108,7 +134,7 @@ export default function LiveViewer() {
           </Text>
         ) : null}
       </Card>
-      <View style={{ marginTop: space(12), marginBottom: space(5) }}>
+      <View style={{ marginTop: space(4), marginBottom: space(2) }}>
         <ScoreBar state={state} designId={snapshot.designId} teamColours={snapshot.teamColours} />
       </View>
       <Segmented
@@ -121,6 +147,8 @@ export default function LiveViewer() {
         ]}
       />
       <MatchCentre tab={tab} state={state} events={snapshot.events} colours={snapshot.teamColours} />
+        </View>
+      </View>
     </Screen>
   );
 }

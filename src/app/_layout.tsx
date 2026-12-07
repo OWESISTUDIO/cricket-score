@@ -16,10 +16,12 @@ import { useEffect } from 'react';
 import { AppState, Pressable, View } from 'react-native';
 import { Text } from '@/ui/Text';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { loadMatches } from '@/store/matches';
+import { allMatches, loadMatches } from '@/store/matches';
+import { loadTeams } from '@/team/teams';
 import { startTeamHosts } from '@/team/host';
 import { loadTournaments } from '@/store/tournaments';
 import { loadThemePref, useColors, useIsDark } from '@/ui/tokens';
+import { CreateSheet } from '@/ui/CreateSheet';
 import { LaunchIntro } from '@/ui/LaunchIntro';
 import { startProConfig } from '@/pro/config';
 import { refreshPro } from '@/pro/license';
@@ -47,7 +49,11 @@ export default function RootLayout() {
 
   useEffect(() => {
     loadMatches()
-      .then(startTeamHosts)
+      .then(() => {
+        startTeamHosts();
+        // Teams load after matches so a first run can import the teams already in them.
+        return loadTeams(allMatches());
+      })
       .catch((e: unknown) => console.error(e));
     loadTournaments().catch((e: unknown) => console.error(e));
     // Pro: this phone's licence, and the owner's latest prices.
@@ -101,6 +107,11 @@ export default function RootLayout() {
         <Stack.Screen name="authorize" options={{ headerShown: false, animation: 'none' }} />
         <Stack.Screen name="stats" options={{ title: 'Player rankings' }} />
         <Stack.Screen name="matches" options={{ title: 'Matches', headerShown: false, animation: 'fade' }} />
+        <Stack.Screen name="future" options={{ title: 'Future Events', headerShown: false, animation: 'fade' }} />
+        <Stack.Screen name="teams" options={{ title: 'Teams', headerShown: false, animation: 'fade' }} />
+        <Stack.Screen name="teams/new" options={{ title: 'New team' }} />
+        <Stack.Screen name="teams/[id]" options={{ title: 'Team' }} />
+        <Stack.Screen name="tournaments/new" options={{ title: 'New tournament' }} />
         <Stack.Screen name="player/[name]" options={{ title: 'Player' }} />
         <Stack.Screen name="pro" options={{ title: 'Pro' }} />
         <Stack.Screen name="highlights/index" options={{ title: 'Highlights' }} />
@@ -120,6 +131,8 @@ export default function RootLayout() {
       ) : (
         <View style={{ flex: 1, backgroundColor: '#05070F' }} />
       )}
+      {/* The create sheet is mounted once, here, so the Home NEW card opens it from any tab. */}
+      <CreateSheet />
       <LaunchIntro ready={ready} />
     </SafeAreaProvider>
   );

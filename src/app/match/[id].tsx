@@ -195,7 +195,7 @@ export default function Scoring() {
       <Modal visible={obsOpen} transparent animationType="fade" onRequestClose={() => setObsOpen(false)}>
         <View style={{ flex: 1, backgroundColor: 'rgba(10,10,12,0.72)', alignItems: 'center', justifyContent: 'center', padding: space(5) }}>
           <Pressable accessibilityLabel="Close" onPress={() => setObsOpen(false)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
-          <View style={{ backgroundColor: c.surface, borderRadius: radius.xl, padding: space(6), gap: space(3), maxWidth: 460, width: '100%' }}>
+          <View style={{ backgroundColor: c.surface, borderRadius: radius.xl, padding: space(6), gap: space(3), maxWidth: 460, width: '100%', shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 3 }}>
             <Text style={{ fontWeight: '800', fontSize: 20 }}>Score in OBS / Streamlabs</Text>
             <Text style={{ color: c.muted }}>Only the score bar shows; the rest is transparent. Keep scoring in this app.</Text>
             <View style={{ backgroundColor: c.surface2, borderRadius: radius.md, padding: space(3) }}>
@@ -225,7 +225,7 @@ export default function Scoring() {
       <Modal visible={qrOpen} transparent animationType="fade" onRequestClose={() => setQrOpen(false)}>
         <View style={{ flex: 1, backgroundColor: 'rgba(10,10,12,0.72)', alignItems: 'center', justifyContent: 'center', padding: space(5) }}>
           <Pressable accessibilityLabel="Close" onPress={() => setQrOpen(false)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
-          <View style={{ backgroundColor: c.surface, borderRadius: radius.xl, padding: space(6), alignItems: 'center', gap: space(3), maxWidth: 380, width: '100%' }}>
+          <View style={{ backgroundColor: c.surface, borderRadius: radius.xl, padding: space(6), alignItems: 'center', gap: space(3), maxWidth: 380, width: '100%', shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 3 }}>
             <Text style={{ fontWeight: '800', fontSize: 20 }}>Scan to follow live</Text>
             <Text style={{ color: c.muted, textAlign: 'center' }}>Point a phone camera at the QR to open the score.</Text>
             <QrCode value={liveUrl(match.liveCode)} size={240} />

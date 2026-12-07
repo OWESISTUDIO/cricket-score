@@ -14,6 +14,7 @@ import { readableOn , DESIGNS, TEAM_COLOURS } from '@/design/themes';
 import { TossCoin } from '@/scoring/TossCoin';
 import { ColorPicker } from '@/ui/ColorPicker';
 import { createMatch, setTeam, useMatches } from '@/store/matches';
+import { prefillFromTeam, upsertTeam, useTeams } from '@/team/teams';
 import { getRandomBytes } from 'expo-crypto';
 import { newSecret } from '@/team/protocol';
 import { pickTeamLogo } from '@/team/logoPicker';
@@ -59,6 +60,8 @@ export default function NewMatch() {
   const [colours, setColours] = useState<[string, string]>([TEAM_COLOURS[0] ?? '#D62828', TEAM_COLOURS[4] ?? '#118AB2']);
   const [tried, setTried] = useState(false);
   const [tossOpen, setTossOpen] = useState(false);
+  // Saved teams: picking one fills its name, players, logo and colour below.
+  const savedTeams = useTeams();
   // The toss happens first (coin, or set by hand after a toss on the ground), then bat or bowl.
   const [tossDone, setTossDone] = useState(false);
   const [manualToss, setManualToss] = useState<'off' | 'winner' | 'choice'>('off');
@@ -120,6 +123,16 @@ export default function NewMatch() {
       rules: { ...DEFAULT_RULES, freeHit, lastManStands, wideRuns, noBallRuns: 1 },
     };
     const m = await createMatch(setup, { designId, teamColours: colours, public: isPublic });
+    // Both teams are saved into My Teams: a new name is added, a saved team gets the
+    // players from this match merged in, so the next match can pick it as-is.
+    for (const i of [0, 1] as const) {
+      await upsertTeam({
+        name: teams[i].name,
+        colour: colours[i],
+        logoUrl: logos[i] || undefined,
+        players: teams[i].players.map((p) => p.name),
+      }).catch(() => undefined);
+    }
     if (phones !== 'one') await setTeam(m.setup.id, { secret: newSecret(getRandomBytes), ownerRole: phones });
     router.replace(phones === 'one' ? `/match/${m.setup.id}` : (`/match/${m.setup.id}?team=1` as never));
   };
@@ -148,7 +161,7 @@ export default function NewMatch() {
         ) : null}
         {/* The team as it will look: its badge in its colour. */}
         <View style={{ alignItems: 'center', gap: 8, paddingVertical: space(2) }}>
-          <View style={{ width: 92, height: 92, borderRadius: 46, overflow: 'hidden', backgroundColor: colours[i], alignItems: 'center', justifyContent: 'center', borderWidth: 4, borderColor: c.surface, shadowColor: colours[i], shadowOpacity: 0.45, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 8 }}>
+          <View style={{ width: 92, height: 92, borderRadius: 46, overflow: 'hidden', backgroundColor: colours[i], alignItems: 'center', justifyContent: 'center', borderWidth: 4, borderColor: c.surface, shadowColor: '#000', shadowOpacity: 0.16, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 4 }}>
             {logo ? <Image source={{ uri: logo }} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : <Text style={{ color: readableOn(colours[i]), fontWeight: '900', fontSize: 28, letterSpacing: 1 }}>{shortName(shown)}</Text>}
           </View>
           <Text style={{ fontWeight: '800', fontSize: 20 }} numberOfLines={1}>
@@ -168,6 +181,41 @@ export default function NewMatch() {
           )}
         </View>
         <Card style={{ gap: space(1) }}>
+          {savedTeams.length ? (
+            <View style={{ marginBottom: space(2) }}>
+              <Label>Saved teams — tap one to use its players, or type a new team below</Label>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                {savedTeams.map((t) => {
+                  const on = (names[i] ?? '').trim().toLowerCase() === t.name.toLowerCase();
+                  return (
+                    <Pressable
+                      key={t.id}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Use saved team ${t.name}`}
+                      onPress={() => {
+                        const fill = prefillFromTeam(t);
+                        setNames((all) => all.map((v, k) => (k === i ? fill.name : v)));
+                        setPlayers((all) => all.map((v, k) => (k === i ? fill.playersText : v)));
+                        setLogos((all) => all.map((v, k) => (k === i ? fill.logoUrl : v)));
+                        setColours((cur) => (i === 0 ? [fill.colour, cur[1]] : [cur[0], fill.colour]));
+                      }}
+                      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.pill, borderWidth: 1, borderColor: on ? c.primary : c.line, backgroundColor: on ? c.primarySoft : pressed ? c.surface2 : c.surface })}
+                    >
+                      <View style={{ width: 22, height: 22, borderRadius: 11, overflow: 'hidden', backgroundColor: t.colour, alignItems: 'center', justifyContent: 'center' }}>
+                        {t.logoUrl ? (
+                          <Image source={{ uri: t.logoUrl }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
+                        ) : (
+                          <Text style={{ color: readableOn(t.colour), fontWeight: '800', fontSize: 9 }}>{t.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? '').join('')}</Text>
+                        )}
+                      </View>
+                      <Text style={{ fontWeight: on ? '800' : '600', fontSize: 13, color: on ? c.primary : c.text }}>{t.name}</Text>
+                      <Text style={{ color: c.muted, fontSize: 12 }}>{`${String(t.players.length)} players`}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+          ) : null}
           <Field
             label="Team name"
             placeholder={i === 0 ? 'e.g. Gurmani Lions' : 'e.g. City Strikers'}
@@ -279,7 +327,7 @@ export default function NewMatch() {
             {!tossDone ? (
               <>
                 <Pressable accessibilityRole="button" accessibilityLabel="Toss the coin" onPress={() => setTossOpen(true)} style={({ pressed }) => ({ alignItems: 'center', gap: 10, paddingVertical: space(5), transform: [{ scale: pressed ? 0.97 : 1 }] })}>
-                  <LinearGradient colors={['#FFE08A', '#F2B705', '#B8860B']} start={{ x: 0.2, y: 0 }} end={{ x: 0.8, y: 1 }} style={{ width: 132, height: 132, borderRadius: 66, alignItems: 'center', justifyContent: 'center', borderWidth: 5, borderColor: '#FFF3C4', shadowColor: '#B8860B', shadowOpacity: 0.5, shadowRadius: 18, shadowOffset: { width: 0, height: 10 }, elevation: 10 }}>
+                  <LinearGradient colors={['#FFE08A', '#F2B705', '#B8860B']} start={{ x: 0.2, y: 0 }} end={{ x: 0.8, y: 1 }} style={{ width: 132, height: 132, borderRadius: 66, alignItems: 'center', justifyContent: 'center', borderWidth: 5, borderColor: '#FFF3C4', shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 10, shadowOffset: { width: 0, height: 6 }, elevation: 5 }}>
                     <Text style={{ color: '#7A5A00', fontWeight: '900', fontSize: 30 }}>TOSS</Text>
                   </LinearGradient>
                   <Text style={{ fontWeight: '800', fontSize: 18 }}>Tap to toss</Text>
