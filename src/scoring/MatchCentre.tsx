@@ -48,8 +48,8 @@ export function MatchCentre({
                 { value: '1', label: state.setup.teams[1].name },
               ]}
             />
-            {batInn ? <InningsCard state={state} inn={batInn} colour={colours[team]} part="batting" /> : <EmptyNote text={`${state.setup.teams[team].name} have not batted yet.`} />}
-            {bowlInn ? <InningsCard state={state} inn={bowlInn} colour={colours[team]} part="bowling" /> : null}
+            {batInn ? <InningsCard state={state} inn={batInn} colour={colours[team]} colours={colours} part="batting" /> : <EmptyNote text={`${state.setup.teams[team].name} have not batted yet.`} />}
+            {bowlInn ? <InningsCard state={state} inn={bowlInn} colour={colours[team]} colours={colours} part="bowling" /> : null}
           </>
         )}
         <Manhattan state={state} colours={colours} />
