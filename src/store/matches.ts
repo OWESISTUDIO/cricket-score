@@ -32,6 +32,18 @@ export interface StoredMatch {
   recordings?: Recording[];
   /** Shown in the public list every app user sees (live score, and video links when live). */
   public?: boolean;
+  /** Where the match is played, when the creator named a ground (Create Match wizard step 3). */
+  venue?: string;
+  /**
+   * The day the match is planned for, as ms at local midnight, when the creator picked
+   * one (wizard step 3). A match carrying a future day waits in Future Events until it
+   * is started; starting clears it — the match's day becomes the day it actually starts.
+   */
+  scheduledDay?: number;
+  /** The planned start time as 'HH:MM' (24h), when one was picked with the day. */
+  scheduledTime?: string;
+  /** When the match was started (Start Now, or its first ball). A started match is live, never a future event. */
+  startedAt?: number;
   /** Where the match is live on video (YouTube, Facebook), while it is. */
   watch?: [string, string];
   /** Saved live broadcast IDs/URLs so a paused or dropped live can be resumed on the same link. */
@@ -279,15 +291,42 @@ async function save(m: StoredMatch): Promise<void> {
 
 export async function createMatch(
   setup: MatchSetup,
-  look: { designId: string; teamColours: [string, string]; public?: boolean },
+  look: { designId: string; teamColours: [string, string]; public?: boolean; venue?: string; scheduledDay?: number; scheduledTime?: string },
 ): Promise<StoredMatch> {
   return enqueue(async () => {
     const now = Date.now();
     // Defence in depth: the new-match flow only ever sets gallery-picked local logos,
     // but nothing else may smuggle a remote URL into a stored match either.
-    const m: StoredMatch = { setup: sanitizedSetup(setup), events: [], liveCode: newLiveCode(), ...look, createdAt: now, updatedAt: now };
+    const { venue, scheduledDay, scheduledTime, ...rest } = look;
+    const m: StoredMatch = {
+      setup: sanitizedSetup(setup),
+      events: [],
+      liveCode: newLiveCode(),
+      ...rest,
+      ...(venue ? { venue } : {}),
+      ...(scheduledDay != null ? { scheduledDay } : {}),
+      ...(scheduledTime ? { scheduledTime } : {}),
+      createdAt: now,
+      updatedAt: now,
+    };
     await save(m);
     return m;
+  });
+}
+
+/**
+ * Starts a match: stamps it started now and drops its planned day/time — a started
+ * match leaves Future Events, counts as live, and its day is the day it started,
+ * whatever day it was created for. Safe to call on a match already started.
+ */
+export async function startMatch(id: string): Promise<void> {
+  return enqueue(async () => {
+    const m = matches.get(id);
+    if (!m || m.startedAt != null) return;
+    const next: StoredMatch = { ...m, startedAt: Date.now(), updatedAt: Math.max(Date.now(), m.updatedAt + 1) };
+    delete next.scheduledDay;
+    delete next.scheduledTime;
+    await save(next);
   });
 }
 
@@ -298,8 +337,16 @@ export async function record(id: string, event: MatchEvent): Promise<string | nu
     if (!m) return 'Match not found.';
     const problem = problemWith(stateOf(m), event);
     if (problem) return problem;
+    // The first ball starts the match, however it was opened: stamp it started and
+    // drop any planned day, so it leaves Future Events at the same moment.
+    const first = m.events.length === 0 && m.startedAt == null;
+    const base: StoredMatch = first ? { ...m, startedAt: Date.now() } : m;
+    if (first) {
+      delete base.scheduledDay;
+      delete base.scheduledTime;
+    }
     // Updated time must always move forward, so viewers never take an older score for newer.
-    await save({ ...m, events: [...m.events, event], times: [...timesOf(m), Date.now()], updatedAt: Math.max(Date.now(), m.updatedAt + 1) });
+    await save({ ...base, events: [...m.events, event], times: [...timesOf(m), Date.now()], updatedAt: Math.max(Date.now(), m.updatedAt + 1) });
     return null;
   });
 }

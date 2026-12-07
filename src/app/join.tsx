@@ -1,49 +1,189 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Stack, router } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { router } from 'expo-router';
+import { useRef, useState } from 'react';
+import { Pressable, StyleSheet, TextInput as RNTextInput, View, type TextInputInstance } from 'react-native';
 import { joinTarget } from '@/team/joinTarget';
 import { useRecentJoins } from '@/team/recent';
 import { QrScanner } from '@/team/QrScanner';
-import { Button, Card, Screen, Title } from '@/ui/kit';
-import { Text, TextInput } from '@/ui/Text';
+import { Screen } from '@/ui/kit';
+import { Text } from '@/ui/Text';
 import { radius, space, useColors, useIsDark } from '@/ui/tokens';
 
-/** Sharp light-blue stadium photo behind the join cards, like Home and My Teams. */
-const STADIUM = require('../../assets/images/stadium-blue.jpg') as number;
+/**
+ * Codes are minted from this alphabet only (no 0/1/I/L/O to misread): a 6-letter live
+ * code watches a match, the full 16 letters (6 + 10) join it for scoring.
+ */
+const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const NAVY = '#101B3A';
+const TILE_NAVY = '#1B2A5E';
 
-/** The other phone joins a match here: type the code the match maker shared, or scan their QR. */
+/** Typed or pasted text → just the code letters (a pasted /remote/ link works too). */
+const cleanCode = (t: string) => {
+  const fromLink = /\/remote\/([A-Za-z0-9-]+)/.exec(t)?.[1] ?? t;
+  return fromLink
+    .toUpperCase()
+    .split('')
+    .filter((ch) => CODE_ALPHABET.includes(ch))
+    .join('')
+    .slice(0, 16);
+};
+
+/** The design's slim navy bar: back arrow + centred title, bleeding to the screen edges. */
+function TopBar({ title, onBack }: { title: string; onBack: () => void }) {
+  return (
+    <View style={{ marginHorizontal: -space(5), marginTop: -space(5), backgroundColor: NAVY, paddingHorizontal: space(3), paddingTop: 30, paddingBottom: 13, flexDirection: 'row', alignItems: 'center' }}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onBack} hitSlop={10} style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}>
+        <Ionicons name="arrow-back" size={24} color="#FFF" />
+      </Pressable>
+      <Text style={{ flex: 1, textAlign: 'center', color: '#FFF', fontWeight: '800', fontSize: 19 }}>{title}</Text>
+      <View style={{ width: 40 }} />
+    </View>
+  );
+}
+
+/**
+ * Join a match, FAISAL's design: the code comes FIRST — segmented boxes in the real code
+ * shape (6 + 10), a red Join Match button, then an OR divider and the Scan QR Code button.
+ * Scanning opens the full-screen scanner face. Destinations are the app's own: 6 letters
+ * watch live, 16 join for scoring (joinTarget decides).
+ */
 export default function Join() {
   const c = useColors();
   const dark = useIsDark();
   const [code, setCode] = useState('');
   const [scan, setScan] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const [focused, setFocused] = useState(false);
+  const inputRef = useRef<TextInputInstance>(null);
   const recent = useRecentJoins();
 
   const go = (text: string) => {
     const to = joinTarget(text);
     if (!to) {
-      setNote('That code does not look right. A join code has 16 letters, e.g. K7M3PX-ABCDEFGHJK.');
+      setScan(false);
+      setNote('That code does not look right. Six letters watch a match; the full 16-letter code joins it for scoring.');
       return;
     }
     router.replace(to as never);
   };
 
+  if (scan) {
+    return (
+      <Screen scroll={false}>
+        <TopBar title="Scan QR Code" onBack={() => setScan(false)} />
+        <View style={{ flex: 1, marginHorizontal: -space(5), marginBottom: -space(5) }}>
+          <QrScanner fill onCode={go} onClose={() => setScan(false)} />
+        </View>
+      </Screen>
+    );
+  }
+
+  const box = (i: number, size: number, fontSize: number) => {
+    const active = focused && i === code.length;
+    return (
+      <View
+        key={i}
+        style={{
+          width: size,
+          height: size + 8,
+          borderRadius: 12,
+          borderWidth: active ? 2 : 1.5,
+          borderColor: active ? c.primary : c.line,
+          backgroundColor: c.surface,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <Text style={{ fontSize, fontWeight: '800', color: c.text }}>{code[i] ?? ''}</Text>
+      </View>
+    );
+  };
+
   return (
     <Screen>
-      <Stack.Screen options={{ title: 'Join' }} />
-      <Title sub="Get the code from the match owner">Join a match</Title>
-      {/* Crisp stadium behind the join cards, fading into the page near the bottom only. */}
-      <View style={{ position: 'relative', marginHorizontal: -space(5), paddingHorizontal: space(5), paddingTop: space(1), paddingBottom: space(4) }}>
-        <Image source={STADIUM} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 560, opacity: dark ? 0.22 : 1 }} contentFit="cover" />
-        <LinearGradient colors={['transparent', c.bg]} style={{ position: 'absolute', top: 480, left: 0, right: 0, height: 80 }} />
-        <View style={{ gap: space(3) }}>
+      <TopBar title="Enter Match Code" onBack={() => router.back()} />
+
+      <View style={{ alignItems: 'center', paddingTop: space(7), gap: space(4) }}>
+        <View style={{ width: 92, height: 92, borderRadius: 46, backgroundColor: dark ? c.surface2 : '#E9EDF7', alignItems: 'center', justifyContent: 'center' }}>
+          <Ionicons name="qr-code" size={42} color={dark ? '#FFFFFF' : TILE_NAVY} />
+        </View>
+        <Text style={{ textAlign: 'center', fontWeight: '700', fontSize: 17, lineHeight: 24, color: c.text }}>
+          Enter the match code{'\n'}to join the match
+        </Text>
+      </View>
+
+      {/* Segmented boxes in the real code shape; one hidden input does the typing. */}
+      <Pressable accessibilityRole="button" accessibilityLabel="Match code boxes" onPress={() => inputRef.current?.focus()} style={{ alignItems: 'center', gap: space(3), paddingTop: space(6) }}>
+        <View style={{ flexDirection: 'row', gap: 9 }}>
+          {Array.from({ length: 6 }, (_, i) => box(i, 46, 20))}
+        </View>
+        <View style={{ flexDirection: 'row', gap: 5 }}>
+          {Array.from({ length: 10 }, (_, i) => box(i + 6, 30, 15))}
+        </View>
+        <RNTextInput
+          ref={inputRef}
+          value={code}
+          onChangeText={(t) => {
+            setCode(cleanCode(t));
+            setNote(null);
+          }}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          autoCapitalize="characters"
+          autoCorrect={false}
+          caretHidden
+          accessibilityLabel="Match code"
+          style={{ position: 'absolute', opacity: 0, height: 1, width: 1 }}
+        />
+      </Pressable>
+      <Text style={{ textAlign: 'center', color: c.muted, fontSize: 12.5, marginTop: space(3) }}>
+        The first 6 letters watch the match live. All 16 join it for scoring.
+      </Text>
+
+      <View style={{ gap: space(3), marginTop: space(6) }}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Join Match"
+          onPress={() => go(code)}
+          style={({ pressed }) => ({ minHeight: 54, borderRadius: radius.pill, overflow: 'hidden', opacity: pressed ? 0.85 : 1, shadowColor: '#000', shadowOpacity: 0.16, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 4 })}
+        >
+          <LinearGradient pointerEvents="none" colors={[c.primaryTop, c.primaryBottom]} style={StyleSheet.absoluteFill} />
+          <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+            <Text style={{ color: '#FFF', fontSize: 16, fontWeight: '800' }}>Join Match</Text>
+            <Ionicons name="chevron-forward" size={20} color="#FFF" />
+          </View>
+        </Pressable>
+
+        {note ? (
+          <View style={{ backgroundColor: c.primarySoft, borderRadius: radius.md, padding: space(3) }}>
+            <Text style={{ color: c.primary, fontWeight: '600' }}>{note}</Text>
+          </View>
+        ) : null}
+
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(3), marginVertical: space(1) }}>
+          <View style={{ flex: 1, height: 1, backgroundColor: c.line }} />
+          <Text style={{ color: c.muted, fontWeight: '700', fontSize: 12 }}>OR</Text>
+          <View style={{ flex: 1, height: 1, backgroundColor: c.line }} />
+        </View>
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Scan QR Code"
+          onPress={() => {
+            setNote(null);
+            setScan(true);
+          }}
+          style={({ pressed }) => ({ minHeight: 54, borderRadius: radius.pill, borderWidth: 1, borderColor: c.line, backgroundColor: c.surface, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9, opacity: pressed ? 0.85 : 1 })}
+        >
+          <Ionicons name="qr-code-outline" size={21} color={c.text} />
+          <Text style={{ color: c.text, fontSize: 16, fontWeight: '700' }}>Scan QR Code</Text>
+        </Pressable>
+      </View>
+
       {recent.length ? (
-        <Card style={{ backgroundColor: c.surface, shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 3, gap: space(2) }}>
-          <Text style={{ fontWeight: '800' }}>Rejoin</Text>
+        <View style={{ marginTop: space(7), gap: space(1) }}>
+          <Text style={{ fontWeight: '800', marginBottom: space(1) }}>Rejoin</Text>
           {recent.map((r) => (
             <Pressable accessibilityRole="button" accessibilityLabel={`Rejoin ${r.title}`} key={r.code} onPress={() => router.replace(`/remote/${r.code}` as never)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 }}>
               <Ionicons name="refresh-circle" size={24} color={c.primary} />
@@ -54,36 +194,8 @@ export default function Join() {
               <Ionicons name="chevron-forward" size={18} color={c.muted} />
             </Pressable>
           ))}
-        </Card>
-      ) : null}
-      <Card style={{ backgroundColor: c.surface, shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 3, gap: space(3) }}>
-        <Text style={{ fontWeight: '800' }}>Enter the code</Text>
-        <TextInput
-          value={code}
-          onChangeText={(t) => {
-            setCode(t);
-            setNote(null);
-          }}
-          placeholder="K7M3PX-ABCDEFGHJK"
-          placeholderTextColor={c.muted}
-          autoCapitalize="characters"
-          autoCorrect={false}
-          style={{ borderWidth: 1, borderColor: c.line, borderRadius: radius.md, padding: 14, fontSize: 18, letterSpacing: 1, color: c.text }}
-        />
-        <Button title="Join" icon={<Ionicons name="enter" size={20} color="#FFFFFF" />} onPress={() => go(code)} />
-      </Card>
-      <Card style={{ backgroundColor: c.surface, shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 3, gap: space(3) }}>
-        <Text style={{ fontWeight: '800' }}>Or scan the QR</Text>
-        {scan ? <QrScanner onCode={go} onClose={() => setScan(false)} /> : <Button title="Scan QR" tone="secondary" icon={<Ionicons name="qr-code" size={20} color={c.text} />} onPress={() => setScan(true)} />}
-        <Text style={{ color: c.muted, fontSize: 13 }}>The QR is on the owner’s phone: match → ⋯ → Second phone.</Text>
-      </Card>
-      {note ? (
-        <View style={{ backgroundColor: c.primarySoft, borderRadius: radius.md, padding: space(3) }}>
-          <Text style={{ color: c.primary, fontWeight: '600' }}>{note}</Text>
         </View>
       ) : null}
-        </View>
-      </View>
     </Screen>
   );
 }

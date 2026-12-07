@@ -50,6 +50,12 @@ describe('matchBucket', () => {
     expect(matchBucket(3, false)).toBe('live');
     expect(matchBucket(120, true)).toBe('finished');
   });
+
+  it('a match started with Start Now is live even before its first ball', () => {
+    expect(matchBucket(0, false, true)).toBe('live');
+    expect(matchBucket(0, true, true)).toBe('finished');
+    expect(matchBucket(0, false, false)).toBe('scheduled');
+  });
 });
 
 describe('tournamentStatus', () => {
@@ -105,5 +111,12 @@ describe('futureEvents', () => {
     );
     // m2 has started (not coming up); c2 has a match in progress (not future).
     expect(events.map((e) => (e.kind === 'match' ? e.match.setup.id : e.tournament.id))).toEqual(['c1', 'm3', 'm1']);
+  });
+
+  it('keeps a future-dated match until it is started, then drops it', () => {
+    const future = { ...match('m9', 1000), scheduledDay: 9_999_999 } as StoredMatch;
+    const started = { ...match('m10', 2000), scheduledDay: 9_999_999, startedAt: 8_000_000 } as StoredMatch;
+    const events = futureEvents([future, started], [], () => undefined);
+    expect(events.map((e) => (e.kind === 'match' ? e.match.setup.id : e.tournament.id))).toEqual(['m9']);
   });
 });

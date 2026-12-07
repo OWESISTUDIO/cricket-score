@@ -5,13 +5,15 @@ import type { StoredMatch } from '@/store/matches';
 export type MatchBucket = 'scheduled' | 'live' | 'finished';
 
 /**
- * Where a match sits: scheduled = created but not a ball bowled yet (the app stores no
- * future date, so "scheduled" is a match that has not started); live = balls bowled and
- * no result yet; finished = a result is in.
+ * Where a match sits: scheduled = created but not started yet; live = started (its
+ * Start Now was pressed, or balls have been bowled) with no result yet; finished = a
+ * result is in. A match may carry a planned day (scheduledDay) for Future Events, but
+ * that alone does not start it — only starting takes it out of "scheduled".
  */
-export function matchBucket(eventCount: number, hasResult: boolean): MatchBucket {
+export function matchBucket(eventCount: number, hasResult: boolean, started = false): MatchBucket {
   if (hasResult) return 'finished';
-  return eventCount === 0 ? 'scheduled' : 'live';
+  if (eventCount > 0 || started) return 'live';
+  return 'scheduled';
 }
 
 export type TournamentStatus = 'future' | 'happening' | 'past';
@@ -55,8 +57,8 @@ export type FutureEvent =
 
 /**
  * Everything coming up: matches not yet started and tournaments with no match played yet,
- * newest created first. There is no scheduled date anywhere in the data, so "soonest" is
- * the most recently created — the same order the lists already use.
+ * newest created first — the same order the lists already use. A match created for a
+ * future day (scheduledDay) sits here until it is started.
  */
 export function futureEvents(
   matches: StoredMatch[],
@@ -65,8 +67,10 @@ export function futureEvents(
 ): FutureEvent[] {
   const events: FutureEvent[] = [];
   for (const m of matches) {
-    // A match with no balls bowled yet is coming up; one with a result cannot have none.
-    if (m.events.length === 0) {
+    // A match not yet started is coming up — including one created for a future day.
+    // Once it is started (Start Now or its first ball) it leaves this list, whatever
+    // day it was planned for.
+    if (m.events.length === 0 && m.startedAt == null) {
       events.push({ kind: 'match', at: m.createdAt, match: m });
     }
   }

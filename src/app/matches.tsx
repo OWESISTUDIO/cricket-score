@@ -44,7 +44,7 @@ export default function Matches() {
   // One replay per match, then the bucket: a match with no events is upcoming, one with
   // events and no result is live, one with a result is completed.
   const bucketed = shown.map((m) => {
-    const bucket = matchBucket(m.events.length, !!stateOf(m).result);
+    const bucket = matchBucket(m.events.length, !!stateOf(m).result, m.startedAt != null);
     return { m, bucket: bucket === 'scheduled' ? 'upcoming' : bucket === 'finished' ? 'completed' : ('live' as MatchListBucket) };
   });
   const visible = filter === 'all' ? bucketed : bucketed.filter((x) => x.bucket === filter);

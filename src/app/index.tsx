@@ -8,7 +8,6 @@ import { Screen } from '@/ui/kit';
 import { AppHeader } from '@/ui/AppHeader';
 import { BatBallMark } from '@/ui/BrandMark';
 import { openCreateSheet } from '@/ui/CreateSheet';
-import { JoinSheet } from '@/ui/JoinSheet';
 import { Rise, Squish } from '@/ui/Motion';
 import { APP_VERSION, installUpdate, useUpdate } from '@/update/useUpdate';
 import { Text } from '@/ui/Text';
@@ -27,7 +26,6 @@ const STADIUM = require('../../assets/images/stadium-blue.jpg') as number;
 export default function Home() {
   const c = useColors();
   const dark = useIsDark();
-  const [joinOpen, setJoinOpen] = useState(false);
   const { update, checking, checkForUpdate } = useUpdate();
   // Feedback for a manual check ("You're on the latest version" / "Could not check").
   const [checkNote, setCheckNote] = useState<string | null>(null);
@@ -63,13 +61,15 @@ export default function Home() {
     }
   };
 
-  // Two rows of two. "Scoring" opens the Join sheet: scan the QR or type the code of the
-  // match running on the other device. Teams lives in the bottom nav, not here.
+  // Two rows of two — FAISAL wants exactly four cards on Home. "Join Match" (renamed
+  // from "Scoring") opens the Join screen: type the code of the match running on the
+  // other device, or scan its QR — watching and remote scoring both start there.
+  // Teams lives in the bottom nav, not here.
   const tiles: { icon: keyof typeof Ionicons.glyphMap; label: string; go: () => void }[] = [
     { icon: 'people', label: 'My Matches', go: () => router.replace('/matches' as never) },
     { icon: 'trophy', label: 'My Tournaments', go: () => router.replace('/tournaments' as never) },
     { icon: 'calendar', label: 'Future Events', go: () => router.push('/future' as never) },
-    { icon: 'create', label: 'Scoring', go: () => setJoinOpen(true) },
+    { icon: 'enter-outline', label: 'Join Match', go: () => router.push('/join' as never) },
   ];
   const rows = [tiles.slice(0, 2), tiles.slice(2)];
 
@@ -143,7 +143,6 @@ export default function Home() {
         </View>
       </View>
 
-      <JoinSheet visible={joinOpen} onClose={() => setJoinOpen(false)} />
     </Screen>
   );
 }

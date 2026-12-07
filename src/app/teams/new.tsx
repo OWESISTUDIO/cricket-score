@@ -1,38 +1,49 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useMemo, useState } from 'react';
-import { Alert, Pressable, View } from 'react-native';
-import { cleanPlayers, createTeam, getTeam, updateTeam } from '@/team/teams';
+import { useState, type ReactNode } from 'react';
+import { Alert, FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { allTeams, createTeam, getTeam, teamKey, updateTeam } from '@/team/teams';
 import { pickTeamLogo } from '@/team/logoPicker';
-import { sanitizeLogoUrl } from '@/team/teamLogo';
-import { TEAM_COLOURS } from '@/design/themes';
-import { Button, Card, Choice, Field, Label, Screen, TeamDot } from '@/ui/kit';
+import { DEFAULT_LOGO_KEYS, defaultLogoKey, defaultLogoValue, sanitizeLogoUrl, type DefaultLogoKey } from '@/team/teamLogo';
+import { logoImageSource } from '@/team/defaultLogos';
+import { readableOn, TEAM_COLOURS } from '@/design/themes';
+import { AppHeader } from '@/ui/AppHeader';
+import { Card, Screen } from '@/ui/kit';
 import { ColorPicker } from '@/ui/ColorPicker';
-import { Text } from '@/ui/Text';
-import { radius, space, useColors } from '@/ui/tokens';
+import { Text, TextInput } from '@/ui/Text';
+import { radius, space, useColors, type Colors } from '@/ui/tokens';
+
+const NAVY = '#101B3A';
+const STEP_LABELS = ['Team Info', 'Logo', 'Players', 'Captain'] as const;
 
 /**
- * Create a team — or edit one (`?id=`). Name is required; logo is optional and comes
- * from the gallery only (there is no link field anywhere); players are one name per
- * line; captain and wicket keeper are optional picks from the team's own players.
+ * Create a team — or edit one (`?id=`) — as the 4-step wizard from FAISAL's Gemini
+ * design: 1 Team Info (name + colour), 2 Logo (a gallery photo or one of the
+ * twelve built-in logos, in its own step by FAISAL's order), 3 Players (add /
+ * edit / remove, one at a time), 4 Captain (picked from the players — captain
+ * only, no wicket keeper here; an existing keeper survives an edit untouched).
+ * The screen itself never scrolls: each step fits the phone, and only the
+ * player / captain lists scroll, inside their own area.
  */
-export default function TeamForm() {
+export default function TeamWizard() {
   const c = useColors();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const existing = id ? getTeam(id) : undefined;
+
+  const [step, setStep] = useState(0);
   const [name, setName] = useState(existing?.name ?? '');
   const [logo, setLogo] = useState(existing?.logoUrl ?? '');
-  const [playersText, setPlayersText] = useState(existing?.players.join('\n') ?? '');
   const [colour, setColour] = useState(existing?.colour ?? TEAM_COLOURS[0] ?? '#D62828');
+  const [players, setPlayers] = useState<string[]>(existing?.players ?? []);
   const [captain, setCaptain] = useState(existing?.captain ?? '');
-  const [wicketKeeper, setWicketKeeper] = useState(existing?.wicketKeeper ?? '');
-  const [tried, setTried] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
-  // The players as typed, so captain / keeper are always picked from this list.
-  const players = useMemo(() => cleanPlayers(playersText.split('\n')), [playersText]);
-  const shown = name.trim() || 'Team';
-  const logoUrl = sanitizeLogoUrl(logo);
+  const logoSource = logoImageSource(logo);
+  const chosenDefault = defaultLogoKey(logo);
 
   const pickLogo = async () => {
     const res = await pickTeamLogo();
@@ -41,89 +52,603 @@ export default function TeamForm() {
     else if (res.reason === 'failed') Alert.alert('Could not pick a logo', 'Try again.');
   };
 
-  const save = async () => {
-    setError(null);
-    if (!name.trim()) {
-      setTried(true);
+  const goLogo = () => {
+    const n = name.trim();
+    if (!n) {
+      setNameError('A name is needed.');
       return;
     }
-    const input = {
-      name: name.trim(),
-      colour,
-      logoUrl: logoUrl ?? undefined,
-      players,
-      captain: captain || undefined,
-      wicketKeeper: wicketKeeper || undefined,
-    };
+    if (allTeams().some((t) => t.id !== existing?.id && teamKey(t.name) === teamKey(n))) {
+      setNameError('A team with this name already exists.');
+      return;
+    }
+    setNameError(null);
+    setStep(1);
+  };
+
+  const save = async () => {
+    if (saving) return;
+    setSaveError(null);
+    setSaving(true);
     try {
+      const input = {
+        name: name.trim(),
+        colour,
+        logoUrl: sanitizeLogoUrl(logo) ?? undefined,
+        players,
+        captain: captain || undefined,
+        // The wizard has no keeper step (FAISAL's ruling): an existing keeper is kept as-is.
+        wicketKeeper: existing?.wicketKeeper,
+      };
       if (existing) await updateTeam(existing.id, input);
       else await createTeam(input);
       router.back();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save the team.');
+      setSaveError(e instanceof Error ? e.message : 'Could not save the team.');
+      setSaving(false);
     }
   };
 
-  const pickRow = (label: string, value: string, onChange: (v: string) => void) => (
+  return (
+    <Screen scroll={false}>
+      <View style={{ flex: 1 }}>
+        <AppHeader />
+
+        {/* Back + title, like the design: the title centred on the row. */}
+        <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: space(4), marginBottom: space(2) }}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} onPress={() => router.back()} style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}>
+            <Ionicons name="arrow-back" size={24} color={c.text} />
+          </Pressable>
+          <Text style={{ flex: 1, textAlign: 'center', color: c.text, fontSize: 21, fontWeight: '800' }}>{existing ? 'Edit Team' : 'Create Team'}</Text>
+          <View style={{ width: 38 }} />
+        </View>
+
+        <Stepper step={step} />
+
+        <View style={{ flex: 1, marginTop: space(3) }}>
+          {step === 0 ? (
+            <StepInfo
+              c={c}
+              name={name}
+              onName={(v) => {
+                setName(v);
+                if (nameError) setNameError(null);
+              }}
+              nameError={nameError}
+              colour={colour}
+              onColour={setColour}
+            />
+          ) : step === 1 ? (
+            <StepLogo
+              c={c}
+              gallerySource={chosenDefault ? undefined : logoSource}
+              hasLogo={!!logo}
+              onPickLogo={() => void pickLogo()}
+              onRemoveLogo={() => setLogo('')}
+              chosenDefault={chosenDefault}
+              onChooseDefault={(key) => setLogo(defaultLogoValue(key))}
+            />
+          ) : step === 2 ? (
+            <StepPlayers
+              c={c}
+              colour={colour}
+              players={players}
+              onPlayers={(next, removedName) => {
+                setPlayers(next);
+                if (removedName && captain === removedName) setCaptain('');
+              }}
+              onRename={(oldName, newName) => {
+                if (captain === oldName) setCaptain(newName);
+              }}
+            />
+          ) : (
+            <StepCaptain c={c} colour={colour} players={players} captain={captain} onCaptain={setCaptain} />
+          )}
+        </View>
+
+        {saveError ? (
+          <Text style={{ color: c.danger, fontWeight: '600', fontSize: 13, textAlign: 'center', marginBottom: space(2) }}>{saveError}</Text>
+        ) : null}
+
+        {/* Footer: Back + Next, as in the design — red Next, white Back. */}
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          {step > 0 ? (
+            <WizardButton title="Back" icon={<Ionicons name="chevron-back" size={18} color={c.text} />} onPress={() => setStep(step - 1)} style={{ flex: 1 }} />
+          ) : null}
+          {step === 0 ? (
+            <WizardButton title="Next" primary iconAfter={<Ionicons name="chevron-forward" size={18} color="#FFF" />} onPress={goLogo} style={{ flex: 1 }} />
+          ) : step === 1 ? (
+            <WizardButton title="Next" primary iconAfter={<Ionicons name="chevron-forward" size={18} color="#FFF" />} onPress={() => setStep(2)} style={{ flex: 2 }} />
+          ) : step === 2 ? (
+            <WizardButton title="Next" primary iconAfter={<Ionicons name="chevron-forward" size={18} color="#FFF" />} onPress={() => setStep(3)} style={{ flex: 2 }} />
+          ) : (
+            <WizardButton title={existing ? 'Save Team' : 'Create Team'} primary disabled={saving} onPress={() => void save()} style={{ flex: 2 }} />
+          )}
+        </View>
+      </View>
+    </Screen>
+  );
+}
+
+/** The numbered step header: done steps get a red tick, the current one is red and underlined. */
+function Stepper({ step }: { step: number }) {
+  const c = useColors();
+  // Equal columns (one per step) with the joining line laid behind the circles —
+  // each segment runs from one circle's centre to the next (centres sit at
+  // (i + ½) / n of the width), so the row can never overflow the screen and
+  // every label gets its full column, never truncated.
+  const n = STEP_LABELS.length;
+  const segment = (i: number) => (
+    <View
+      key={i}
+      style={{ position: 'absolute', top: 14, left: `${(((i + 0.5) / n) * 100).toFixed(2)}%` as `${number}%`, width: `${(100 / n).toFixed(2)}%` as `${number}%`, height: 2, backgroundColor: step > i ? c.primary : c.line }}
+    />
+  );
+  return (
     <View>
-      <Label>{label} (optional)</Label>
+      {STEP_LABELS.slice(0, -1).map((_, i) => segment(i))}
+      <View style={{ flexDirection: 'row' }}>
+        {STEP_LABELS.map((label, i) => {
+          const done = i < step;
+          const current = i === step;
+          return (
+            <View key={label} style={{ flex: 1, alignItems: 'center' }}>
+              <View
+                style={{
+                  width: 30,
+                  height: 30,
+                  borderRadius: 15,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  backgroundColor: done || current ? c.primary : c.surface2,
+                  borderWidth: done || current ? 0 : 1,
+                  borderColor: c.line,
+                }}
+              >
+                {done ? <Ionicons name="checkmark" size={16} color="#FFF" /> : <Text style={{ color: current ? '#FFF' : c.muted, fontWeight: '800', fontSize: 13 }}>{String(i + 1)}</Text>}
+              </View>
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ marginTop: 5, fontSize: 12.5, fontWeight: current ? '800' : '600', color: current ? c.primary : c.text }}>
+                {label}
+              </Text>
+              <View style={{ marginTop: 3, height: 3, width: 44, borderRadius: 2, backgroundColor: current ? c.primary : 'transparent' }} />
+            </View>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+/** A footer button in the design's shape: red pill (gradient) or white pill. */
+function WizardButton({
+  title,
+  primary,
+  disabled,
+  onPress,
+  icon,
+  iconAfter,
+  style,
+}: {
+  title: string;
+  primary?: boolean;
+  disabled?: boolean;
+  onPress: () => void;
+  icon?: ReactNode;
+  iconAfter?: ReactNode;
+  style?: { flex: number };
+}) {
+  const c = useColors();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityState={{ disabled: !!disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [
+        {
+          minHeight: 52,
+          borderRadius: radius.pill,
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 6,
+          paddingHorizontal: space(4),
+          backgroundColor: primary ? c.primary : c.surface,
+          borderWidth: primary ? 0 : 1,
+          borderColor: c.line,
+          opacity: disabled ? 0.5 : pressed ? 0.85 : 1,
+          shadowColor: '#000',
+          shadowOpacity: primary ? 0.16 : 0.08,
+          shadowRadius: 8,
+          shadowOffset: { width: 0, height: 4 },
+          elevation: primary ? 4 : 2,
+        },
+        style,
+      ]}
+    >
+      {primary ? <LinearGradient pointerEvents="none" colors={[c.primaryTop, c.primaryBottom]} style={[StyleSheet.absoluteFill, { borderRadius: radius.pill }]} /> : null}
+      {icon}
+      <Text style={{ color: primary ? c.onPrimary : c.text, fontSize: 15.5, fontWeight: '800' }}>{title}</Text>
+      {iconAfter}
+    </Pressable>
+  );
+}
+
+/** Step 1 — Team Info: the name and the colour, nothing else (the logo has its own step). */
+function StepInfo({
+  c,
+  name,
+  onName,
+  nameError,
+  colour,
+  onColour,
+}: {
+  c: Colors;
+  name: string;
+  onName: (v: string) => void;
+  nameError: string | null;
+  colour: string;
+  onColour: (v: string) => void;
+}) {
+  return (
+    <Card style={{ gap: space(3), padding: space(4) }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <MaterialCommunityIcons name="crown" size={30} color={NAVY} />
+        <View>
+          <Text style={{ fontSize: 17, fontWeight: '800', color: c.text }}>Team Information</Text>
+          <Text style={{ fontSize: 12.5, color: c.muted }}>Create your team identity</Text>
+        </View>
+      </View>
+
+      <View>
+        <Text style={{ fontSize: 13, fontWeight: '700', color: c.text, marginBottom: 6 }}>
+          Team Name <Text style={{ color: c.primary }}>*</Text>
+        </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderColor: nameError ? c.danger : c.line, backgroundColor: c.surface, borderRadius: radius.lg, paddingHorizontal: 12 }}>
+          <Ionicons name="people" size={18} color={c.muted} />
+          <TextInput placeholder="Enter team name..." placeholderTextColor={c.muted} value={name} onChangeText={onName} maxLength={40} style={{ flex: 1, paddingVertical: 12, color: c.text, fontSize: 15 }} />
+        </View>
+        {nameError ? <Text style={{ color: c.danger, fontSize: 12.5, marginTop: 4 }}>{nameError}</Text> : null}
+      </View>
+
+      <View>
+        <Text style={{ fontSize: 13, fontWeight: '700', color: c.text, marginBottom: 6 }}>Colour</Text>
+        <ColorPicker value={colour} presets={TEAM_COLOURS} onChange={onColour} />
+      </View>
+    </Card>
+  );
+}
+
+/**
+ * Step 2 — Logo, its own step (FAISAL's order): the gallery upload box on top,
+ * then ALL twelve built-in logos below it — 4 in a row, 3 rows, even gaps.
+ * Uploading a photo and picking a built-in are alternatives: choosing one clears
+ * the other (the wizard keeps a single logo value). Everything fits one screen;
+ * nothing here scrolls.
+ */
+function StepLogo({
+  c,
+  gallerySource,
+  hasLogo,
+  onPickLogo,
+  onRemoveLogo,
+  chosenDefault,
+  onChooseDefault,
+}: {
+  c: Colors;
+  gallerySource: number | { uri: string } | undefined;
+  hasLogo: boolean;
+  onPickLogo: () => void;
+  onRemoveLogo: () => void;
+  chosenDefault: DefaultLogoKey | undefined;
+  onChooseDefault: (key: DefaultLogoKey) => void;
+}) {
+  const rows: DefaultLogoKey[][] = [];
+  for (let i = 0; i < DEFAULT_LOGO_KEYS.length; i += 4) rows.push([...DEFAULT_LOGO_KEYS.slice(i, i + 4)]);
+  return (
+    <View style={{ flex: 1 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: space(3) }}>
+        <MaterialCommunityIcons name="shield-crown" size={26} color={NAVY} />
+        <View>
+          <Text style={{ fontSize: 17, fontWeight: '800', color: c.text }}>
+            Team Logo <Text style={{ color: c.muted, fontWeight: '600', fontSize: 13 }}>(Optional)</Text>
+          </Text>
+          <Text style={{ fontSize: 12.5, color: c.muted }}>Upload your own or pick a built-in logo</Text>
+        </View>
+      </View>
+
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={gallerySource ? 'Change logo from gallery' : 'Upload logo from gallery'}
+        onPress={onPickLogo}
+        style={({ pressed }) => ({
+          borderWidth: 1.5,
+          borderStyle: 'dashed',
+          borderColor: c.line,
+          borderRadius: radius.lg,
+          backgroundColor: pressed ? c.surface2 : c.surface,
+          height: 84,
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 2,
+        })}
+      >
+        {gallerySource ? (
+          <>
+            <Image source={gallerySource} style={{ width: 42, height: 42, borderRadius: 21 }} contentFit="cover" />
+            <Text style={{ fontSize: 13, fontWeight: '700', color: c.text }}>Tap to change</Text>
+            <Text style={{ fontSize: 11.5, color: c.muted }}>from the gallery</Text>
+          </>
+        ) : (
+          <>
+            <MaterialCommunityIcons name="shield-crown" size={34} color={NAVY} />
+            <Text style={{ fontSize: 13.5, fontWeight: '700', color: c.text }}>Tap to Upload</Text>
+            <Text style={{ fontSize: 11.5, color: c.muted }}>or choose from gallery</Text>
+          </>
+        )}
+      </Pressable>
+      {hasLogo ? (
+        <Pressable accessibilityRole="button" accessibilityLabel="Remove logo" onPress={onRemoveLogo} hitSlop={6} style={{ alignSelf: 'flex-end', marginTop: 4 }}>
+          <Text style={{ color: c.danger, fontWeight: '700', fontSize: 12.5 }}>Remove logo</Text>
+        </Pressable>
+      ) : null}
+
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: hasLogo ? 2 : space(3) }}>
+        <View style={{ flex: 1, height: 1, backgroundColor: c.line }} />
+        <Text style={{ fontSize: 11.5, fontWeight: '700', color: c.muted }}>OR</Text>
+        <View style={{ flex: 1, height: 1, backgroundColor: c.line }} />
+      </View>
+      <Text style={{ textAlign: 'center', fontSize: 12.5, fontWeight: '600', color: c.text, marginTop: 6, marginBottom: 10 }}>Choose Default Logo</Text>
+
+      <View style={{ gap: 12 }}>
+        {rows.map((row) => (
+          <View key={row.join('-')} style={{ flexDirection: 'row', gap: 12 }}>
+            {row.map((key) => {
+              const on = chosenDefault === key;
+              const src = logoImageSource(defaultLogoValue(key));
+              return (
+                <Pressable
+                  key={key}
+                  accessibilityRole="radio"
+                  accessibilityLabel={`${key} logo`}
+                  accessibilityState={{ selected: on }}
+                  onPress={() => onChooseDefault(key)}
+                  style={{ flex: 1, aspectRatio: 1, borderRadius: 999, borderWidth: on ? 3 : 1, borderColor: on ? c.primary : c.line }}
+                >
+                  <Image source={src} style={{ width: '100%', height: '100%', borderRadius: 999 }} contentFit="cover" />
+                  {on ? (
+                    <View style={{ position: 'absolute', top: -4, right: -4, width: 20, height: 20, borderRadius: 10, backgroundColor: c.primary, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: c.surface }}>
+                      <Ionicons name="checkmark" size={11} color="#FFF" />
+                    </View>
+                  ) : null}
+                </Pressable>
+              );
+            })}
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+/** Step 3 — Players: add one by one; the list (and only the list) scrolls. */
+function StepPlayers({
+  c,
+  colour,
+  players,
+  onPlayers,
+  onRename,
+}: {
+  c: Colors;
+  colour: string;
+  players: string[];
+  onPlayers: (next: string[], removedName?: string) => void;
+  onRename: (oldName: string, newName: string) => void;
+}) {
+  const [draft, setDraft] = useState('');
+  const [editing, setEditing] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const commit = () => {
+    const n = draft.trim();
+    if (!n) {
+      setError('Type a player name first.');
+      return;
+    }
+    if (players.some((p, i) => i !== editing && p.toLowerCase() === n.toLowerCase())) {
+      setError('This player is already in the team.');
+      return;
+    }
+    if (editing !== null) {
+      const old = players[editing];
+      onPlayers(players.map((p, i) => (i === editing ? n : p)));
+      if (old && old !== n) onRename(old, n);
+      setEditing(null);
+    } else {
+      onPlayers([...players, n]);
+    }
+    setDraft('');
+    setError(null);
+  };
+
+  const remove = (i: number) => {
+    const gone = players[i];
+    onPlayers(players.filter((_, k) => k !== i), gone);
+    if (editing === i) {
+      setEditing(null);
+      setDraft('');
+    } else if (editing !== null && i < editing) {
+      setEditing(editing - 1);
+    }
+  };
+
+  const startEdit = (i: number) => {
+    setEditing(i);
+    setDraft(players[i] ?? '');
+    setError(null);
+  };
+
+  return (
+    <View style={{ flex: 1 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: space(3) }}>
+        <Ionicons name="people" size={26} color={NAVY} />
+        <View>
+          <Text style={{ fontSize: 17, fontWeight: '800', color: c.text }}>Add Players</Text>
+          <Text style={{ fontSize: 12.5, color: c.muted }}>Add players to your team</Text>
+        </View>
+      </View>
+
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderColor: error ? c.danger : c.line, backgroundColor: c.surface, borderRadius: radius.lg, paddingHorizontal: 12 }}>
+        <Ionicons name="person" size={18} color={c.muted} />
+        <TextInput
+          placeholder="Enter player name..."
+          placeholderTextColor={c.muted}
+          value={draft}
+          onChangeText={(v) => {
+            setDraft(v);
+            if (error) setError(null);
+          }}
+          onSubmitEditing={commit}
+          returnKeyType="done"
+          maxLength={40}
+          style={{ flex: 1, paddingVertical: 12, color: c.text, fontSize: 15 }}
+        />
+        {draft ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="Clear player name" hitSlop={8} onPress={() => setDraft('')}>
+            <Ionicons name="close-circle" size={18} color={c.muted} />
+          </Pressable>
+        ) : null}
+      </View>
+      {error ? <Text style={{ color: c.danger, fontSize: 12.5, marginTop: 4 }}>{error}</Text> : null}
+
+      <View style={{ flexDirection: 'row', gap: 10, marginTop: space(3) }}>
+        {editing !== null ? (
+          <WizardButton
+            title="Cancel"
+            onPress={() => {
+              setEditing(null);
+              setDraft('');
+              setError(null);
+            }}
+            style={{ flex: 1 }}
+          />
+        ) : null}
+        <WizardButton title={editing !== null ? 'Save Player' : 'Add Player'} primary icon={<Ionicons name={editing !== null ? 'checkmark' : 'add'} size={18} color="#FFF" />} onPress={commit} style={{ flex: 2 }} />
+      </View>
+
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: space(4), marginBottom: space(2) }}>
+        <Ionicons name="people" size={18} color={NAVY} />
+        <Text style={{ fontSize: 14.5, fontWeight: '800', color: c.text }}>{`Team Players (${String(players.length)})`}</Text>
+      </View>
+
       {players.length ? (
-        <Choice
-          options={[{ value: '', label: 'None' }, ...players.map((p) => ({ value: p, label: p }))]}
-          value={value}
-          onChange={onChange}
+        <FlatList
+          data={players}
+          keyExtractor={(p, i) => `${String(i)}:${p}`}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{ gap: 8, paddingBottom: 4 }}
+          renderItem={({ item, index }) => (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: c.surface, borderWidth: 1, borderColor: editing === index ? c.primary : c.line, borderRadius: radius.lg, paddingHorizontal: 12, paddingVertical: 8 }}>
+              <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: colour, alignItems: 'center', justifyContent: 'center' }}>
+                <Text style={{ color: readableOn(colour), fontWeight: '800', fontSize: 14 }}>{item.trim()[0]?.toUpperCase() ?? '?'}</Text>
+              </View>
+              <Text style={{ flex: 1, fontSize: 14.5, fontWeight: '600', color: c.text }} numberOfLines={1}>
+                {item}
+              </Text>
+              <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${item}`} onPress={() => startEdit(index)} style={({ pressed }) => ({ width: 34, height: 34, borderRadius: 17, borderWidth: 1, borderColor: c.line, backgroundColor: pressed ? c.surface2 : c.surface, alignItems: 'center', justifyContent: 'center' })}>
+                <Ionicons name="pencil" size={15} color={c.text} />
+              </Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${item}`} onPress={() => remove(index)} style={({ pressed }) => ({ width: 34, height: 34, borderRadius: 17, backgroundColor: pressed ? c.danger : c.dangerSoft, alignItems: 'center', justifyContent: 'center' })}>
+                <Ionicons name="trash" size={15} color={c.danger} />
+              </Pressable>
+            </View>
+          )}
         />
       ) : (
-        <Text style={{ color: c.muted, fontSize: 13 }}>Add players above first.</Text>
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+          <Text style={{ color: c.muted, fontSize: 13.5, textAlign: 'center' }}>No players yet — type a name above and tap Add Player.</Text>
+        </View>
       )}
     </View>
   );
+}
+
+/** Step 4 — Captain: one pick from the players (captain only, per FAISAL's ruling). */
+function StepCaptain({
+  c,
+  colour,
+  players,
+  captain,
+  onCaptain,
+}: {
+  c: Colors;
+  colour: string;
+  players: string[];
+  captain: string;
+  onCaptain: (v: string) => void;
+}) {
+  const row = (label: string, value: string, initial?: string) => {
+    const on = captain === value;
+    return (
+      <Pressable
+        key={value || '__none'}
+        accessibilityRole="radio"
+        accessibilityLabel={label}
+        accessibilityState={{ selected: on }}
+        onPress={() => onCaptain(value)}
+        style={({ pressed }) => ({
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 10,
+          backgroundColor: on ? c.primarySoft : c.surface,
+          borderWidth: 1,
+          borderColor: on ? c.primary : c.line,
+          borderRadius: radius.lg,
+          paddingHorizontal: 12,
+          paddingVertical: 10,
+          opacity: pressed ? 0.85 : 1,
+        })}
+      >
+        <View style={{ width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: on ? c.primary : c.line, alignItems: 'center', justifyContent: 'center' }}>
+          {on ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: c.primary }} /> : null}
+        </View>
+        {initial ? (
+          <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: colour, alignItems: 'center', justifyContent: 'center' }}>
+            <Text style={{ color: readableOn(colour), fontWeight: '800', fontSize: 13 }}>{initial}</Text>
+          </View>
+        ) : null}
+        <Text style={{ flex: 1, fontSize: 14.5, fontWeight: on ? '800' : '600', color: c.text }} numberOfLines={1}>
+          {label}
+        </Text>
+        {on ? <MaterialCommunityIcons name="crown" size={18} color={c.primary} /> : null}
+      </Pressable>
+    );
+  };
 
   return (
-    <Screen>
-      <View style={{ alignItems: 'center', gap: 8, paddingVertical: space(2), marginBottom: space(2) }}>
-        <TeamDot name={shown} colour={colour} size={92} logoUrl={logoUrl} />
-        <Text style={{ fontWeight: '800', fontSize: 20 }} numberOfLines={1}>
-          {shown}
-        </Text>
-        <Pressable accessibilityRole="button" accessibilityLabel={logoUrl ? 'Change logo from gallery' : 'Choose logo from gallery'} onPress={() => void pickLogo()} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: pressed ? c.surface2 : c.surface, borderWidth: 1, borderColor: c.line })}>
-          <Ionicons name="image-outline" size={16} color={c.primary} />
-          <Text style={{ fontWeight: '600', fontSize: 13 }}>{logoUrl ? 'Change logo from gallery' : 'Choose logo from gallery'}</Text>
-        </Pressable>
-        {logoUrl ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="Remove logo" onPress={() => setLogo('')} hitSlop={8}>
-            <Text style={{ color: c.danger, fontWeight: '700', fontSize: 13 }}>Remove logo</Text>
-          </Pressable>
-        ) : (
-          <Text style={{ color: c.muted, fontSize: 12 }}>Optional — gallery only, no link. Shows on the score bar and the live stream.</Text>
-        )}
+    <View style={{ flex: 1 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: space(3) }}>
+        <MaterialCommunityIcons name="crown" size={26} color={NAVY} />
+        <View>
+          <Text style={{ fontSize: 17, fontWeight: '800', color: c.text }}>Choose Captain</Text>
+          <Text style={{ fontSize: 12.5, color: c.muted }}>Select a captain from your players</Text>
+        </View>
       </View>
 
-      <Card style={{ gap: space(1) }}>
-        <Field label="Team name" placeholder="e.g. Royal XI" value={name} onChangeText={setName} error={tried && !name.trim() ? 'A name is needed.' : undefined} />
-        <Label>Colour</Label>
-        <ColorPicker value={colour} presets={TEAM_COLOURS} onChange={setColour} />
-      </Card>
-
-      <View style={{ height: space(4) }} />
-      <Card style={{ gap: space(3) }}>
-        <Field
-          label="Players — one name per line"
-          placeholder={'Moosa\nAli\nUsman'}
-          multiline
-          style={{ minHeight: 120, paddingTop: 12, textAlignVertical: 'top' }}
-          value={playersText}
-          onChangeText={setPlayersText}
+      {players.length ? (
+        <FlatList
+          data={['', ...players]}
+          keyExtractor={(p, i) => `${String(i)}:${p}`}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{ gap: 8, paddingBottom: 4 }}
+          renderItem={({ item }) => (item === '' ? row('No captain', '') : row(item, item, item.trim()[0]?.toUpperCase() ?? '?'))}
         />
-        {pickRow('Captain', captain, setCaptain)}
-        {pickRow('Wicket keeper', wicketKeeper, setWicketKeeper)}
-      </Card>
-
-      {error ? <Text style={{ color: c.danger, fontWeight: '600', marginTop: space(3), textAlign: 'center' }}>{error}</Text> : null}
-      <View style={{ height: space(4) }} />
-      <Button title={existing ? 'Save team' : 'Create team'} onPress={() => void save()} />
-      <View style={{ height: space(3) }} />
-      <Button title="Cancel" tone="secondary" onPress={() => router.back()} />
-    </Screen>
+      ) : (
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space(6) }}>
+          <Text style={{ color: c.muted, fontSize: 13.5, textAlign: 'center', lineHeight: 20 }}>No players yet — go back to the Players step and add players first. A captain is picked from them.</Text>
+        </View>
+      )}
+    </View>
   );
 }
