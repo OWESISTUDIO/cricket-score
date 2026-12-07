@@ -1,0 +1,271 @@
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
+import { View } from 'react-native';
+import { readableOn } from '@/design/themes';
+import { logoImageSource } from '@/team/defaultLogos';
+import { RedBallMark } from '@/ui/BrandMark';
+import { QrCode } from '@/ui/QrCode';
+import { Text } from '@/ui/Text';
+import type { PosterSide, ResultPosterData, UpcomingPosterData } from './posterData';
+
+/**
+ * The match posters, drawn at 360×640 and captured at three times that — a
+ * 1080×1920 PNG, the WhatsApp status size. One dark, branded look for both: the
+ * stadium under a deep navy wash, the teams' own colours as the only accents,
+ * and the app's name at the top and in the made-with band at the bottom, so a
+ * poster forwarded through a WhatsApp group still advertises where it came from.
+ */
+export const POSTER_W = 360;
+export const POSTER_H = 640;
+
+const GOLD = '#FFC93C';
+const GOLD_DEEP = '#D9A400';
+const NAVY = '#101B3A';
+
+const STADIUM = require('../../assets/images/stadium-blue.jpg') as number;
+
+/** A team's logo at poster size: the real image when there is one, else its short name on its colour. */
+function PosterLogo({ side, size, ring }: { side: PosterSide; size: number; ring?: string }) {
+  const src = logoImageSource(side.logoUrl);
+  return (
+    <View
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        overflow: 'hidden',
+        backgroundColor: side.colour,
+        alignItems: 'center',
+        justifyContent: 'center',
+        ...(ring ? { borderWidth: size > 90 ? 4 : 3, borderColor: ring } : {}),
+      }}
+    >
+      {src ? (
+        <Image source={src} style={{ width: '100%', height: '100%' }} contentFit="cover" />
+      ) : (
+        <Text style={{ color: readableOn(side.colour), fontWeight: '900', fontSize: size * 0.3 }}>{side.short}</Text>
+      )}
+    </View>
+  );
+}
+
+/** The brand at the top of every poster: the ball mark, the wordmark, and what this poster is. */
+function BrandHeader({ pill, gold }: { pill: string; gold?: boolean }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+      <RedBallMark width={58} height={34} />
+      <View style={{ flex: 1 }}>
+        <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 16, lineHeight: 18, letterSpacing: 0.4 }}>CRICKET</Text>
+        <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 14, lineHeight: 17 }}>
+          with <Text style={{ color: GOLD, fontWeight: '800' }}>MOOSA</Text>
+        </Text>
+      </View>
+      <View style={{ backgroundColor: gold ? GOLD : '#E5383B', borderRadius: 999, paddingHorizontal: 11, paddingVertical: 5 }}>
+        <Text style={{ color: gold ? NAVY : '#FFFFFF', fontWeight: '800', fontSize: 10.5, letterSpacing: 1.2 }}>{pill}</Text>
+      </View>
+    </View>
+  );
+}
+
+/** The two teams' colours as a hairline under the brand — every poster carries its match's colours. */
+function ColourStrip({ teams }: { teams: [PosterSide, PosterSide] }) {
+  return <LinearGradient colors={[teams[0].colour, teams[1].colour]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ height: 3, borderRadius: 2, marginTop: 14 }} />;
+}
+
+/** The advertising band at the bottom: whose app made this poster. */
+function BrandFooter() {
+  return (
+    <LinearGradient colors={['#F01E36', '#C60C24']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ marginHorizontal: -20, paddingHorizontal: 20, paddingVertical: 11, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+      <MaterialCommunityIcons name="cricket" size={22} color="#FFFFFF" />
+      <View style={{ flex: 1 }}>
+        <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 13.5 }}>Made with Cricket with Moosa</Text>
+        <Text style={{ color: 'rgba(255,255,255,0.85)', fontSize: 10.5, marginTop: 1 }}>Ball-by-ball scoring · Live streaming · Free</Text>
+      </View>
+      <Ionicons name="phone-portrait-outline" size={20} color="rgba(255,255,255,0.9)" />
+    </LinearGradient>
+  );
+}
+
+/** The dark stadium every poster stands on. */
+function Canvas({ children }: { children: React.ReactNode }) {
+  return (
+    <View style={{ width: POSTER_W, height: POSTER_H, backgroundColor: '#080C1E', overflow: 'hidden' }}>
+      <Image source={STADIUM} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit="cover" />
+      <LinearGradient colors={['rgba(8,12,30,0.87)', 'rgba(8,12,30,0.96)']} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+      <View style={{ flex: 1, paddingHorizontal: 20, paddingTop: 18 }}>{children}</View>
+    </View>
+  );
+}
+
+/** One labelled row inside a white poster card. */
+function InfoRow({ icon, label, value }: { icon: keyof typeof Ionicons.glyphMap; label: string; value: string }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+      <Ionicons name={icon} size={17} color={GOLD_DEEP} />
+      <Text style={{ width: 56, fontSize: 13, fontWeight: '700', color: NAVY }}>{label}</Text>
+      <Text style={{ fontSize: 13, color: '#8A8A90' }}>:</Text>
+      <Text style={{ flex: 1, fontSize: 13.5, fontWeight: '600', color: '#141414' }} numberOfLines={1}>
+        {value}
+      </Text>
+    </View>
+  );
+}
+
+/** The pre-match poster: the face-off, when and where, and the code + QR to join from the poster itself. */
+export function UpcomingPoster({ data }: { data: UpcomingPosterData }) {
+  const teamBlock = (s: PosterSide) => (
+    <View style={{ width: 112, alignItems: 'center', gap: 8 }}>
+      <PosterLogo side={s} size={92} ring={s.colour} />
+      <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 13.5, textAlign: 'center', lineHeight: 17 }} numberOfLines={2}>
+        {s.name}
+      </Text>
+    </View>
+  );
+  return (
+    <Canvas>
+      <BrandHeader pill="UPCOMING MATCH" />
+      <ColourStrip teams={data.teams} />
+      <Text style={{ color: '#FFFFFF', fontWeight: '900', fontSize: 21, lineHeight: 27, textAlign: 'center', marginTop: 16 }} numberOfLines={2}>
+        {data.title}
+      </Text>
+
+      <View style={{ marginTop: 14, backgroundColor: 'rgba(255,255,255,0.07)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)', borderRadius: 22, paddingVertical: 18, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'center' }}>
+        {teamBlock(data.teams[0])}
+        <LinearGradient colors={['#F01E36', '#C60C24']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', marginTop: 23 }}>
+          <Text style={{ color: '#FFFFFF', fontWeight: '900', fontSize: 16 }}>VS</Text>
+        </LinearGradient>
+        {teamBlock(data.teams[1])}
+      </View>
+
+      <View style={{ marginTop: 14, backgroundColor: '#FFFFFF', borderRadius: 18, padding: 14, gap: 10 }}>
+        <InfoRow icon="trophy" label="Format" value={data.formatText} />
+        <InfoRow icon="calendar" label="Date" value={data.dateText} />
+        {data.timeText ? <InfoRow icon="time" label="Time" value={data.timeText} /> : null}
+        {data.venue ? <InfoRow icon="location" label="Venue" value={data.venue} /> : null}
+      </View>
+
+      <View style={{ marginTop: 14, backgroundColor: '#FFFFFF', borderRadius: 18, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: '#D10F25', fontWeight: '800', fontSize: 11, letterSpacing: 1.2 }}>WATCH IT LIVE</Text>
+          <Text style={{ color: NAVY, fontWeight: '900', fontSize: 25, letterSpacing: 2.5, marginTop: 3 }}>{data.code}</Text>
+          <Text style={{ color: '#5C5C58', fontSize: 11.5, lineHeight: 16, marginTop: 3 }}>Scan the QR, or type the code in the app to watch the live score.</Text>
+        </View>
+        <View style={{ borderWidth: 1, borderColor: '#ECEAE2', borderRadius: 16 }}>
+          <QrCode value={data.link} size={92} />
+        </View>
+      </View>
+
+      <View style={{ flex: 1 }} />
+      <BrandFooter />
+    </Canvas>
+  );
+}
+
+/** The result poster: the winner lit up, the scores, and the match's own top performers. */
+export function ResultPoster({ data }: { data: ResultPosterData }) {
+  const winnerSide = data.winner !== null ? data.teams[data.winner] : null;
+  const hasPerformers = !!(data.topScorer || data.bestBowling || data.playerOfTheMatch);
+  const performerRow = (label: string, p: { name: string; team: 0 | 1; figures: string }) => (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 9 }}>
+      <View style={{ width: 96, backgroundColor: '#F0EFEA', borderRadius: 6, paddingVertical: 3, alignItems: 'center' }}>
+        <Text style={{ color: '#5C5C58', fontWeight: '800', fontSize: 9.5, letterSpacing: 0.6 }}>{label}</Text>
+      </View>
+      <View style={{ width: 4, height: 18, borderRadius: 2, backgroundColor: data.teams[p.team].colour }} />
+      <Text style={{ flex: 1, fontSize: 13.5, fontWeight: '700', color: '#141414' }} numberOfLines={1}>
+        {p.name}
+      </Text>
+      <Text style={{ fontSize: 13.5, fontWeight: '800', color: NAVY }}>{p.figures}</Text>
+    </View>
+  );
+  return (
+    <Canvas>
+      <BrandHeader pill="MATCH RESULT" gold />
+      <ColourStrip teams={data.teams} />
+
+      {winnerSide ? (
+        <View style={{ alignItems: 'center', marginTop: 12 }}>
+          <View>
+            <PosterLogo side={winnerSide} size={84} ring={GOLD} />
+            <View style={{ position: 'absolute', right: -4, bottom: -4, width: 30, height: 30, borderRadius: 15, backgroundColor: GOLD, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#0A0E22' }}>
+              <Ionicons name="trophy" size={15} color={NAVY} />
+            </View>
+          </View>
+          <Text style={{ color: GOLD, fontWeight: '800', fontSize: 11.5, letterSpacing: 3, marginTop: 8 }}>WINNERS</Text>
+          <Text style={{ color: '#FFFFFF', fontWeight: '900', fontSize: 21, lineHeight: 26, textAlign: 'center', marginTop: 2 }} numberOfLines={2}>
+            {winnerSide.name}
+          </Text>
+        </View>
+      ) : (
+        <View style={{ alignItems: 'center', marginTop: 20 }}>
+          <View style={{ flexDirection: 'row', gap: 18 }}>
+            <PosterLogo side={data.teams[0]} size={72} />
+            <PosterLogo side={data.teams[1]} size={72} />
+          </View>
+          <Text style={{ color: '#FFFFFF', fontWeight: '900', fontSize: 25, marginTop: 14 }}>{data.outcome === 'tie' ? 'MATCH TIED' : 'NO RESULT'}</Text>
+        </View>
+      )}
+
+      <View style={{ alignItems: 'center', marginTop: 10 }}>
+        <LinearGradient colors={data.outcome === 'won' ? ['#F01E36', '#C60C24'] : ['#363C4E', '#232839']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ borderRadius: 999, paddingHorizontal: 17, paddingVertical: 8, maxWidth: 330 }}>
+          <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 14, textAlign: 'center' }}>{data.resultText}</Text>
+        </LinearGradient>
+      </View>
+
+      <View style={{ marginTop: 12, backgroundColor: '#FFFFFF', borderRadius: 18, padding: 12, gap: 10 }}>
+        {data.innings.map((line) => {
+          const s = data.teams[line.side];
+          const won = data.winner === line.side;
+          return (
+            <View key={line.side} style={{ flexDirection: 'row', alignItems: 'center', gap: 11 }}>
+              <PosterLogo side={s} size={38} />
+              <Text style={{ flex: 1, fontWeight: won ? '800' : '600', fontSize: 14.5, color: won ? '#141414' : '#4A4A46' }} numberOfLines={1}>
+                {s.name}
+              </Text>
+              {won ? <Ionicons name="trophy" size={15} color={GOLD_DEEP} /> : null}
+              {line.scoreText ? (
+                <Text style={{ fontWeight: '900', fontSize: 20, color: NAVY }}>
+                  {line.scoreText}
+                  <Text style={{ color: '#8A8A90', fontWeight: '600', fontSize: 11.5 }}> ({line.oversText})</Text>
+                </Text>
+              ) : (
+                <Text style={{ color: '#8A8A90', fontSize: 12.5, fontWeight: '600' }}>Yet to bat</Text>
+              )}
+            </View>
+          );
+        })}
+      </View>
+
+      {hasPerformers ? (
+        <View style={{ marginTop: 10, backgroundColor: '#FFFFFF', borderRadius: 18, padding: 12, gap: 7 }}>
+          <Text style={{ color: '#8A8A90', fontWeight: '700', fontSize: 10, letterSpacing: 1.2 }}>TOP PERFORMERS</Text>
+          {data.topScorer ? performerRow('TOP SCORER', data.topScorer) : null}
+          {data.bestBowling ? performerRow('BEST BOWLING', data.bestBowling) : null}
+          {data.playerOfTheMatch ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#FFF3D6', borderRadius: 12, padding: 8, marginTop: 1 }}>
+              <View style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: GOLD, alignItems: 'center', justifyContent: 'center' }}>
+                <Ionicons name="medal" size={17} color={NAVY} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: '#8A6400', fontWeight: '800', fontSize: 9.5, letterSpacing: 1 }}>PLAYER OF THE MATCH</Text>
+                <Text style={{ fontWeight: '800', fontSize: 14, color: '#141414' }} numberOfLines={1}>
+                  {data.playerOfTheMatch.name}
+                </Text>
+                <Text style={{ color: '#5C5C58', fontSize: 11.5 }} numberOfLines={1}>
+                  {data.playerOfTheMatch.figures}
+                </Text>
+              </View>
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+
+      <Text style={{ color: 'rgba(255,255,255,0.8)', fontSize: 12, fontWeight: '600', textAlign: 'center', marginTop: 9 }}>
+        {[data.dateText, data.venue].filter(Boolean).join('  ·  ')}
+      </Text>
+
+      <View style={{ flex: 1 }} />
+      <BrandFooter />
+    </Canvas>
+  );
+}
