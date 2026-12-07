@@ -245,6 +245,7 @@ export default function NewMatchWizard() {
             formatLabel={format?.label ?? 'T20'}
             copied={copied}
             onCopy={() => void copyCode()}
+            onPoster={() => router.push(`/poster/${done.setup.id}?kind=upcoming`)}
             onCreateAnother={createAnother}
             onStartNow={() => void startNow()}
           />
@@ -993,6 +994,7 @@ function SuccessView({
   formatLabel,
   copied,
   onCopy,
+  onPoster,
   onCreateAnother,
   onStartNow,
 }: {
@@ -1001,6 +1003,7 @@ function SuccessView({
   formatLabel: string;
   copied: boolean;
   onCopy: () => void;
+  onPoster: () => void;
   onCreateAnother: () => void;
   onStartNow: () => void;
 }) {
@@ -1075,6 +1078,11 @@ function SuccessView({
       </View>
 
       <View style={{ flex: 1 }} />
+
+      {/* The poster for this match: the face-off with the code + QR, ready to download or share. */}
+      <View style={{ marginBottom: 10 }}>
+        <WizardButton title="Match Poster" icon={<Ionicons name="image" size={18} color={c.text} />} onPress={onPoster} />
+      </View>
 
       {/* FAISAL's ruling: Start Now on the RIGHT, highlighted; Create Another on the LEFT, plain. */}
       <View style={{ flexDirection: 'row', gap: 10 }}>
