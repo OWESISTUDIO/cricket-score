@@ -9,6 +9,7 @@ import { allMatches, getMatch, record, setLiveSession, setWatch, subscribeMatche
 import { loadStreamKeys } from '@/store/streamKeys';
 import { applyCommand } from './apply';
 import { suggestAutoSpeed } from '@/live/autoSpeed';
+import { endPoll, startPoll } from '@/live/poll';
 import { TeamHost, keysFor } from './link';
 import { lockCameraAds, openCameraAds, readCameraControl, type CameraAdCatalog, type CameraControl, type CamOrder } from './protocol';
 
@@ -291,6 +292,15 @@ function hostFor(id: string, liveCode: string, secret: string): TeamHost {
       // The camera phone measured a ball speed off its replay; it lands in the
       // same suggestion store the scorer's SpeedTimer reads.
       suggestSpeed: (speedKmh, confidence, at) => suggestAutoSpeed(speedKmh, confidence, at),
+      // A remote scorer starting/ending the viewer poll: the tally lives here, in
+      // this phone's poll store, and rides the snapshot this phone publishes.
+      poll: (action, question, options) => {
+        if (action === 'end') {
+          endPoll(id);
+          return null;
+        }
+        return startPoll(id, question ?? '', options ?? []);
+      },
       // Two angles: a camera phone saying "here I am" (first = Camera 1, second = Camera 2).
       announceCamera: (cameraId, ip, port) => noteCamera(id, { id: cameraId, ip, port, seenAt: Date.now() }),
       // The main camera reporting which angle is live and how the second link is doing.

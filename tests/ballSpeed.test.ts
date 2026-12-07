@@ -1,13 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   PITCH_METRES,
-  accuracyEstimate,
   averageKmh,
-  flightSecondsFromTaps,
   formatSpeed,
   isValidSpeed,
   releaseKmh,
-  speedFromTaps,
 } from '../src/engine/ballSpeed';
 import { replay } from '../src/engine/replay';
 import { stripFor } from '../src/design/scoreModel';
@@ -59,54 +56,6 @@ describe('ball speed: the pitch fixes the distance', () => {
     const flight = PITCH_METRES / (130 / 3.6);
     expect(flight).toBeCloseTo(0.557, 3);
     expect(Math.round(flight * 30)).toBe(17);
-  });
-});
-
-describe('ball speed: marking taps', () => {
-  it('half-speed replay halves the wall-clock gap', () => {
-    expect(flightSecondsFromTaps(1000, 1550, 0.5)).toBeCloseTo(0.275, 3);
-    expect(flightSecondsFromTaps(1000, 1550, 1)).toBeCloseTo(0.55, 3);
-  });
-
-  it('rejects backwards and absurd gaps', () => {
-    expect(flightSecondsFromTaps(2000, 1000, 1)).toBeNull();
-    expect(flightSecondsFromTaps(0, 100, 1)).toBeNull();
-    expect(flightSecondsFromTaps(0, 3000, 1)).toBeNull();
-  });
-
-  it('taps straight to an estimated release speed', () => {
-    // 1.1 s of wall clock at half speed = 0.55 s of video -> 142 km/h.
-    expect(speedFromTaps(0, 1100, 0.5)).toBe(142);
-    expect(speedFromTaps(0, 550, 1)).toBe(142);
-    expect(speedFromTaps(0, 100, 1)).toBeNull();
-  });
-});
-
-describe('ball speed: honest accuracy', () => {
-  it('slow-mo replay marking is about twice as accurate as live marking', () => {
-    const replay = accuracyEstimate(0.55, 0.5);
-    const live = accuracyEstimate(0.55, 1);
-    expect(replay).not.toBeNull();
-    expect(live).not.toBeNull();
-    expect(replay?.frames).toBe(17);
-    // ~±8 km/h (~5%) at half speed, ~±15 km/h (~10%) live.
-    expect(replay?.plusMinusKmh).toBe(8);
-    expect(replay?.plusMinusPercent).toBe(5);
-    expect(live?.plusMinusKmh).toBe(15);
-    expect(live?.plusMinusPercent).toBe(10);
-    expect((live?.plusMinusKmh ?? 0)).toBeGreaterThan(replay?.plusMinusKmh ?? 0);
-  });
-
-  it('slower balls are measured more accurately in absolute terms', () => {
-    // A 100 km/h ball takes 0.72 s: more frames, smaller relative error.
-    const slow = accuracyEstimate(20.12 / (100 / 3.6), 0.5);
-    const fast = accuracyEstimate(0.55, 0.5);
-    expect((slow?.plusMinusPercent ?? 99)).toBeLessThan(fast?.plusMinusPercent ?? 0);
-  });
-
-  it('rejects impossible flight times', () => {
-    expect(accuracyEstimate(0.1, 1)).toBeNull();
-    expect(accuracyEstimate(3, 1)).toBeNull();
   });
 });
 

@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 import { graphicsFor } from '@/camera/Graphics';
 import { feedQualityLabel, TWO_CAMERAS_SHORT, type CameraAngle } from '@/live/cameraAngles';
+import { PollHostControls } from '@/live/PollControls';
+import type { PollSnapshot } from '@/live/sync';
 import { loadBroadcastAds, useBroadcastAds } from '@/store/broadcastAds';
 import { stateOf, type StoredMatch } from '@/store/matches';
 import { Text, TextInput } from '@/ui/Text';
@@ -9,10 +11,20 @@ import { radius, space, useColors } from '@/ui/tokens';
 import { TeamChat } from './TeamChatPanel';
 import type { CameraAdCatalog, CameraControl } from './protocol';
 
-export function BroadcastControls({ match: m, catalog, send, refreshCatalog, connected, status, cameras, angle, feed, feedFps, feedKbps, onAngle }: {
+export function BroadcastControls({ match: m, catalog, send, refreshCatalog, connected, status, cameras, angle, feed, feedFps, feedKbps, onAngle, pollUi }: {
   match: StoredMatch | null;
   catalog?: CameraAdCatalog | null;
   send: (control: CameraControl) => void;
+  /**
+   * Viewer poll controls, when the caller can run them: the owner's phone works
+   * its own poll store, a remote scorer asks the owner's phone over the signed
+   * command channel. Absent = no poll section (e.g. a camera-only surface).
+   */
+  pollUi?: {
+    poll: PollSnapshot | null;
+    onStart: (question: string, options: string[]) => Promise<string | null> | string | null;
+    onEnd: () => void;
+  };
   refreshCatalog?: () => Promise<CameraAdCatalog | null>;
   connected?: boolean;
   status?: string | null;
@@ -212,6 +224,18 @@ export function BroadcastControls({ match: m, catalog, send, refreshCatalog, con
           <Text style={{ color: c.danger, fontSize: 12 }}>Camera 2 link lost — the stream is on Camera 1. Move Camera 2 closer, or keep it in sight of Camera 1.</Text>
         ) : null}
         <Text style={{ color: c.muted, fontSize: 12 }}>{TWO_CAMERAS_SHORT}</Text>
+      </View>
+    ) : null}
+    {/* Viewer poll: the host starts/ends it here; votes are tallied on the owner's
+        phone and ride the public snapshot back to every viewer. */}
+    {m && pollUi ? (
+      <View style={{ borderTopWidth: 1, borderTopColor: c.line, paddingTop: space(3) }}>
+        <PollHostControls
+          poll={pollUi.poll}
+          teams={[m.setup.teams[0].name, m.setup.teams[1].name]}
+          onStart={pollUi.onStart}
+          onEnd={pollUi.onEnd}
+        />
       </View>
     ) : null}
     {/* Private team chat with the camera phone — its own MQTT topic, never shown to viewers or on the stream. */}

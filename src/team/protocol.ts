@@ -64,6 +64,13 @@ export type CommandBody =
   | { op: 'camera-catalog' }
   | { op: 'camera-control'; control: CameraControl }
   | { op: 'speed'; speedKmh: number; confidence: 'high' | 'medium' | 'low'; at: number }
+  /**
+   * A remote scorer starting or ending the match's viewer poll. The owner's phone
+   * validates the draft (apply.ts) and owns the tally; the poll itself then rides
+   * the public snapshot like the score does. Signed like every other command, so
+   * a mere watcher (who has only the live code) can never start a poll.
+   */
+  | { op: 'poll'; action: 'start' | 'end'; question?: string; options?: string[] }
   | { op: 'hello' }
   /**
    * A camera phone announcing itself for two angles: its stable camera id, its LAN

@@ -35,7 +35,11 @@ export function Screen({ children, scroll = true, nav, wide }: { children: React
     inner
   );
   return (
-    <SafeAreaView style={{ flex: 1 }} edges={nav ? ['top', 'bottom', 'left', 'right'] : ['bottom', 'left', 'right']}>
+    // The top edge is always respected: screens no longer carry the navy AppHeader, so the
+    // safe area is what keeps a screen's own title row clear of the status bar. (Inside a
+    // screen that sits under a native Stack header the frame already starts lower, so the
+    // top inset there is zero and nothing double-pads.)
+    <SafeAreaView style={{ flex: 1 }} edges={['top', 'bottom', 'left', 'right']}>
       <Backdrop />
       {nav && isWide ? (
         <View style={{ flex: 1, flexDirection: 'row' }}>
