@@ -1,25 +1,20 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
-import { LinearGradient } from 'expo-linear-gradient';
-import { Stack } from 'expo-router';
+import { Stack, router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Linking, Pressable, Share, View } from 'react-native';
 import { useProConfig } from '@/pro/config';
 import { activate, refreshPro, usePro } from '@/pro/license';
+import { AppHeader } from '@/ui/AppHeader';
 import { Button, Screen } from '@/ui/kit';
 import { Group, Row } from '@/ui/SettingsKit';
 import { Text, TextInput } from '@/ui/Text';
-import { radius, space, useColors, useIsDark } from '@/ui/tokens';
+import { radius, space, useColors } from '@/ui/tokens';
 
 const GOLD = '#FFC93C';
-
-/** Sharp light-blue stadium photo behind the Pro content, like Home and My Teams. */
-const STADIUM = require('../../assets/images/stadium-blue.jpg') as number;
 
 /** Getting Pro: what it unlocks, the price, how to pay, and where the activation code goes. */
 export default function ProScreen() {
   const c = useColors();
-  const dark = useIsDark();
   const pro = usePro();
   const cfg = useProConfig();
   const [code, setCode] = useState('');
@@ -32,23 +27,28 @@ export default function ProScreen() {
   const until = pro.until ? new Date(pro.until).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
   const wa = (cfg.pay.whatsapp ?? '').replace(/[^\d]/g, '');
   const message = `Cricket with Moosa Pro\nMy phone code: ${pro.device}`;
+  const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
   return (
     <Screen>
-      <Stack.Screen options={{ title: 'Pro' }} />
-      {/* Crisp stadium behind the Pro content, fading into the page near the bottom only. */}
-      <View style={{ position: 'relative', marginHorizontal: -space(5), paddingHorizontal: space(5), paddingTop: space(4), paddingBottom: space(4) }}>
-        <Image source={STADIUM} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 560, opacity: dark ? 0.22 : 1 }} contentFit="cover" />
-        <LinearGradient colors={['transparent', c.bg]} style={{ position: 'absolute', top: 480, left: 0, right: 0, height: 80 }} />
-      <LinearGradient colors={['#FFE08A', GOLD, '#D49A00']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ borderRadius: 24, padding: space(5), gap: 6, marginBottom: space(5) }}>
+      <Stack.Screen options={{ headerShown: false }} />
+      <AppHeader />
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: space(5), marginBottom: space(4) }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} onPress={goBack} style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}>
+          <Ionicons name="arrow-back" size={24} color={c.text} />
+        </Pressable>
+        <Text style={{ color: c.text, fontSize: 26, fontWeight: '800', letterSpacing: -0.4 }}>Pro</Text>
+      </View>
+
+      <View style={{ backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, borderRadius: radius.lg, padding: space(5), gap: 6, marginBottom: space(5) }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <View style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: '#3A2A00', alignItems: 'center', justifyContent: 'center' }}>
-            <Ionicons name="star" size={24} color={GOLD} />
+          <View style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: GOLD, alignItems: 'center', justifyContent: 'center' }}>
+            <Ionicons name="star" size={24} color="#3A2A00" />
           </View>
-          <Text style={{ color: '#2A1E00', fontWeight: '900', fontSize: 24 }}>Pro</Text>
+          <Text style={{ color: c.text, fontWeight: '900', fontSize: 24 }}>Pro</Text>
         </View>
-        <Text style={{ color: '#3A2A00', fontWeight: '700', fontSize: 15 }}>{pro.active ? `Active until ${until}` : 'Go live, replays, highlights and every design'}</Text>
-      </LinearGradient>
+        <Text style={{ color: c.muted, fontWeight: '700', fontSize: 15 }}>{pro.active ? `Active until ${until}` : 'Go live, replays, highlights and every design'}</Text>
+      </View>
 
       <Group title="What Pro unlocks">
         <Row first icon="radio" colour="#C8102E" title="Live on YouTube and Facebook" />
@@ -89,7 +89,7 @@ export default function ProScreen() {
             />
             <Row icon="key-outline" colour="#B98A1E" title="3. Enter the code you receive" below={
               <View style={{ gap: 10 }}>
-                <TextInput value={code} onChangeText={setCode} autoCapitalize="none" autoCorrect={false} placeholder="CWM1.…" placeholderTextColor={c.muted} style={{ borderWidth: 1, borderColor: c.line, borderRadius: radius.md, padding: 12, color: c.text, backgroundColor: c.surface2 }} />
+                <TextInput value={code} onChangeText={setCode} autoCapitalize="none" autoCorrect={false} placeholder="CWM1.…" placeholderTextColor={c.muted} style={{ borderWidth: 1, borderColor: c.line, borderRadius: radius.md, padding: 14, fontSize: 15, color: c.text, backgroundColor: c.surface }} />
                 <Button
                   title={busy ? 'Checking…' : 'Activate'}
                   disabled={busy || !code.trim()}
@@ -119,7 +119,6 @@ export default function ProScreen() {
           <Text style={{ color: c.muted }}>Phone code: {pro.device}</Text>
         </Pressable>
       ) : null}
-      </View>
     </Screen>
   );
 }

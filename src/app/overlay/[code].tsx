@@ -28,6 +28,7 @@ export default function Overlay() {
           state={live.state}
           designId={design ?? live.snapshot.designId}
           teamColours={live.snapshot.teamColours}
+          venue={live.snapshot.venue ?? null}
         />
       ) : (
         <Text style={{ color: '#FFFFFF', opacity: 0.6, textAlign: 'center' }}>

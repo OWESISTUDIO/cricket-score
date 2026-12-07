@@ -157,3 +157,45 @@ describe('broadcast strip and big moments', () => {
     expect(momentFor(playLong([open, ball(1)]), P2)).toBeNull();
   });
 });
+
+describe('the three broadcast designs (2026-12-07)', () => {
+  it('are registered with their own layouts', async () => {
+    const { designById } = await import('../src/design/themes');
+    expect(designById('pro-bug').layout).toBe('probug');
+    expect(designById('pro-bug').name).toBe('Pro Bug');
+    expect(designById('glass-league').layout).toBe('glassleague');
+    expect(designById('glass-league').name).toBe('Glass League');
+    expect(designById('grand').layout).toBe('grand');
+    expect(designById('grand').name).toBe('Grand Broadcast');
+  });
+
+  it('chips say what the ball was, so the new balls can colour themselves', () => {
+    const st = play([open, ball(4, { boundary: true }), ball(0), ball(0, { extra: 'wide' })]);
+    const m = scoreModel(st, 'pro-bug', ['#1e7a4c', '#2563a8']);
+    expect(m.chips.map((c) => c.kind)).toEqual(['four', 'dot', 'extra']);
+  });
+
+  it('carries the title, the venue, both rates and the fielding side yet to bat', () => {
+    const st = play([open, ball(4, { boundary: true }), ball(1), ball(0, { extra: 'wide' })]);
+    const m = scoreModel(st, 'glass-league', ['#1e7a4c', '#2563a8'], 'National Cricket Ground');
+    expect(m.title).toBe('T');
+    expect(m.venue).toBe('National Cricket Ground');
+    expect(m.opponentName).toBe('Team B');
+    expect(m.opponentScore).toBeNull();
+    expect(m.opponentOvers).toBeNull();
+    // 6 runs (4 + 1 + wide) off 2 legal balls of a 6-ball over.
+    expect(m.crr).toBe('18.00');
+    expect(m.partnership).toBe('6 (2)');
+    expect(scoreModel(st, 'glass-league', ['#1e7a4c', '#2563a8']).venue).toBeNull();
+  });
+
+  it('in the second innings the fielding side shows its first-innings total', () => {
+    const six = ball(6, { boundary: true });
+    const st = play([open, six, six, six, six, six, six]);
+    expect(st.innings).toHaveLength(2);
+    const m = scoreModel(st, 'grand', ['#1e7a4c', '#2563a8']);
+    expect(m.opponentName).toBe('Team A');
+    expect(m.opponentScore).toBe('36/0');
+    expect(m.opponentOvers).toBe('1.0');
+  });
+});

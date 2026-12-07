@@ -41,7 +41,7 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
   const retry = useRef<number | undefined>(undefined);
 
   const state = useMemo(() => stateOf(match), [match]);
-  const model = useMemo(() => scoreModel(state, match.designId, match.teamColours), [state, match.designId, match.teamColours]);
+  const model = useMemo(() => scoreModel(state, match.designId, match.teamColours, match.venue ?? null), [state, match.designId, match.teamColours, match.venue]);
   const modelRef = useRef(model);
   // The paint loop reads the latest scoreboard through this ref; sync it after render.
   useEffect(() => {

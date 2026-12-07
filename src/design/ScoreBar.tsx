@@ -19,14 +19,17 @@ export function ScoreBar({
   designId,
   teamColours,
   still,
+  venue,
 }: {
   state: MatchState;
   designId: string;
   teamColours: [string, string];
   /** No big-moment sweep (the stream picture is still; the stream plays its own sweep). */
   still?: boolean;
+  /** Where the match is played, for the designs that carry it (Grand Broadcast). */
+  venue?: string | null;
 }) {
-  const m = scoreModel(state, designId, teamColours);
+  const m = scoreModel(state, designId, teamColours, venue);
   const [width, setWidth] = useState(0);
   const narrow = width > 0 && width < 620;
 
@@ -70,6 +73,12 @@ export function ScoreBar({
       ) : (
         <TvBug m={m} />
       )
+    ) : m.layout === 'probug' ? (
+      <ProBug m={m} narrow={narrow} />
+    ) : m.layout === 'glassleague' ? (
+      <GlassLeague m={m} narrow={narrow} />
+    ) : m.layout === 'grand' ? (
+      <Grand m={m} narrow={narrow} />
     ) : narrow ? (
       <Narrow m={m} />
     ) : (
@@ -88,7 +97,7 @@ const upper = (s: string) => s.toUpperCase();
 
 /** Layouts that carry the rates themselves, or keep to one line. The TV bug draws its own
  * orange line under the centre block, so the generic strip would repeat it. */
-const NO_STRIP = new Set(['ticker', 'corner', 'stack', 'minimal', 'bug', 'badge', 'blocks', 'tvbug']);
+const NO_STRIP = new Set(['ticker', 'corner', 'stack', 'minimal', 'bug', 'badge', 'blocks', 'tvbug', 'probug', 'glassleague', 'grand']);
 
 function Chips({ chips, size = 26 }: { chips: Chip[]; size?: number }) {
   return (
@@ -348,6 +357,313 @@ function Sweep({ state, model, width }: { state: MatchState; model: ScoreModel; 
 /* ---------------------------------------------------------------------------------------------
  * Layout variants. Same facts, different construction — as broadcasters do.
  * ------------------------------------------------------------------------------------------- */
+
+/** The model scores "148-4"; the three 2026-12-07 designs print the score the way the
+ * demos do, with a slash. */
+const slash = (s: string) => s.replace('-', '/');
+
+/** This over as circles in the designs' own ball colours: a run is a deep blue disc, a
+ * four the palette's blue, a six its purple, a wicket red, an extra gold; the latest
+ * ball carries a pale ring. Shared by Pro Bug, Glass League and Grand Broadcast. */
+function Balls({ m, size = 20, glass = false }: { m: ScoreModel; size?: number; glass?: boolean }) {
+  const p = m.palette;
+  const bgFor = (c: Chip) =>
+    c.kind === 'four'
+      ? p.four
+      : c.kind === 'six'
+        ? p.six
+        : c.kind === 'wicket'
+          ? p.wicket
+          : c.kind === 'extra'
+            ? p.accent
+            : glass
+              ? 'rgba(255,255,255,0.16)'
+              : '#22335C';
+  return (
+    <View style={{ flexDirection: 'row', gap: 5, alignItems: 'center' }}>
+      {m.chips.map((c, i) => {
+        const bg = bgFor(c);
+        return (
+          <View
+            key={i}
+            style={{
+              minWidth: size,
+              height: size,
+              borderRadius: size / 2,
+              paddingHorizontal: 3,
+              backgroundColor: bg,
+              alignItems: 'center',
+              justifyContent: 'center',
+              borderWidth: i === m.chips.length - 1 ? 2 : 0,
+              borderColor: 'rgba(255,255,255,0.55)',
+            }}
+          >
+            <Text style={{ color: c.kind === 'extra' ? readableOn(p.accent) : '#FFFFFF', fontSize: size * 0.48, fontWeight: '900', ...cond }}>{c.label}</Text>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+/** A team disc (logo, or the colour chip with the short name) with the pale ring the
+ * Glass League and Grand Broadcast demos draw around it. */
+function RingDisc({ logo, colour, short, size }: { logo: string | null; colour: string; short: string; size: number }) {
+  return (
+    <View style={{ borderRadius: size / 2, borderWidth: 2, borderColor: 'rgba(255,255,255,0.85)', overflow: 'hidden' }}>
+      <TeamLogo logo={logo} colour={colour} short={short} size={size} />
+    </View>
+  );
+}
+
+/** One strip fact as a chip: the label in pale text, the value in gold — the Pro Bug's
+ * under-chips and the Glass League's pills share the shape. */
+function FactText({ text, light }: { text: string; light?: string }) {
+  const sp = text.indexOf(' ');
+  const head = sp > 0 ? text.slice(0, sp) : text;
+  const tail = sp > 0 ? text.slice(sp + 1) : '';
+  return (
+    <Text style={{ color: light ?? '#E8EEF8', fontSize: 10, fontWeight: '700', letterSpacing: 0.6, ...cond }}>
+      {upper(head)}
+      {tail ? <Text style={{ color: '#FFC93C', fontWeight: '900' }}> {tail}</Text> : null}
+    </Text>
+  );
+}
+
+/** Pro Bug: the compact bottom-left bug — the batting side's colour block (slanted
+ * seam), a navy batters segment, the bowler and this over, a thin gold line on top and
+ * the rates as chips underneath. Flat, like the demo. */
+function ProBug({ m, narrow }: { m: ScoreModel; narrow: boolean }) {
+  const p = m.palette;
+  const overs = m.overs.split(' / ')[0] ?? m.overs;
+  return (
+    <View style={{ alignSelf: 'flex-start', maxWidth: '100%' }}>
+      <View style={{ flexDirection: 'row', alignItems: 'stretch', borderTopWidth: 3, borderTopColor: p.accent, ...shadow }}>
+        <View style={{ justifyContent: 'center', paddingLeft: 12, paddingRight: narrow ? 18 : 26, paddingVertical: 7 }}>
+          <View style={{ position: 'absolute', top: 0, bottom: 0, left: -30, right: 0, backgroundColor: m.team.colour, transform: [{ skewX: '-12deg' }], transformOrigin: 'bottom' }} />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <Text style={{ color: m.team.text, fontWeight: '900', fontSize: narrow ? 19 : 23, letterSpacing: 1, ...cond }}>{upper(m.team.short)}</Text>
+            <View>
+              <Text style={{ color: m.team.text, fontWeight: '900', fontSize: narrow ? 24 : 29, lineHeight: narrow ? 26 : 31, ...cond, ...TABULAR }}>{slash(m.score)}</Text>
+              <Text style={{ color: m.team.text, fontWeight: '700', fontSize: 10, letterSpacing: 0.6, opacity: 0.85, ...cond, ...TABULAR }} numberOfLines={1}>
+                {overs} OV · v {upper(m.opponentName)}
+              </Text>
+            </View>
+          </View>
+        </View>
+        <View style={{ backgroundColor: p.bg, justifyContent: 'center', gap: 5, paddingHorizontal: 14, paddingVertical: 7, minWidth: narrow ? undefined : 208, flex: narrow ? 1 : undefined }}>
+          {m.batters.map((b) => (
+            <View key={b.name} style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
+              <Text style={{ color: b.onStrike ? '#FFFFFF' : '#C7D2E4', fontSize: 13, fontWeight: b.onStrike ? '800' : '700', letterSpacing: 0.6, flexShrink: 1, ...cond }} numberOfLines={1}>
+                {upper(b.name)}
+                {b.onStrike ? <Text style={{ color: p.accent }}> *</Text> : null}
+              </Text>
+              <Text style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '900', marginLeft: 'auto', ...cond, ...TABULAR }}>{b.runs}</Text>
+              <Text style={{ color: '#9FB0C9', fontSize: 11, fontWeight: '600', width: 20, textAlign: 'right', ...cond, ...TABULAR }}>{b.balls}</Text>
+            </View>
+          ))}
+        </View>
+        <View style={{ backgroundColor: '#0B142E', borderLeftWidth: 1, borderLeftColor: 'rgba(255,255,255,0.14)', justifyContent: 'center', gap: 5, paddingHorizontal: 14, paddingVertical: 7 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 12 }}>
+            <Text style={{ color: '#E8EEF8', fontSize: 12, fontWeight: '800', letterSpacing: 0.6, ...cond }} numberOfLines={1}>
+              {upper(m.bowler?.name ?? m.opponentName)}
+            </Text>
+            {m.bowler ? (
+              <Text style={{ color: p.accent, fontSize: 13, fontWeight: '900', marginLeft: 'auto', ...cond, ...TABULAR }}>{m.bowler.figures}</Text>
+            ) : null}
+          </View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Text style={{ color: '#8FA3C4', fontSize: 8.5, fontWeight: '700', letterSpacing: 1.2, ...cond }}>THIS OVER</Text>
+            <Balls m={m} size={19} />
+          </View>
+        </View>
+      </View>
+      {m.strip.length ? (
+        <View style={{ flexDirection: 'row', gap: 6, marginTop: 5, flexWrap: 'wrap' }}>
+          {m.strip.slice(0, 3).map((s, i) => (
+            <View key={i} style={{ backgroundColor: 'rgba(10,16,34,0.82)', borderRadius: 3, paddingHorizontal: 8, paddingVertical: 3 }}>
+              <FactText text={s.text} />
+            </View>
+          ))}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/** Glass League: one full-width dark-glass bar — ringed team discs at both ends, a huge
+ * score, the batters in the middle, the fielding side and the bowler on the right, and
+ * the rates and match title as pills along the bottom. FAISAL asked for it slimmer
+ * than the first demo: the vertical padding is trimmed so the bar hugs its content. */
+function GlassLeague({ m, narrow }: { m: ScoreModel; narrow: boolean }) {
+  const p = m.palette;
+  const overs = m.overs.split(' / ')[0] ?? m.overs;
+  const oppState = m.opponentScore ? `${m.opponentScore} (${m.opponentOvers ?? ''})` : 'YET TO BAT';
+  return (
+    <View style={{ backgroundColor: p.bg, borderRadius: 18, borderWidth: 1, borderColor: 'rgba(255,255,255,0.13)', paddingHorizontal: 16, paddingTop: 8, paddingBottom: 8, ...shadow }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: narrow ? 'wrap' : 'nowrap', rowGap: 8 }}>
+        <RingDisc logo={m.team.logo} colour={m.team.colour} short={m.team.short} size={46} />
+        <View style={{ marginLeft: 12 }}>
+          <Text style={{ color: '#B9C7DE', fontSize: 10, fontWeight: '800', letterSpacing: 2, ...cond }} numberOfLines={1}>
+            {upper(m.team.name)}
+          </Text>
+          <Text style={{ color: p.text, fontSize: 32, fontWeight: '900', lineHeight: 34, ...cond, ...TABULAR }}>
+            {slash(m.score)}{' '}
+            <Text style={{ color: '#9FB0C9', fontSize: 13, fontWeight: '700' }}>{overs} ov</Text>
+          </Text>
+        </View>
+        <View style={{ marginLeft: narrow ? 12 : 34, gap: 3, flex: narrow ? 1 : undefined }}>
+          {m.batters.map((b) => (
+            <View key={b.name} style={{ flexDirection: 'row', alignItems: 'baseline', gap: 7 }}>
+              <Text style={{ color: b.onStrike ? '#FFFFFF' : '#C7D2E4', fontSize: 13, fontWeight: b.onStrike ? '800' : '700', letterSpacing: 0.5, flexShrink: 1, ...cond }} numberOfLines={1}>
+                {upper(b.name)}
+                {b.onStrike ? <Text style={{ color: p.accent }}> *</Text> : null}
+              </Text>
+              <Text style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '900', marginLeft: 'auto', ...cond, ...TABULAR }}>{b.runs}</Text>
+              <Text style={{ color: '#93A6C4', fontSize: 10.5, fontWeight: '600', ...cond, ...TABULAR }}>({b.balls})</Text>
+            </View>
+          ))}
+        </View>
+        <View style={{ marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <View style={{ alignItems: 'flex-end', gap: 2 }}>
+            <Text style={{ color: '#B9C7DE', fontSize: 11.5, fontWeight: '800', letterSpacing: 1.2, ...cond }} numberOfLines={1}>
+              {upper(m.opponentName)}
+            </Text>
+            <Text style={{ color: '#7E92B4', fontSize: 10, fontWeight: '700', letterSpacing: 0.8, ...cond, ...TABULAR }}>{oppState}</Text>
+          </View>
+          <RingDisc logo={m.opponentLogo} colour={m.opponentColour} short={m.opponent} size={34} />
+        </View>
+        <View style={{ marginLeft: narrow ? 0 : 30, gap: 1 }}>
+          <Text style={{ color: '#7E92B4', fontSize: 8, fontWeight: '700', letterSpacing: 1.8, ...cond }}>BOWLING</Text>
+          <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '800', letterSpacing: 0.5, ...cond }} numberOfLines={1}>
+            {upper(m.bowler?.name ?? m.opponentName)}
+          </Text>
+          {m.bowler ? (
+            <Text style={{ color: p.accent, fontSize: 11.5, fontWeight: '900', ...cond, ...TABULAR }}>{m.bowler.figures.replace(')', ' ov)')}</Text>
+          ) : null}
+          <View style={{ marginTop: 4 }}>
+            <Balls m={m} size={19} glass />
+          </View>
+        </View>
+      </View>
+      {m.strip.length || m.title ? (
+        <View style={{ flexDirection: 'row', gap: 8, marginTop: 8, paddingTop: 7, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.10)', alignItems: 'center', flexWrap: 'wrap' }}>
+          {m.strip.slice(0, 2).map((s, i) => (
+            <View key={i} style={{ backgroundColor: p.panel, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 }}>
+              <FactText text={s.text} light="#DCE6F5" />
+            </View>
+          ))}
+          {m.title ? (
+            <View style={{ marginLeft: 'auto', borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 }}>
+              <Text style={{ color: '#9FB0C9', fontSize: 9.5, fontWeight: '700', letterSpacing: 1, ...cond }}>{upper(m.title)}</Text>
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/** Grand Broadcast: the full TV strap in two tiers — the match strip (both teams, the
+ * title and venue in the middle, a red rule under it) over the play tier (big score and
+ * overs, batters, bowler, this over, the rates). Flat, like the demo. */
+function Grand({ m, narrow }: { m: ScoreModel; narrow: boolean }) {
+  const p = m.palette;
+  const overs = m.overs.split(' / ')[0] ?? m.overs;
+  const oppState = m.opponentScore ? `${m.opponentScore} (${m.opponentOvers ?? ''})` : 'YET TO BAT';
+  const divider = { borderRightWidth: 1, borderRightColor: 'rgba(255,255,255,0.14)' } as const;
+  return (
+    <View style={{ borderRadius: Math.min(m.corner, 6), overflow: 'hidden', ...shadow }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: p.bg, borderBottomWidth: 3, borderBottomColor: '#D10F25', paddingHorizontal: 14, paddingVertical: 6, gap: 10 }}>
+        <RingDisc logo={m.team.logo} colour={m.team.colour} short={m.team.short} size={30} />
+        <View>
+          <Text style={{ color: p.text, fontSize: 13, fontWeight: '900', letterSpacing: 0.8, ...cond }} numberOfLines={1}>
+            {upper(m.team.name)}
+          </Text>
+          <Text style={{ ...cond, ...TABULAR }}>
+            <Text style={{ color: p.accent, fontSize: 12.5, fontWeight: '900' }}>{slash(m.score)}</Text>{' '}
+            <Text style={{ color: '#9FB0C9', fontSize: 10, fontWeight: '700' }}>({overs} ov)</Text>
+          </Text>
+        </View>
+        {!narrow && (m.title || m.venue) ? (
+          <View style={{ flex: 1, alignItems: 'center', gap: 1 }}>
+            {m.title ? (
+              <Text style={{ color: p.text, fontSize: 11, fontWeight: '900', letterSpacing: 2.5, ...cond }} numberOfLines={1}>
+                {upper(m.title)}
+              </Text>
+            ) : null}
+            {m.venue ? (
+              <Text style={{ color: '#8FA3C4', fontSize: 8.5, fontWeight: '700', letterSpacing: 1.4, ...cond }} numberOfLines={1}>
+                {upper(m.venue)}
+              </Text>
+            ) : null}
+          </View>
+        ) : (
+          <View style={{ flex: 1 }} />
+        )}
+        <View style={{ alignItems: 'flex-end' }}>
+          <Text style={{ color: p.text, fontSize: 13, fontWeight: '900', letterSpacing: 0.8, ...cond }} numberOfLines={1}>
+            {upper(m.opponentName)}
+          </Text>
+          <Text style={{ color: m.opponentScore ? p.accent : '#8FA3C4', fontSize: 10, fontWeight: '700', letterSpacing: 0.6, ...cond, ...TABULAR }}>{oppState}</Text>
+        </View>
+        <RingDisc logo={m.opponentLogo} colour={m.opponentColour} short={m.opponent} size={30} />
+      </View>
+      <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: p.panel, paddingHorizontal: 14, paddingVertical: 8 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingRight: 14, ...divider }}>
+          <Text style={{ color: p.text, fontSize: 30, fontWeight: '900', lineHeight: 32, ...cond, ...TABULAR }}>{slash(m.score)}</Text>
+          <View>
+            <Text style={{ color: '#B9C7DE', fontSize: 9, fontWeight: '700', letterSpacing: 1.2, ...cond }}>OVERS</Text>
+            <Text style={{ color: p.accent, fontSize: 12, fontWeight: '900', ...cond, ...TABULAR }}>{m.overs}</Text>
+          </View>
+        </View>
+        <View style={{ flex: 1, paddingHorizontal: 14, gap: 3, ...divider }}>
+          {m.batters.map((b) => (
+            <View key={b.name} style={{ flexDirection: 'row', alignItems: 'baseline', gap: 7 }}>
+              <Text style={{ color: b.onStrike ? '#FFFFFF' : '#C7D2E4', fontSize: 13, fontWeight: b.onStrike ? '800' : '700', letterSpacing: 0.5, flexShrink: 1, ...cond }} numberOfLines={1}>
+                {upper(b.name)}
+                {b.onStrike ? <Text style={{ color: p.accent }}> *</Text> : null}
+              </Text>
+              <Text style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '900', marginLeft: 'auto', ...cond, ...TABULAR }}>{b.runs}</Text>
+              <Text style={{ color: '#93A6C4', fontSize: 10.5, fontWeight: '600', ...cond, ...TABULAR }}>({b.balls})</Text>
+            </View>
+          ))}
+        </View>
+        <View style={{ paddingHorizontal: 14, gap: 1, ...divider }}>
+          <Text style={{ color: '#7E92B4', fontSize: 8, fontWeight: '700', letterSpacing: 1.8, ...cond }}>BOWLING</Text>
+          <Text style={{ color: '#FFFFFF', fontSize: 12.5, fontWeight: '800', letterSpacing: 0.5, ...cond }} numberOfLines={1}>
+            {upper(m.bowler?.name ?? m.opponentName)}
+          </Text>
+          {m.bowler ? (
+            <Text style={{ color: p.accent, fontSize: 11.5, fontWeight: '900', ...cond, ...TABULAR }}>{m.bowler.figures}</Text>
+          ) : null}
+        </View>
+        <View style={{ paddingLeft: 14, alignItems: 'flex-end', gap: 3 }}>
+          <Text style={{ color: '#7E92B4', fontSize: 8, fontWeight: '700', letterSpacing: 1.8, ...cond }}>THIS OVER</Text>
+          <Balls m={m} size={19} />
+          {m.crr || m.partnership ? (
+            <Text style={{ color: '#B9C7DE', fontSize: 10, fontWeight: '700', ...cond, ...TABULAR }}>
+              {m.crr ? (
+                <>
+                  CRR <Text style={{ color: '#FFFFFF', fontWeight: '900' }}>{m.crr}</Text>
+                </>
+              ) : null}
+              {m.crr && m.partnership ? '  ·  ' : null}
+              {m.partnership ? (
+                <>
+                  {"P'SHIP "}
+                  <Text style={{ color: '#FFFFFF', fontWeight: '900' }}>{m.partnership}</Text>
+                </>
+              ) : null}
+            </Text>
+          ) : m.strip.length ? (
+            <Text style={{ color: '#B9C7DE', fontSize: 10, fontWeight: '700', ...cond }}>{upper(m.strip[0]?.text ?? '')}</Text>
+          ) : null}
+        </View>
+      </View>
+    </View>
+  );
+}
 
 const shadow = { shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 6 } as const;
 

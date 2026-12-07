@@ -56,6 +56,55 @@ export function DesignThumb({ d, team }: { d: Design; team: string }) {
         </View>
       );
       break;
+    case 'probug':
+      art = (
+        <View>
+          <View style={{ flexDirection: 'row', alignItems: 'stretch', borderTopWidth: 1.5, borderTopColor: p.accent, width: '78%' }}>
+            <View style={{ width: 22, height: 13, backgroundColor: team }} />
+            <View style={{ width: 26, height: 13, backgroundColor: p.bg }} />
+            <View style={{ width: 18, height: 13, backgroundColor: '#0B142E' }} />
+          </View>
+          <View style={{ flexDirection: 'row', gap: 2, marginTop: 2 }}>
+            <View style={{ width: 12, height: 3, borderRadius: 1, backgroundColor: 'rgba(10,16,34,0.82)' }} />
+            <View style={{ width: 12, height: 3, borderRadius: 1, backgroundColor: 'rgba(10,16,34,0.82)' }} />
+          </View>
+        </View>
+      );
+      break;
+    case 'glassleague':
+      art = (
+        <View style={{ borderRadius: 6, backgroundColor: p.bg, borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)', padding: 3 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+            <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: team, borderWidth: 1, borderColor: 'rgba(255,255,255,0.85)' }} />
+            <View style={{ width: 18, height: 7, borderRadius: 1, backgroundColor: p.text, opacity: 0.9 }} />
+            <View style={{ flex: 1 }} />
+            <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: p.accent }} />
+          </View>
+          <View style={{ flexDirection: 'row', gap: 2, marginTop: 3 }}>
+            <View style={{ width: 14, height: 4, borderRadius: 2, backgroundColor: p.panel }} />
+            <View style={{ width: 14, height: 4, borderRadius: 2, backgroundColor: p.panel }} />
+          </View>
+        </View>
+      );
+      break;
+    case 'grand':
+      art = (
+        <View>
+          <View style={{ height: 9, backgroundColor: p.bg, borderBottomWidth: 1.5, borderBottomColor: '#D10F25', flexDirection: 'row', alignItems: 'center', paddingHorizontal: 3, gap: 3 }}>
+            <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: team }} />
+            <View style={{ width: 14, height: 4, borderRadius: 1, backgroundColor: p.text, opacity: 0.9 }} />
+            <View style={{ flex: 1 }} />
+            <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: p.accent }} />
+          </View>
+          <View style={{ height: 10, backgroundColor: p.panel, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 3, gap: 3 }}>
+            <View style={{ width: 16, height: 6, borderRadius: 1, backgroundColor: p.text, opacity: 0.9 }} />
+            <View style={{ flex: 1, height: 4, borderRadius: 1, backgroundColor: p.muted, opacity: 0.6 }} />
+            <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: p.four }} />
+            <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: p.wicket }} />
+          </View>
+        </View>
+      );
+      break;
     default:
       art = (
         <View style={{ height: 14, borderRadius: r, overflow: 'hidden', flexDirection: 'row', backgroundColor: p.bg }}>

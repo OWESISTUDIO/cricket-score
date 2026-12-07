@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { rosterNames } from '@/engine/roster';
+import { tossPending } from '@/engine/toss';
 import { DEFAULT_RULES, type MatchSetup, type TeamSetup } from '@/engine/types';
 import { DESIGNS, TEAM_COLOURS, readableOn } from '@/design/themes';
 import { liveUrl } from '@/live/links';
@@ -215,7 +216,8 @@ export default function NewMatchWizard() {
   const startNow = async () => {
     if (!done) return;
     await startMatch(done.setup.id);
-    router.replace(`/match/${done.setup.id}`);
+    // A fresh match has no toss yet: the toss comes first, then the scoring.
+    router.replace(tossPending(done.setup, done.startedAt, done.events.length) ? `/toss/${done.setup.id}` : `/match/${done.setup.id}`);
   };
 
   const copyCode = async () => {

@@ -67,6 +67,7 @@
         }
       ],
       "expo-audio",
+      "expo-video",
       "expo-sharing",
       "@react-native-google-signin/google-signin",
       "expo-secure-store",
