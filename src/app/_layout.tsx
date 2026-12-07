@@ -99,17 +99,17 @@ export default function RootLayout() {
         }}
       >
         <Stack.Screen name="index" options={{ title: 'Cricket with Moosa', headerShown: false, animation: 'fade' }} />
-        <Stack.Screen name="new" options={{ title: 'New match' }} />
+        <Stack.Screen name="new" options={{ title: 'New match', headerShown: false, animation: 'fade' }} />
         <Stack.Screen name="voice" options={{ title: 'My voice' }} />
         <Stack.Screen name="privacy" options={{ title: 'Privacy policy' }} />
         <Stack.Screen name="settings" options={{ title: 'Settings' }} />
-        <Stack.Screen name="join" options={{ title: 'Join' }} />
+        <Stack.Screen name="join" options={{ title: 'Join', headerShown: false }} />
         <Stack.Screen name="authorize" options={{ headerShown: false, animation: 'none' }} />
         <Stack.Screen name="stats" options={{ title: 'Player rankings' }} />
         <Stack.Screen name="matches" options={{ title: 'Matches', headerShown: false, animation: 'fade' }} />
         <Stack.Screen name="future" options={{ title: 'Future Events', headerShown: false, animation: 'fade' }} />
         <Stack.Screen name="teams" options={{ title: 'Teams', headerShown: false, animation: 'fade' }} />
-        <Stack.Screen name="teams/new" options={{ title: 'New team' }} />
+        <Stack.Screen name="teams/new" options={{ title: 'Create Team', headerShown: false, animation: 'fade' }} />
         <Stack.Screen name="teams/[id]" options={{ title: 'Team' }} />
         <Stack.Screen name="tournaments/new" options={{ title: 'New tournament' }} />
         <Stack.Screen name="player/[name]" options={{ title: 'Player' }} />
