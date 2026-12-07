@@ -24,6 +24,9 @@ export interface LiveStudioViewProps extends ViewProps {
   overlayImage?: string;
   /** Stream height: 1080 (Full HD, default) or 720. Read when the camera is prepared. */
   quality?: 720 | 1080;
+  /** Stream frame rate: 30 (default) or 60. If the phone cannot sustain 60 at the chosen
+   * quality, the native side falls back to 30 instead of failing to start. */
+  fps?: 30 | 60;
   /** The screen's way round, sent after it turns; the stream is prepared again to match. */
   orientation?: 'portrait' | 'landscape';
   /** Phone microphone in the stream (default on). */
@@ -38,18 +41,32 @@ export interface LiveStudioViewProps extends ViewProps {
   onReplay?: (event: { nativeEvent: { state: 'preparing' | 'playing' | 'ended' | 'failed'; message?: string; path?: string } }) => void;
   /** Record the match to the phone while live (default on). */
   record?: boolean;
-  /** Recording started / stopped / failed, with the file path and the time (ms). */
-  onRecord?: (event: { nativeEvent: { state: 'started' | 'stopped' | 'failed'; path: string; at: number; message?: string } }) => void;
-  /** "level|id": a new id zooms to that level (clamped to what the camera can do). */
-  zoomTo?: string;
-  /** The camera's zoom now and its most, after a pinch, a button or a camera start. */
+  /**
+   * Recording started / stopped / failed, with the file path and the time (ms).
+   * `kind` says which of the two parallel recordings the event is about: 'main' (or
+   * absent) is the composited stream recording that backs "save full match video";
+   * 'clean' is the camera-only recording (no scoreboard, no ads, no second-angle
+   * feed) that replays and highlights are cut from. A clean 'failed' never stops the
+   * main recording — replays and highlights fall back to the main pieces for that span.
+   */
+  onRecord?: (event: { nativeEvent: { state: 'started' | 'stopped' | 'failed'; path: string; at: number; message?: string; kind?: 'main' | 'clean' } }) => void;
+  /** The camera's zoom now and its most, after a pinch or a camera start. Pinch is the
+   * only way to zoom now — there is no zoom button — and it is handled natively. */
   onZoom?: (event: { nativeEvent: { zoom: number; max: number } }) => void;
-  /** Picture brightness with 1.0 as neutral. */
-  brightness?: number;
-  exposureCompensation?: number;
-  /** Lock the camera's automatic exposure. */
-  exposureLock?: boolean;
-  onExposure?: (event: { nativeEvent: { min: number; max: number; locked: boolean } }) => void;
+  /**
+   * JSON of the Adjust panel's native grade values {brightness, exposure, contrast,
+   * saturation, temperature} (see gradeToNative in src/camera/grade.ts). The grade is
+   * applied to the camera picture in the GL chain, under the score graphics and ads.
+   */
+  grade?: string;
+  /**
+   * The camera's exposure compensation range and current value. `sliding` is true
+   * while the operator's right-side drag on the picture is changing it, so the app
+   * can show the exposure indicator and fade it when the drag ends.
+   */
+  onExposure?: (event: { nativeEvent: { min: number; max: number; value: number; sliding: boolean } }) => void;
+  /** A tap on the picture focused there; x/y are 0..1 across the picture, for the focus ring. */
+  onFocusTap?: (event: { nativeEvent: { x: number; y: number } }) => void;
   /** "normX,normY|id" to trigger tap-to-focus on the camera feed. */
   focusAt?: string;
   /** JSON {id, uri} to play a sponsor video ad on stream, or "" to stop. */
@@ -104,13 +121,13 @@ export function getLanAddress(): Promise<string | null> {
  * Cuts moments ([startMs, endMs] from the start of a recording) out of a recorded match and joins
  * them into one MP4 at `output` (plain paths, no file://). Android only.
  */
-export function makeHighlightsMany(parts: Array<{ path: string; segments: Array<[number, number]> }>, output: string): Promise<string> {
-  const m = requireNativeModule<{ makeHighlightsMany: (p: Array<{ path: string; segments: Array<[number, number]> }>, o: string) => Promise<string> }>('LiveStudio');
+export function makeHighlightsMany(parts: { path: string; segments: [number, number][] }[], output: string): Promise<string> {
+  const m = requireNativeModule<{ makeHighlightsMany: (p: { path: string; segments: [number, number][] }[], o: string) => Promise<string> }>('LiveStudio');
   return m.makeHighlightsMany(parts, output);
 }
 
-export function makeHighlights(input: string, segments: Array<[number, number]>, output: string): Promise<string> {
-  const m = requireNativeModule<{ makeHighlights: (i: string, s: Array<[number, number]>, o: string) => Promise<string> }>('LiveStudio');
+export function makeHighlights(input: string, segments: [number, number][], output: string): Promise<string> {
+  const m = requireNativeModule<{ makeHighlights: (i: string, s: [number, number][], o: string) => Promise<string> }>('LiveStudio');
   return m.makeHighlights(input, segments, output);
 }
 

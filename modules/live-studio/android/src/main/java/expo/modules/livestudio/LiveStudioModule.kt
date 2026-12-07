@@ -54,7 +54,7 @@ class LiveStudioModule : Module() {
     }
 
     View(LiveStudioView::class) {
-      Events("onStatus", "onZoom", "onExposure", "onRecord", "onReplay", "onAdVideo", "onFeed")
+      Events("onStatus", "onZoom", "onExposure", "onFocusTap", "onRecord", "onReplay", "onAdVideo", "onFeed")
 
       Prop("urls") { view: LiveStudioView, urls: List<String>? -> view.setUrls(urls ?: emptyList()) }
       Prop("resumeBreak") { view: LiveStudioView, on: Boolean? -> view.setResumeBreak(on == true) }
@@ -65,13 +65,13 @@ class LiveStudioModule : Module() {
       Prop("orientation") { view: LiveStudioView, o: String? -> view.setScreenWay(o ?: "") }
       Prop("mic") { view: LiveStudioView, on: Boolean? -> view.setMic(on != false) }
       Prop("quality") { view: LiveStudioView, q: Int? -> view.setQuality(q ?: 1080) }
+      /** Stream frame rate: 30 or 60 (60 falls back to 30 natively when the phone cannot sustain it). */
+      Prop("fps") { view: LiveStudioView, f: Int? -> view.setFps(f ?: 30) }
       Prop("recordOnly") { view: LiveStudioView, on: Boolean? -> view.setRecordOnly(on == true) }
       Prop("replayAsk") { view: LiveStudioView, v: String? -> view.setReplayAsk(v ?: "") }
       Prop("record") { view: LiveStudioView, on: Boolean? -> view.setRecord(on != false) }
-      Prop("zoomTo") { view: LiveStudioView, z: String? -> view.setZoomTo(z ?: "") }
-      Prop("brightness") { view: LiveStudioView, b: Double? -> view.setBrightness((b ?: 1.0).toFloat()) }
-      Prop("exposureCompensation") { view: LiveStudioView, value: Int? -> view.setExposureCompensation(value ?: 0) }
-      Prop("exposureLock") { view: LiveStudioView, locked: Boolean? -> view.setExposureLock(locked == true) }
+      /** JSON of the Adjust panel's native grade values; brightness rides along inside it. */
+      Prop("grade") { view: LiveStudioView, json: String? -> view.setGrade(json ?: "") }
       Prop("focusAt") { view: LiveStudioView, f: String? -> view.setFocusAt(f ?: "") }
       Prop("adVideo") { view: LiveStudioView, v: String? -> view.setAdVideo(v ?: "") }
       Prop("celebration") { view: LiveStudioView, json: String? -> view.setCelebration(json) }

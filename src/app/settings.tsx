@@ -211,6 +211,7 @@ export default function Settings() {
           <Group title="Live">
             <Row first icon="phone-landscape-outline" colour={BLUE} title="Orientation" value="Landscape" />
             <Row icon="sparkles-outline" colour={PURPLE} title="Quality" right={<Choices compact value={String(plan?.quality ?? 1080)} options={[['1080', '1080p'], ['720', '720p']]} onChange={(v) => change({ quality: v === '720' ? 720 : 1080 })} />} />
+            <Row icon="speedometer-outline" colour={BLUE} title="Frame rate" sub="60 needs a strong phone; it drops to 30 by itself if the phone cannot keep up" right={<Choices compact value={String(plan?.fps ?? 30)} options={[['30', '30 fps'], ['60', '60 fps']]} onChange={(v) => change({ fps: v === '60' ? 60 : 30 })} />} />
             <Row icon="albums-outline" colour={ORANGE} title="Score bar" right={<Choices compact value={plan?.barSize ?? 'small'} options={[['small', 'Small'], ['medium', 'Medium']]} onChange={(v) => change({ barSize: v })} />} />
             <Row icon="play-back" title="Instant replay" sub="Records by itself while the camera is open" right={<Toggle value={plan?.record ?? true} onChange={(v) => change({ record: v })} />} />
             <Row icon="download-outline" colour="#1E7A4C" title="Save full match video" sub="To the gallery, about 2 GB an hour" right={<Toggle value={!!plan?.saveFull} onChange={(v) => change({ saveFull: v, ...(v ? { record: true } : {}) })} />} />
