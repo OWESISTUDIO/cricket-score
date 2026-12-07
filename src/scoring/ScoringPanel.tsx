@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { type ReactNode, useRef, useState } from 'react';
-import { Alert, Modal, Platform, Pressable, ScrollView, Vibration, View } from 'react-native';
+import { Alert, Modal, Platform, Pressable, ScrollView, Vibration, View, type ViewStyle } from 'react-native';
 import { Text } from '@/ui/Text';
 import type { DismissalKind, Extra, MatchEvent, MatchState, NoBallRunsFrom, PlayerId } from '@/engine/types';
 import { readableOn } from '@/design/themes';
@@ -33,7 +33,7 @@ export interface ScoreActions {
   undo: () => Promise<string | null>;
 }
 
-export function ScoringPanel({ match, state, compact, actions }: { match: StoredMatch; state: MatchState; compact?: boolean; actions?: ScoreActions }) {
+export function ScoringPanel({ match, state, compact, actions, allowEndInnings, split }: { match: StoredMatch; state: MatchState; compact?: boolean; actions?: ScoreActions; allowEndInnings?: boolean; split?: boolean }) {
   const act: ScoreActions = actions ?? {
     record: (event) => record(match.setup.id, event),
     undo: async () => {
@@ -122,6 +122,7 @@ export function ScoringPanel({ match, state, compact, actions }: { match: Stored
       <Keypad
         c={c}
         compact={compact}
+        fill={split}
         onRuns={(runs) => send({ type: 'ball', runs, ...(runs === 4 || runs === 6 ? { boundary: true } : {}) })}
         onExtra={(extra) => setSheet({ kind: 'extra', extra })}
         onWicket={() => setSheet({ kind: 'wicket' })}
@@ -129,11 +130,16 @@ export function ScoringPanel({ match, state, compact, actions }: { match: Stored
     );
   }
 
+  // In the camera split the pane never scrolls (FAISAL's ruling): the pad is a fixed,
+  // flex-sized block, and anything that is not the pad — the pickers, the result card —
+  // floats over it in an overlay instead of pushing it down the page.
+  const overlayMain = !!split && (state.result !== null || inn.needs !== null);
+
   return (
-    <View style={{ gap: space(3) }}>
-      {!state.result && inn.needs === null ? <SpeedTimer key={speedNonce} onMeasured={setPendingSpeed} /> : null}
-      {main}
-      {undone ? (
+    <View style={split ? { flex: 1, gap: space(2) } : { gap: space(3) }}>
+      {!split && !state.result && inn.needs === null ? <SpeedTimer key={speedNonce} onMeasured={setPendingSpeed} /> : null}
+      {overlayMain ? <View style={{ flex: 1 }} /> : main}
+      {!split && undone ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(3), backgroundColor: c.surface2, borderRadius: radius.md, padding: space(3) }}>
           <Text style={{ flex: 1, color: c.text }}>Last ball undone.</Text>
           <Pressable accessibilityLabel="Redo"
@@ -149,12 +155,12 @@ export function ScoringPanel({ match, state, compact, actions }: { match: Stored
           </Pressable>
         </View>
       ) : null}
-      {persistError ? (
+      {!split && persistError ? (
         <View style={{ backgroundColor: c.dangerSoft, borderRadius: radius.md, padding: space(3) }}>
           <Text style={{ color: c.danger, fontWeight: '700', textAlign: 'center' }}>{persistError}</Text>
         </View>
       ) : null}
-      {message ? (
+      {!split && message ? (
         <View style={{ backgroundColor: c.dangerSoft, borderRadius: radius.md, padding: space(3) }}>
           <Text style={{ color: c.danger, fontWeight: '700', textAlign: 'center' }}>{message}</Text>
         </View>
@@ -177,7 +183,7 @@ export function ScoringPanel({ match, state, compact, actions }: { match: Stored
         ) : null}
       </View>
       )}
-      {!state.result && !compact && inn.order.length > 0 ? (
+      {!state.result && (!compact || allowEndInnings) && inn.order.length > 0 ? (
         <Button
           title="End innings"
           tone="ghost"
@@ -192,6 +198,32 @@ export function ScoringPanel({ match, state, compact, actions }: { match: Stored
         />
       ) : null}
 
+      {overlayMain ? (
+        // The pickers and the result card float over the pad (own internal scroll for a
+        // long player list) — the pane behind them stays fixed and never scrolls.
+        <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#0C1220', zIndex: 10 }}>
+          <ScrollView contentContainerStyle={{ padding: space(2), gap: space(3) }} keyboardShouldPersistTaps="handled">
+            {main}
+          </ScrollView>
+        </View>
+      ) : null}
+      {split && undone ? (
+        <View style={{ position: 'absolute', left: space(2), right: space(2), bottom: space(2), zIndex: 20, flexDirection: 'row', alignItems: 'center', gap: space(3), backgroundColor: c.surface2, borderRadius: radius.md, padding: space(3), shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 6 }}>
+          <Text style={{ flex: 1, color: c.text }}>Last ball undone.</Text>
+          <Pressable accessibilityLabel="Redo"
+            accessibilityRole="button"
+            hitSlop={8}
+            onPress={async () => {
+              const ev = undone;
+              setUndone(null);
+              if (ev) setMessage(await act.record(ev));
+            }}
+          >
+            <Text style={{ color: c.primary, fontWeight: '800' }}>Redo</Text>
+          </Pressable>
+        </View>
+      ) : null}
+
       <ExtraSheet sheet={sheet} onClose={() => setSheet(null)} onSend={send} />
       <WicketSheet open={sheet?.kind === 'wicket'} state={state} name={name} onClose={() => setSheet(null)} onSend={send} />
     </View>
@@ -203,7 +235,7 @@ function tick(strong = false): void {
   if (Platform.OS === 'android') Vibration.vibrate(strong ? 35 : 12);
 }
 
-function Key({ label, sub, onPress, bg, fg, big, strong }: { label: string; sub?: string; onPress: () => void; bg: string; fg: string; big?: boolean; strong?: boolean }) {
+function Key({ label, sub, onPress, bg, fg, big, strong, fill }: { label: string; sub?: string; onPress: () => void; bg: string; fg: string; big?: boolean; strong?: boolean; fill?: boolean }) {
   return (
     <Pressable
       accessibilityRole="button"
@@ -214,8 +246,8 @@ function Key({ label, sub, onPress, bg, fg, big, strong }: { label: string; sub?
       }}
       style={({ pressed }) => ({
         flexGrow: 1,
-        flexBasis: '22%',
-        height: big ? 70 : 54,
+        flexBasis: fill ? '0%' : '22%',
+        ...(fill ? {} : { height: big ? 70 : 54 }),
         borderRadius: 20,
         backgroundColor: bg,
         alignItems: 'center',
@@ -240,33 +272,38 @@ function Key({ label, sub, onPress, bg, fg, big, strong }: { label: string; sub?
 function Keypad({
   c,
   compact,
+  fill,
   onRuns,
   onExtra,
   onWicket,
 }: {
   c: Colors;
   compact?: boolean | undefined;
+  fill?: boolean | undefined;
   onRuns: (runs: number) => void;
   onExtra: (e: Extra) => void;
   onWicket: () => void;
 }) {
+  // In fill mode (the camera split) the three rows share the pane height evenly, so the
+  // whole pad is always on screen at once — no fixed key heights, nothing to scroll.
+  const row: ViewStyle = fill ? { flexDirection: 'row', gap: 8, flex: 1 } : { flexDirection: 'row', gap: 8 };
   return (
-    <View style={{ gap: 8 }}>
-      <View style={{ flexDirection: 'row', gap: 8 }}>
+    <View style={fill ? { flex: 1, gap: 8 } : { gap: 8 }}>
+      <View style={row}>
         {[0, 1, 2, 3].map((r) => (
-          <Key key={r} big={!compact} label={r === 0 ? '0' : String(r)} sub={r === 0 ? 'dot' : undefined} bg={c.surface} fg={c.text} onPress={() => onRuns(r)} />
+          <Key key={r} fill={fill} big={!compact} label={r === 0 ? '0' : String(r)} sub={r === 0 ? 'dot' : undefined} bg={c.surface} fg={c.text} onPress={() => onRuns(r)} />
         ))}
       </View>
-      <View style={{ flexDirection: 'row', gap: 8 }}>
-        <Key big={!compact} strong label="4" sub="FOUR" bg={c.four} fg={readableOn(c.four)} onPress={() => onRuns(4)} />
-        <Key big={!compact} strong label="6" sub="SIX" bg={c.six} fg={readableOn(c.six)} onPress={() => onRuns(6)} />
-        <Key big={!compact} strong label="OUT" bg={c.danger} fg={readableOn(c.danger)} onPress={onWicket} />
+      <View style={row}>
+        <Key fill={fill} big={!compact} strong label="4" sub="FOUR" bg={c.four} fg={readableOn(c.four)} onPress={() => onRuns(4)} />
+        <Key fill={fill} big={!compact} strong label="6" sub="SIX" bg={c.six} fg={readableOn(c.six)} onPress={() => onRuns(6)} />
+        <Key fill={fill} big={!compact} strong label="OUT" bg={c.danger} fg={readableOn(c.danger)} onPress={onWicket} />
       </View>
-      <View style={{ flexDirection: 'row', gap: 8 }}>
-        <Key label="Wide" bg={c.accentSoft} fg={c.accent} onPress={() => onExtra('wide')} />
-        <Key label="No-ball" bg={c.accentSoft} fg={c.accent} onPress={() => onExtra('noball')} />
-        <Key label="Bye" bg={c.infoSoft} fg={c.info} onPress={() => onExtra('bye')} />
-        <Key label="Leg-bye" bg={c.infoSoft} fg={c.info} onPress={() => onExtra('legbye')} />
+      <View style={row}>
+        <Key fill={fill} label="Wide" bg={c.accentSoft} fg={c.accent} onPress={() => onExtra('wide')} />
+        <Key fill={fill} label="No-ball" bg={c.accentSoft} fg={c.accent} onPress={() => onExtra('noball')} />
+        <Key fill={fill} label="Bye" bg={c.infoSoft} fg={c.info} onPress={() => onExtra('bye')} />
+        <Key fill={fill} label="Leg-bye" bg={c.infoSoft} fg={c.info} onPress={() => onExtra('legbye')} />
       </View>
     </View>
   );
