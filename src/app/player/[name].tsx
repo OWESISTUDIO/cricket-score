@@ -1,5 +1,4 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
@@ -11,10 +10,9 @@ import { stateOf, useMatches } from '@/store/matches';
 import { Empty, Screen, Segmented } from '@/ui/kit';
 import { Rise } from '@/ui/Motion';
 import { Text } from '@/ui/Text';
-import { space, useColors, useIsDark } from '@/ui/tokens';
+import { space, useColors } from '@/ui/tokens';
 
 /** Sharp light-blue stadium photo behind the player hero, like Home and My Teams. */
-const STADIUM = require('../../../assets/images/stadium-blue.jpg') as number;
 
 const same = (a: string, b: string) => a.trim().replace(/\s+/g, ' ').toLowerCase() === b.trim().replace(/\s+/g, ' ').toLowerCase();
 
@@ -23,7 +21,6 @@ export default function Player() {
   const { name: raw, match: fromMatch } = useLocalSearchParams<{ name: string; match?: string }>();
   const name = decodeURIComponent(raw ?? '');
   const c = useColors();
-  const dark = useIsDark();
   const all = useMatches();
   const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
   // Opened from a match: that match first, with a switch to every match.
@@ -68,8 +65,6 @@ export default function Player() {
       </View>
       {/* Crisp stadium behind the player hero, fading into the page near the bottom only. */}
       <View style={{ position: 'relative', marginHorizontal: -space(5), paddingHorizontal: space(5), paddingTop: space(1), paddingBottom: space(4) }}>
-        <Image source={STADIUM} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 560, opacity: dark ? 0.22 : 1 }} contentFit="cover" />
-        <LinearGradient colors={['transparent', c.bg]} style={{ position: 'absolute', top: 480, left: 0, right: 0, height: 80 }} />
         <View style={{ gap: space(4) }}>
           {fromMatch ? (
             <Segmented<'match' | 'all'>
