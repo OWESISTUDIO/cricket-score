@@ -102,8 +102,7 @@ export function LiveSetup({
 
         <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
           <Group title="Video">
-            <Row first icon="sparkles-outline" colour="#6C4BD8" title="Quality" sub={(p.quality ?? 1080) === 1080 ? 'Needs fast internet' : 'For weak internet'} right={<Choices compact value={String(p.quality ?? 1080)} options={[['1080', '1080p'], ['720', '720p']]} onChange={(v) => setP({ ...p, quality: v === '720' ? 720 : 1080 })} />} />
-            <Row icon="text-outline" colour="#2F6FE4" title="Title" below={<TextInput value={name} onChangeText={setName} placeholder="Team A vs Team B" placeholderTextColor={c.muted} style={[input, { color: c.text, borderColor: c.line, backgroundColor: c.surface2 }]} />} />
+            <Row first icon="text-outline" colour="#2F6FE4" title="Title" below={<TextInput value={name} onChangeText={setName} placeholder="Team A vs Team B" placeholderTextColor={c.muted} style={[input, { color: c.text, borderColor: c.line, backgroundColor: c.surface2 }]} />} />
           </Group>
 
           <Group title="YouTube">

@@ -1,0 +1,73 @@
+import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
+
+/**
+ * The Gemini home header mark: a red cricket ball with broad red motion swooshes
+ * trailing to its left. Drawn in code (SVG) so it stays crisp at any size —
+ * no raster logo asset exists for it.
+ *
+ * Measured from the Gemini header crop (scaled to a 390dp phone): the ball is
+ * ~38dp across and nearly half the mark's width, the swoosh group ~78dp wide.
+ * So the viewBox is drawn with the ball at 49% of the width (r=27 of 110).
+ */
+export function RedBallMark({ width = 82, height = 48 }: { width?: number; height?: number }) {
+  return (
+    <Svg width={width} height={height} viewBox="0 0 110 64" accessibilityLabel="Cricket with Moosa logo">
+      <Defs>
+        <RadialGradient id="redBallGrad" cx="0.35" cy="0.3" r="0.9">
+          <Stop offset="0%" stopColor="#FF7A6B" />
+          <Stop offset="45%" stopColor="#E5383B" />
+          <Stop offset="100%" stopColor="#8E0A1F" />
+        </RadialGradient>
+      </Defs>
+      {/* Swooshes: three broad red motion trails sweeping in from the left,
+          disappearing behind the ball (drawn first, so the ball covers their ends). */}
+      <Path d="M 3 12 C 24 4, 48 6, 70 20" fill="none" stroke="#E5383B" strokeWidth={5} strokeLinecap="round" opacity={0.95} />
+      <Path d="M 2 28 C 24 20, 48 22, 72 29" fill="none" stroke="#FF2D42" strokeWidth={4.5} strokeLinecap="round" opacity={0.9} />
+      <Path d="M 6 48 C 28 42, 50 40, 68 44" fill="none" stroke="#C8102E" strokeWidth={4} strokeLinecap="round" opacity={0.75} />
+      <Path d="M 12 58 C 30 53, 50 55, 70 57" fill="none" stroke="#E5383B" strokeWidth={3} strokeLinecap="round" opacity={0.7} />
+      {/* The ball. */}
+      <Circle cx={76} cy={32} r={27} fill="url(#redBallGrad)" />
+      {/* Stitched seam across the ball. */}
+      <Path d="M 63 8 Q 79 32 63 56" fill="none" stroke="#FFFFFF" strokeWidth={1.6} strokeDasharray="3 2.5" opacity={0.85} />
+      {/* Top-left shine. */}
+      <Ellipse cx={67} cy={21} rx={7} ry={4.5} fill="#FFFFFF" opacity={0.35} transform="rotate(-30 67 21)" />
+    </Svg>
+  );
+}
+
+/**
+ * The white bat + red ball mark on the red NEW card, like the Gemini design:
+ * a BIG white bat leaning steeply diagonal (navy edge/shading on its left side)
+ * with a big white ball with red swirl seams at its lower end.
+ *
+ * Measured from the Gemini card crop (scaled to a 390dp phone): the card is
+ * ~124dp tall, the bat spans most of that height diagonally, the ball is
+ * ~44dp across. The bat is drawn long and steep (55°) so its vertical extent
+ * fills the card, and the ball is nearly a quarter of the mark's width.
+ */
+export function BatBallMark({ width = 112, height = 112 }: { width?: number; height?: number }) {
+  return (
+    <Svg width={width} height={height} viewBox="0 0 120 120" accessibilityLabel="Bat and ball">
+      <Defs>
+        <LinearGradient id="batShade" x1="0" y1="0" x2="1" y2="0">
+          <Stop offset="0%" stopColor="#101B3A" stopOpacity="0.9" />
+          <Stop offset="40%" stopColor="#101B3A" stopOpacity="0" />
+        </LinearGradient>
+      </Defs>
+      {/* Bat: handle + blade, leaning steeply diagonal, navy-edged. */}
+      <G transform="rotate(55 55 58)">
+        <Rect x={49} y={2} width={12} height={26} rx={4} fill="#FFFFFF" stroke="#101B3A" strokeWidth={2.5} />
+        <Rect x={40} y={26} width={30} height={72} rx={9} fill="#FFFFFF" stroke="#101B3A" strokeWidth={3} />
+        {/* Navy shading down the bat's left edge. */}
+        <Rect x={40} y={26} width={10} height={72} rx={5} fill="url(#batShade)" />
+        <Rect x={40} y={26} width={30} height={7} fill="#E8E8E8" />
+      </G>
+      {/* Ball at the bat's lower end: white with red swirl seams. */}
+      <Circle cx={80} cy={88} r={24} fill="#FFFFFF" stroke="#C8102E" strokeWidth={1.5} />
+      <Path d="M 61 74 Q 80 88 61 102" fill="none" stroke="#E5383B" strokeWidth={3} strokeLinecap="round" />
+      <Path d="M 69 68 Q 94 88 69 108" fill="none" stroke="#E5383B" strokeWidth={3} strokeLinecap="round" />
+      <Path d="M 78 65 Q 101 88 78 111" fill="none" stroke="#C8102E" strokeWidth={2.5} strokeLinecap="round" opacity={0.85} />
+      <Ellipse cx={71} cy={78} rx={6} ry={3.5} fill="#000000" opacity={0.08} transform="rotate(-30 71 78)" />
+    </Svg>
+  );
+}

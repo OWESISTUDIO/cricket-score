@@ -62,7 +62,8 @@ export function Title({ children, sub }: { children: ReactNode; sub?: ReactNode 
 
 export function Label({ children }: { children: ReactNode }) {
   const c = useColors();
-  return <Text style={{ color: c.muted, fontSize: 13, fontWeight: '600', marginBottom: 6 }}>{children}</Text>;
+  // Form labels read as content, not hints — solid text, never the faded grey.
+  return <Text style={{ color: c.text, fontSize: 13, fontWeight: '700', marginBottom: 6 }}>{children}</Text>;
 }
 
 export function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
@@ -130,7 +131,7 @@ export function Button({
       }}
       style={({ pressed }) => [
         styles.button,
-        tone === 'primary' ? { shadowColor: c.primary, shadowOpacity: 0.3, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 4 } : null,
+        tone === 'primary' ? { shadowColor: '#000', shadowOpacity: 0.16, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 4 } : null,
         { backgroundColor: bg, borderColor: tone === 'secondary' ? c.line : 'transparent', opacity: off ? 0.5 : pressed ? 0.85 : 1 },
         style,
       ]}
