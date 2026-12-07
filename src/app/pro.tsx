@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react';
 import { Linking, Pressable, Share, View } from 'react-native';
 import { useProConfig } from '@/pro/config';
 import { activate, refreshPro, usePro } from '@/pro/license';
-import { AppHeader } from '@/ui/AppHeader';
 import { Button, Screen } from '@/ui/kit';
 import { Group, Row } from '@/ui/SettingsKit';
 import { Text, TextInput } from '@/ui/Text';
@@ -32,7 +31,6 @@ export default function ProScreen() {
   return (
     <Screen>
       <Stack.Screen options={{ headerShown: false }} />
-      <AppHeader />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: space(5), marginBottom: space(4) }}>
         <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} onPress={goBack} style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}>
           <Ionicons name="arrow-back" size={24} color={c.text} />

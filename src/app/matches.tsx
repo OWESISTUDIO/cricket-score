@@ -2,7 +2,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Platform, Pressable, View } from 'react-native';
-import { AppHeader } from '@/ui/AppHeader';
 import { useDirectory } from '@/live/useDirectory';
 import type { PublicCard } from '@/live/sync';
 import { matchBucket } from '@/home/sections';
@@ -75,7 +74,6 @@ export default function Matches() {
 
   return (
     <Screen nav="matches">
-      <AppHeader />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: space(5), marginBottom: space(4) }}>
         <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} onPress={goBack} style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}>
           <Ionicons name="arrow-back" size={24} color={c.text} />
@@ -148,14 +146,8 @@ export default function Matches() {
           )}
         </>
       )}
-      <Pressable accessibilityRole="button" accessibilityLabel="Player rankings" onPress={() => router.push('/stats' as never)} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: space(5), padding: space(4), borderRadius: radius.lg, borderWidth: 1, borderColor: c.line, backgroundColor: pressed ? c.surface2 : c.surface })}>
-        <Ionicons name="podium" size={20} color={c.primary} />
-        <View style={{ flex: 1 }}>
-          <Text style={{ fontWeight: '700' }}>Player rankings</Text>
-          <Text style={{ color: c.muted, fontSize: 12 }}>Top run scorers and wicket takers</Text>
-        </View>
-        <Ionicons name="chevron-forward" size={18} color={c.muted} />
-      </Pressable>
+      {/* Player rankings used to sit here; FAISAL moved them to the Teams tab, where
+          the players live — this screen is matches only now. */}
     </Screen>
   );
 }

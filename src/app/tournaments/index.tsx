@@ -6,8 +6,6 @@ import type { Tournament } from '@/engine/tournament';
 import { tournamentStatus, type TournamentStatus } from '@/home/sections';
 import { stateOf, useMatches, type StoredMatch } from '@/store/matches';
 import { useTournaments } from '@/store/tournaments';
-import { AppHeader } from '@/ui/AppHeader';
-import { openCreateSheet } from '@/ui/CreateSheet';
 import { Button, Empty, Screen } from '@/ui/kit';
 import { Squish } from '@/ui/Motion';
 import { Text, TextInput } from '@/ui/Text';
@@ -128,7 +126,6 @@ export default function Tournaments() {
 
   return (
     <Screen nav="tournaments">
-      <AppHeader />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: space(5), marginBottom: space(4) }}>
         <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} onPress={goBack} style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}>
           <Ionicons name="arrow-back" size={24} color={c.text} />
@@ -174,7 +171,7 @@ export default function Tournaments() {
           emoji="🏆"
           title="No tournaments yet"
           text="Start one from the red NEW card on Home."
-          action={<Button title="New tournament" onPress={() => openCreateSheet()} />}
+          action={<Button title="New tournament" onPress={() => router.push('/tournaments/new' as never)} />}
         />
       ) : rows.length ? (
         <View style={{ gap: space(3) }}>

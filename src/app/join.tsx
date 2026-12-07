@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, TextInput as RNTextInput, View, type TextInputInstance } from 'react-native';
 import { joinTarget } from '@/team/joinTarget';
@@ -55,8 +56,19 @@ export default function Join() {
   const [scan, setScan] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [focused, setFocused] = useState(false);
+  // The hidden input's selection, mirrored in state: tapping a box selects that
+  // box's letter, so typing replaces it and backspace deletes exactly it — at any
+  // position, even in a full 16-letter code (where a plain append-only input used
+  // to trap every edit and swallow backspaces).
+  const [sel, setSel] = useState({ start: 0, end: 0 });
   const inputRef = useRef<TextInputInstance>(null);
   const recent = useRecentJoins();
+
+  const focusAt = (i: number) => {
+    const at = Math.max(0, Math.min(i, code.length));
+    setSel(code.length && at < code.length ? { start: at, end: at + 1 } : { start: at, end: at });
+    inputRef.current?.focus();
+  };
 
   const go = (text: string) => {
     const to = joinTarget(text);
@@ -71,6 +83,8 @@ export default function Join() {
   if (scan) {
     return (
       <Screen scroll={false}>
+        {/* This screen's own top bar is navy, so the status bar reads light over it. */}
+        <StatusBar style="light" />
         <TopBar title="Scan QR Code" onBack={() => setScan(false)} />
         <View style={{ flex: 1, marginHorizontal: -space(5), marginBottom: -space(5) }}>
           <QrScanner fill onCode={go} onClose={() => setScan(false)} />
@@ -80,28 +94,32 @@ export default function Join() {
   }
 
   const box = (i: number, size: number, fontSize: number) => {
-    const active = focused && i === code.length;
+    const active = focused && i === sel.start;
     return (
-      <View
+      <Pressable
         key={i}
+        accessibilityRole="button"
+        accessibilityLabel={code[i] ? `Letter ${String(i + 1)}: ${code[i] ?? ''}. Tap to edit` : `Letter ${String(i + 1)}, empty`}
+        onPress={() => focusAt(i)}
         style={{
           width: size,
           height: size + 8,
           borderRadius: 12,
           borderWidth: active ? 2 : 1.5,
           borderColor: active ? c.primary : c.line,
-          backgroundColor: c.surface,
+          backgroundColor: active && sel.end > sel.start ? c.primarySoft : c.surface,
           alignItems: 'center',
           justifyContent: 'center',
         }}
       >
         <Text style={{ fontSize, fontWeight: '800', color: c.text }}>{code[i] ?? ''}</Text>
-      </View>
+      </Pressable>
     );
   };
 
   return (
     <Screen>
+      <StatusBar style="light" />
       <TopBar title="Enter Match Code" onBack={() => router.back()} />
 
       <View style={{ alignItems: 'center', paddingTop: space(7), gap: space(4) }}>
@@ -124,8 +142,25 @@ export default function Join() {
         <RNTextInput
           ref={inputRef}
           value={code}
+          selection={sel}
+          onSelectionChange={(e) => {
+            const s = e.nativeEvent.selection;
+            setSel({ start: Math.min(s.start, code.length), end: Math.min(s.end, code.length) });
+          }}
           onChangeText={(t) => {
-            setCode(cleanCode(t));
+            const cleaned = cleanCode(t);
+            if (cleaned === code) {
+              // No effective change (a letter outside the code alphabet, or typing
+              // into an already-full code): the keyboard's private copy of the text
+              // can drift from the value and swallow the next backspaces. Collapsing
+              // the selection forces it back in sync with what is shown.
+              setSel((s) => {
+                const at = Math.min(s.start, cleaned.length);
+                return { start: at, end: at };
+              });
+              return;
+            }
+            setCode(cleaned);
             setNote(null);
           }}
           onFocus={() => setFocused(true)}
@@ -138,7 +173,7 @@ export default function Join() {
         />
       </Pressable>
       <Text style={{ textAlign: 'center', color: c.muted, fontSize: 12.5, marginTop: space(3) }}>
-        The first 6 letters watch the match live. All 16 join it for scoring.
+        The first 6 letters watch the match live. All 16 join it for scoring. Tap any box to fix a letter.
       </Text>
 
       <View style={{ gap: space(3), marginTop: space(6) }}>

@@ -2,10 +2,11 @@ import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { Linking, Pressable, View } from 'react-native';
-import { AppHeader } from '@/ui/AppHeader';
 import { Text } from '@/ui/Text';
 import { ScoreBar } from '@/design/ScoreBar';
 import { useLive } from '@/live/useLive';
+import { PollCard } from '@/live/PollCard';
+import { loadMyVote, saveMyVote, usePollVoteSender, useVoterId } from '@/live/poll';
 import { preStartDetails } from '@/live/preStart';
 import { tossText } from '@/engine/summary';
 import { MatchCentre, type CentreTab } from '@/scoring/MatchCentre';
@@ -75,6 +76,35 @@ export default function LiveViewer() {
   // Captured once per mount (lazy init) for the pre-start panel's Aaj/Kal day label.
   const [now] = useState(() => Date.now());
   const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
+  // Viewer poll: this device's voter id, its remembered vote on the current poll,
+  // and the way back to the host with a new vote.
+  const voterId = useVoterId();
+  const voteSender = usePollVoteSender(code);
+  const pollId = live.status === 'live' ? live.snapshot.poll?.id : undefined;
+  const [myVote, setMyVote] = useState<number | null>(null);
+  // A new poll means a new vote: forget the old one while rendering (the documented
+  // replacement for resetting it in an effect), then load this poll's remembered vote.
+  const [prevPollId, setPrevPollId] = useState(pollId);
+  if (prevPollId !== pollId) {
+    setPrevPollId(pollId);
+    setMyVote(null);
+  }
+  useEffect(() => {
+    if (!code || !pollId) return;
+    let alive = true;
+    void loadMyVote(code, pollId).then((v) => {
+      if (alive) setMyVote(v);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [code, pollId]);
+  const castVote = (option: number) => {
+    if (!code || !pollId || !voterId || myVote !== null) return;
+    setMyVote(option);
+    void saveMyVote(code, pollId, option);
+    voteSender.castVote(pollId, option, voterId);
+  };
   // Nothing for two minutes usually means a mistyped code or a scorer who has not started.
   const [slow, setSlow] = useState(false);
   useEffect(() => {
@@ -86,7 +116,6 @@ export default function LiveViewer() {
     return (
       <Screen nav="matches">
         <Stack.Screen options={{ headerShown: false }} />
-        <AppHeader />
         <Loading title="Connecting…" text={`Getting the score for ${code ?? ''}`} />
       </Screen>
     );
@@ -95,7 +124,6 @@ export default function LiveViewer() {
     return (
       <Screen nav="matches">
         <Stack.Screen options={{ headerShown: false }} />
-        <AppHeader />
         <Empty
           emoji="⏳"
           title={`Match ${code ?? ''} abhi shuru nahi hua`}
@@ -117,7 +145,6 @@ export default function LiveViewer() {
   return (
     <Screen nav="matches">
       <Stack.Screen options={{ headerShown: false }} />
-      <AppHeader />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: space(5), marginBottom: space(4) }}>
         <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} onPress={goBack} style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}>
           <Ionicons name="arrow-back" size={24} color={c.text} />
@@ -204,6 +231,8 @@ export default function LiveViewer() {
           ) : null}
         </View>
       ) : null}
+      {/* Viewer poll, when the host is running one: vote once, then live results. */}
+      {snapshot.poll ? <PollCard poll={snapshot.poll} myVote={myVote} onVote={castVote} /> : null}
       {/* Match-up: both sides face to face, with the state of play */}
       <Card style={{ backgroundColor: c.surface, shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 3, gap: space(3) }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>

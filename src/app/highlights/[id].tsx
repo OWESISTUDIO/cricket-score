@@ -1,7 +1,6 @@
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, Share, View } from 'react-native';
-import { AppHeader } from '@/ui/AppHeader';
 import { highlights, highlightsText } from '@/engine/highlights';
 import { HighlightsList } from '@/scoring/Highlights';
 import { VideoHighlights } from '@/scoring/VideoHighlights';
@@ -18,13 +17,12 @@ export default function HighlightsScreen() {
   const c = useColors();
   const match = useMatch(id);
   const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
-  if (!match) return <Screen nav="matches"><Stack.Screen options={{ headerShown: false }} /><AppHeader /><Empty emoji="🔎" title="Match not found" text="It may have been deleted." /></Screen>;
+  if (!match) return <Screen nav="matches"><Stack.Screen options={{ headerShown: false }} /><Empty emoji="🔎" title="Match not found" text="It may have been deleted." /></Screen>;
   const send = () =>
     void Share.share({ message: highlightsText(match.setup, highlights(match.setup, match.events)) }).catch(() => undefined);
   return (
     <Screen nav="matches">
       <Stack.Screen options={{ headerShown: false }} />
-      <AppHeader />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: space(5), marginBottom: space(4) }}>
         <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} onPress={goBack} style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}>
           <Ionicons name="arrow-back" size={24} color={c.text} />

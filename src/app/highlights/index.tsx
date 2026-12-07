@@ -1,7 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, router } from 'expo-router';
 import { Pressable, View } from 'react-native';
-import { AppHeader } from '@/ui/AppHeader';
 import { stateOf, useMatches } from '@/store/matches';
 import { resultLine } from '@/ui/MatchCards';
 import { Empty, Screen } from '@/ui/kit';
@@ -24,7 +23,6 @@ export default function HighlightsMatches() {
   return (
     <Screen nav="matches">
       <Stack.Screen options={{ headerShown: false }} />
-      <AppHeader />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: space(5), marginBottom: space(4) }}>
         <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} onPress={goBack} style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}>
           <Ionicons name="arrow-back" size={24} color={c.text} />

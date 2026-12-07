@@ -7,7 +7,6 @@ import { Platform, Pressable, View } from 'react-native';
 import { CLIP_KINDS, type ClipKind } from '@/engine/voice';
 import { playClip, RecordButton } from '@/scoring/RecordButton';
 import { addLine, backupText, removeLine, restoreFrom, useClips } from '@/store/voiceClips';
-import { AppHeader } from '@/ui/AppHeader';
 import { Button, Card, Screen } from '@/ui/kit';
 import { Text } from '@/ui/Text';
 import { radius, space, useColors } from '@/ui/tokens';
@@ -78,7 +77,6 @@ export default function VoiceStudio() {
   return (
     <Screen>
       <Stack.Screen options={{ headerShown: false }} />
-      <AppHeader />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: space(5), marginBottom: space(2) }}>
         <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} onPress={goBack} style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}>
           <Ionicons name="arrow-back" size={24} color={c.text} />

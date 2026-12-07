@@ -2,7 +2,6 @@ import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, View } from 'react-native';
-import { AppHeader } from '@/ui/AppHeader';
 import { playClip, RecordButton } from '@/scoring/RecordButton';
 import { nameKey, removeName, setName, useClips } from '@/store/voiceClips';
 import { Text, TextInput } from '@/ui/Text';
@@ -22,7 +21,7 @@ export default function Players() {
   const [message, setMessage] = useState<string | null>(null);
   const clips = useClips();
   const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
-  if (!match) return <Screen nav="matches"><Stack.Screen options={{ headerShown: false }} /><AppHeader /><Empty emoji="🔎" title="Match not found" text="It may have been deleted." /></Screen>;
+  if (!match) return <Screen nav="matches"><Stack.Screen options={{ headerShown: false }} /><Empty emoji="🔎" title="Match not found" text="It may have been deleted." /></Screen>;
 
   const current = rows ?? match.setup.teams[team].players.map((p) => ({ id: p.id as string | null, name: p.name }));
   const switchTeam = (t: 0 | 1) => {
@@ -34,7 +33,6 @@ export default function Players() {
   return (
     <Screen nav="matches">
       <Stack.Screen options={{ headerShown: false }} />
-      <AppHeader />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: space(5), marginBottom: space(4) }}>
         <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} onPress={goBack} style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}>
           <Ionicons name="arrow-back" size={24} color={c.text} />

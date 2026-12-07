@@ -30,7 +30,10 @@ export default function Scoring() {
   const match = useMatch(id);
   const state = useMemo(() => (match ? stateOf(match) : null), [match]);
   const [note, setNote] = useState<string | null>(null);
-  const [tab, setTab] = useState<'scoring' | 'scorecard' | 'players' | 'commentary'>('scoring');
+  // No Balls/commentary tab here (FAISAL, 2026-12-07: alongside scoring and
+  // the scorecard it earned nothing) — commentary still lives on the live
+  // viewer page, where the audience reads it.
+  const [tab, setTab] = useState<'scoring' | 'scorecard' | 'players'>('scoring');
   const [qrOpen, setQrOpen] = useState(false);
   const [obsOpen, setObsOpen] = useState(false);
   const [obsCopied, setObsCopied] = useState(false);
@@ -124,7 +127,6 @@ export default function Scoring() {
             { value: 'scoring', label: 'Scoring' },
             { value: 'scorecard', label: 'Scorecard' },
             { value: 'players', label: 'Players' },
-            { value: 'commentary', label: 'Balls' },
           ]}
         />
         {tab === 'scoring' ? (

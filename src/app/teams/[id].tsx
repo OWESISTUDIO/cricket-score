@@ -3,7 +3,6 @@ import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { Alert, Platform, Pressable, View } from 'react-native';
 import { deleteTeam, useTeam } from '@/team/teams';
 import { stateOf, useMatches } from '@/store/matches';
-import { AppHeader } from '@/ui/AppHeader';
 import { Badge, Button, Empty, Screen, Section, TeamDot } from '@/ui/kit';
 import { Text } from '@/ui/Text';
 import { radius, space, useColors } from '@/ui/tokens';
@@ -18,7 +17,6 @@ export default function TeamDetail() {
   const header = (
     <>
       <Stack.Screen options={{ headerShown: false }} />
-      <AppHeader />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: space(5), marginBottom: space(4) }}>
         <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} onPress={goBack} style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}>
           <Ionicons name="arrow-back" size={24} color={c.text} />

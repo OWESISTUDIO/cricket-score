@@ -5,7 +5,6 @@ import { Pressable, View } from 'react-native';
 import { futureEvents, tournamentProgress } from '@/home/sections';
 import { stateOf, useMatches } from '@/store/matches';
 import { useTournaments } from '@/store/tournaments';
-import { AppHeader } from '@/ui/AppHeader';
 import { Empty, Screen, Section } from '@/ui/kit';
 import { ScheduledCard } from '@/ui/MatchCards';
 import { Text } from '@/ui/Text';
@@ -27,7 +26,6 @@ export default function FutureEvents() {
 
   return (
     <Screen nav="home">
-      <AppHeader />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: space(5), marginBottom: space(4) }}>
         <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} onPress={goBack} style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}>
           <Ionicons name="arrow-back" size={24} color={c.text} />

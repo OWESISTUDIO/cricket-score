@@ -93,9 +93,10 @@ export default function RootLayout() {
               <Ionicons name={canGoBack ? 'arrow-back' : 'home-outline'} size={22} color={c.text} />
             </Pressable>
           ),
-          // One calm movement everywhere: pages slide in, tabs cross-fade.
-          animation: 'slide_from_right',
-          animationDuration: 240,
+          // No side-sliding between screens (FAISAL: it made the app feel slow) — a
+          // short fade only, so moving around feels instant.
+          animation: 'fade',
+          animationDuration: 150,
         }}
       >
         <Stack.Screen name="index" options={{ title: 'Cricket with Moosa', headerShown: false, animation: 'fade' }} />
@@ -104,6 +105,7 @@ export default function RootLayout() {
         <Stack.Screen name="privacy" options={{ title: 'Privacy policy' }} />
         <Stack.Screen name="settings" options={{ title: 'Settings' }} />
         <Stack.Screen name="videos" options={{ title: 'Videos', headerShown: false }} />
+        <Stack.Screen name="design" options={{ title: 'Scoreboard design', headerShown: false, animation: 'fade' }} />
         <Stack.Screen name="join" options={{ title: 'Join', headerShown: false }} />
         <Stack.Screen name="authorize" options={{ headerShown: false, animation: 'none' }} />
         <Stack.Screen name="stats" options={{ title: 'Player rankings' }} />

@@ -9,7 +9,6 @@ import { BroadcastControls } from '@/team/BroadcastControls';
 import { stateOf } from '@/store/matches';
 import { rememberJoin } from '@/team/recent';
 import { useHelper } from '@/team/useHelper';
-import { AppHeader } from '@/ui/AppHeader';
 import { Badge, Button, Card, Empty, Loading, Screen } from '@/ui/kit';
 import { Text } from '@/ui/Text';
 import { radius, space, useColors } from '@/ui/tokens';
@@ -20,7 +19,6 @@ function RemoteHeader({ title }: { title: string }) {
   const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
   return (
     <>
-      <AppHeader />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: space(5), marginBottom: space(4) }}>
         <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} onPress={goBack} style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}>
           <Ionicons name="arrow-back" size={24} color={c.text} />
@@ -140,6 +138,13 @@ export default function RemoteMatch() {
           <Card style={{ backgroundColor: c.surface, borderColor: c.line, ...flatCard, marginBottom: space(3) }}>
               <BroadcastControls
                 match={h.match}
+                pollUi={{
+                  poll: h.poll,
+                  onStart: (question, options) => h.pollStart(question, options),
+                  onEnd: () => {
+                    void h.pollEnd();
+                  },
+                }}
                 catalog={cameraCatalog}
                 send={(control) => {
                   setCameraStatus('Camera phone ko control bhej rahe hain…');

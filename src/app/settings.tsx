@@ -5,7 +5,7 @@ import { Stack, router } from 'expo-router';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Sharing from 'expo-sharing';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Linking, Platform, Pressable, View } from 'react-native';
+import { Alert, Linking, Platform, Pressable, View } from 'react-native';
 import { lastAccountProblem } from '@/accounts/errors';
 import { loadPlan, savePlan, type LivePlan } from '@/accounts/plan';
 import { setVoicePrefs, useVoicePrefs } from '@/scoring/Voice';
@@ -15,7 +15,9 @@ import { useMatches } from '@/store/matches';
 import { loadStreamKeys } from '@/store/streamKeys';
 import { videoFileSizes } from '@/store/videoFiles';
 import { AccountsGroup } from '@/team/AccountsCard';
-import { AppHeader } from '@/ui/AppHeader';
+import { useDefaultDesign } from '@/design/defaultDesign';
+import { DESIGNS, designParts } from '@/design/themes';
+import { APP_VERSION, installUpdate, useUpdate } from '@/update/useUpdate';
 import { Screen } from '@/ui/kit';
 import { Choices, Toggle } from '@/ui/SettingsKit';
 import { usePro } from '@/pro/license';
@@ -122,6 +124,48 @@ export default function Settings() {
   const [plan, setPlan] = useState<LivePlan | null>(null);
   const [backupNote, setBackupNote] = useState<string | null>(null);
 
+  // Updates: the quiet manual check lives here now (Home shows the banner only
+  // when the website genuinely lists a newer build — never a standing row).
+  const { update, checking, checkForUpdate } = useUpdate();
+  const [checkNote, setCheckNote] = useState<string | null>(null);
+  const [installing, setInstalling] = useState(false);
+  const onCheckForUpdate = async () => {
+    if (update) {
+      // A newer build is already known: this tap installs it (hash-checked first
+      // when the publisher included a checksum, exactly as on Home's banner).
+      if (installing) return;
+      if (!update.sha256) {
+        void Linking.openURL(update.url);
+        return;
+      }
+      setInstalling(true);
+      const result = await installUpdate(update);
+      setInstalling(false);
+      if (result.status === 'blocked') {
+        Alert.alert(
+          result.reason === 'mismatch' ? 'Update blocked' : 'Could not verify update',
+          result.reason === 'mismatch'
+            ? 'The downloaded file did not match the published checksum, so it was not installed. Please try again later.'
+            : 'The update could not be checked before installing, so it was not opened. Check your connection and try again.',
+        );
+      }
+      return;
+    }
+    setCheckNote(null);
+    const result = await checkForUpdate();
+    if (result.status === 'none') setCheckNote(`You're on the latest version · v${APP_VERSION}`);
+    else if (result.status === 'error') setCheckNote('Could not check — tap to try again');
+  };
+  const updateSub = update
+    ? installing
+      ? 'Downloading & checking the file…'
+      : `Version ${update.version} is available — tap to install`
+    : (checkNote ?? `Version ${APP_VERSION}`);
+
+  // The standing scoreboard design (the Design screen's choice), by name.
+  const defaultDesign = useDefaultDesign();
+  const designName = DESIGNS.find((d) => d.id === designParts(defaultDesign).style)?.name ?? 'Broadcast';
+
   // Match videos: the recording files are the one thing that can fill a phone (they
   // are full-quality video, main and clean pieces both). Settings shows only the
   // summary — the total and how many matches hold videos; watching, saving,
@@ -191,9 +235,9 @@ export default function Settings() {
 
   return (
     <Screen>
-      {/* Native header off: the shared navy AppHeader is the top bar, like My Teams. */}
+      {/* No top bar here at all (FAISAL: the navy AppHeader lives on Home only, and a
+          Settings screen carrying its own gear used to stack Settings on Settings). */}
       <Stack.Screen options={{ title: 'Settings', headerShown: false }} />
-      <AppHeader />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: space(5), marginBottom: space(4) }}>
         <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} onPress={goBack} style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}>
           <Ionicons name="arrow-back" size={24} color={c.text} />
@@ -236,6 +280,7 @@ export default function Settings() {
             <Row icon="sparkles-outline" colour={PURPLE} title="Quality" right={<Choices compact value={String(plan?.quality ?? 1080)} options={[['1080', '1080p'], ['720', '720p']]} onChange={(v) => change({ quality: v === '720' ? 720 : 1080 })} />} />
             <Row icon="speedometer-outline" colour={BLUE} title="Frame rate" sub="60 needs a strong phone; it drops to 30 by itself if the phone cannot keep up" right={<Choices compact value={String(plan?.fps ?? 30)} options={[['30', '30 fps'], ['60', '60 fps']]} onChange={(v) => change({ fps: v === '60' ? 60 : 30 })} />} />
             <Row icon="albums-outline" colour={ORANGE} title="Score bar" right={<Choices compact value={plan?.barSize ?? 'small'} options={[['small', 'Small'], ['medium', 'Medium']]} onChange={(v) => change({ barSize: v })} />} />
+            <Row icon="color-palette-outline" colour={PURPLE} title="Scoreboard design" sub="How the score looks on the stream" value={designName} onPress={() => router.push('/design' as never)} />
             <Row icon="play-back" title="Instant replay" sub="Records by itself while the camera is open" right={<Toggle value={plan?.record ?? true} onChange={(v) => change({ record: v })} />} />
             <Row icon="download-outline" colour="#1E7A4C" title="Save full match video" sub="To the gallery, about 2 GB an hour" right={<Toggle value={!!plan?.saveFull} onChange={(v) => change({ saveFull: v, ...(v ? { record: true } : {}) })} />} />
             <Row icon="logo-facebook" colour="#1877F2" title="Facebook audience" below={<Choices value={plan?.fbPrivacy ?? 'EVERYONE'} options={[['EVERYONE', 'Public'], ['ALL_FRIENDS', 'Friends'], ['SELF', 'Only me']]} onChange={(v) => change({ fbPrivacy: v })} />} />
@@ -281,6 +326,10 @@ export default function Settings() {
             <Row icon="logo-facebook" colour="#1877F2" title="Facebook live is private?" onPress={() => void Linking.openURL('https://www.facebook.com/settings/?tab=business_tools')} />
             <Row icon="logo-youtube" colour="#FF0000" title="Turn on YouTube live" onPress={() => void Linking.openURL('https://www.youtube.com/features')} />
             <Row icon="shield-checkmark-outline" colour={GREEN} title="Privacy policy" onPress={() => router.push('/privacy' as never)} />
+          </Group>
+
+          <Group title="About">
+            <Row first icon="refresh" colour={BLUE} title="Check for update" sub={checking ? 'Checking for updates…' : updateSub} onPress={() => void onCheckForUpdate()} />
           </Group>
 
           {problem ? (

@@ -10,7 +10,6 @@ import { readableOn } from '@/design/themes';
 import { flipWinner, randomCaller } from '@/engine/toss';
 import type { Toss } from '@/engine/types';
 import { recordToss, startMatch, useMatch } from '@/store/matches';
-import { AppHeader } from '@/ui/AppHeader';
 import { Empty, Screen, TeamDot } from '@/ui/kit';
 import { Text } from '@/ui/Text';
 import { radius, space, useColors, type Colors } from '@/ui/tokens';
@@ -79,7 +78,6 @@ export default function TossScreen() {
   if (!match) {
     return (
       <Screen>
-        <AppHeader />
         <Empty emoji="🔎" title="Match not found" text="It may have been deleted." />
       </Screen>
     );
@@ -144,7 +142,6 @@ export default function TossScreen() {
   return (
     <Screen scroll={false}>
       <View style={{ flex: 1 }}>
-        <AppHeader />
 
         {/* Back + title, the title centred on the row (as on the Create Match wizard). */}
         <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: space(3), marginBottom: space(2) }}>
@@ -221,7 +218,11 @@ export default function TossScreen() {
           )}
         </View>
 
-        <ProceedButton disabled={winner === null || chose === null} onPress={proceed} />
+        {/* Proceed exists only once there is something to proceed with: the toss is
+            done AND the winner has picked Bat or Bowl (FAISAL). Before that it is not
+            rendered at all — a dimmed button sat here permanently, and on shorter
+            phones the call-step content overflowed into it and the two overlapped. */}
+        {winner !== null && chose !== null ? <ProceedButton disabled={false} onPress={proceed} /> : null}
       </View>
     </Screen>
   );
