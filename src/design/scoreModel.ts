@@ -1,3 +1,4 @@
+import { runsPerOver } from '@/engine/charts';
 import { chase, oversText } from '@/engine/replay';
 import type { BallMark, MatchState } from '@/engine/types';
 import { sanitizeLogoUrl } from '@/team/teamLogo';
@@ -46,7 +47,10 @@ export interface ScoreModel {
   score: string;
   overs: string;
   batters: { name: string; runs: number; balls: number; onStrike: boolean }[];
-  bowler: { name: string; figures: string } | null;
+  bowler: { id: string; name: string; figures: string } | null;
+  /** The rotating broadcast facts (toss, rates, projection, milestones…), in show order.
+   * Only the facts that are true right now are here; the bars cycle through them. */
+  facts: RotFact[];
   chips: Chip[];
   /** The line under the bar: result, free hit, or what the chase needs. */
   banner: string | null;
@@ -62,6 +66,22 @@ export interface StripItem {
   text: string;
   /** Shown in the accent colour: the one thing that matters most right now. */
   hot: boolean;
+}
+
+/**
+ * One broadcast fact for the scoreboard's rotating info area: a label and a value in the
+ * strip's style ("CRR 8.00", "P'SHIP 56 (34)"), plus the one-line `text` for renderers
+ * that draw a single string. `urgent` marks the fact that just happened (a wicket in the
+ * last over, a free hit): the rotators jump straight to it instead of waiting their turn.
+ */
+export interface RotFact {
+  key: string;
+  label: string;
+  value: string;
+  text: string;
+  /** Always present (not omitted when false): the native painter reads it by name and
+   * the overlay contract test holds every read field to exist in the model. */
+  urgent: boolean;
 }
 
 /** A big moment for the full-width sweep: what happened, in whose colour, and who did it. */
@@ -138,8 +158,9 @@ export function scoreModel(state: MatchState, designId: string, teamColours: [st
       .filter((id): id is string => !!id)
       .map((id, i) => ({ name: names.get(id) ?? '', runs: card(id)?.runs ?? 0, balls: card(id)?.balls ?? 0, onStrike: i === 0 && id === inn.striker })),
     bowler: bowler
-      ? { name: names.get(bowler.player) ?? '', figures: `${String(bowler.wickets)}-${String(bowler.runs)} (${oversText(bowler.balls, state.setup.rules.ballsPerOver)})` }
+      ? { id: bowler.player, name: names.get(bowler.player) ?? '', figures: `${String(bowler.wickets)}-${String(bowler.runs)} (${oversText(bowler.balls, state.setup.rules.ballsPerOver)})` }
       : null,
+    facts: rotatingFacts(state, venue),
     chips: recent.map((b) => chipFor(b, p)),
     strip,
     bugStrip: bugStripFor(state, strip),
@@ -207,6 +228,87 @@ export function bugStripFor(state: MatchState, strip: StripItem[]): string | nul
     return `TARGET: ${String(state.target)} | NEED ${String(need.runs)} OFF ${String(need.balls)} BALLS (RRR ${need.rate.toFixed(2)})`;
   }
   return strip.length ? strip.map((s) => s.text).join(' · ') : null;
+}
+
+/** Runs a ball's mark added to the score: its own runs plus the wide / no-ball penalty the
+ * mark leaves out (the same accounting as the Manhattan chart). */
+const markRuns = (b: BallMark, rules: MatchState['setup']['rules']) =>
+  b.runs + (b.label.startsWith('Wd') ? rules.wideRuns : b.label.startsWith('Nb') ? rules.noBallRuns : 0);
+
+/**
+ * The facts the scoreboard's info area rotates through, in show order — only the ones that
+ * are true right now. The toss leads while the first innings is young; the rates and the
+ * chase follow; then the story of the innings so far (projection, this over, the last
+ * dozen balls, boundaries, top scorer, last wicket, a milestone approaching); the venue
+ * and the match title close the cycle. A free hit and a just-fallen wicket are `urgent`:
+ * they jump the queue. Nothing once the match has a result — the result line takes over.
+ */
+export function rotatingFacts(state: MatchState, venue?: string | null): RotFact[] {
+  const inn = state.current;
+  const bpo = state.setup.rules.ballsPerOver;
+  if (state.result) return [];
+  const names = new Map(state.setup.teams.flatMap((t) => t.players.map((x) => [x.id, x.name] as const)));
+  const nameOf = (id: string | null | undefined) => (id ? (names.get(id) ?? '') : '').toUpperCase();
+  const out: RotFact[] = [];
+  const push = (key: string, label: string, value: string, urgent = false) =>
+    out.push({ key, label, value, text: `${label} ${value}`, urgent });
+
+  // The toss, while the first innings is young (its first four overs).
+  const toss = state.setup.toss;
+  if (toss && state.innings.length <= 1 && inn.legalBalls <= 4 * bpo) {
+    push('toss', 'TOSS', `${state.setup.teams[toss.winner].name.toUpperCase()} CHOSE TO ${toss.chose === 'bat' ? 'BAT' : 'BOWL'}`);
+  }
+  // A free hit is the next ball's whole story: it jumps the queue like a wicket.
+  if (inn.freeHit) push('freehit', 'FREE', 'HIT', true);
+
+  const live = inn.legalBalls > 0;
+  const need = chase(state);
+  if (live) push('crr', 'CRR', rate(inn.runs, inn.legalBalls, bpo));
+  if (need) push('rrr', 'RRR', need.rate.toFixed(2));
+  if (need && state.target !== null) push('need', 'NEED', `${String(need.runs)} OFF ${String(need.balls)}`);
+  const lastWicket = inn.fallOfWickets[inn.fallOfWickets.length - 1];
+  if (live) push('pship', "P'SHIP", `${String(inn.runs - (lastWicket?.runs ?? 0))} (${String(inn.legalBalls - (lastWicket?.balls ?? 0))})`);
+
+  // Projected score: the current rate over the balls that remain. Only once the innings
+  // has a shape (three overs) and only while balls remain.
+  const ballsLeft = state.setup.overs * bpo - inn.legalBalls;
+  if (live && !inn.closed && inn.legalBalls >= 3 * bpo && ballsLeft > 0) {
+    push('proj', 'PROJ', String(inn.runs + Math.round((inn.runs / inn.legalBalls) * ballsLeft)));
+  }
+  // This over so far — the over in progress, or the one just completed until the next
+  // begins (the same convention as the this-over chips: `runsPerOver` already reads so).
+  const overBars = runsPerOver(inn, state.setup.rules);
+  if (overBars.length) push('over', 'THIS OVER', String(overBars.at(-1)?.runs ?? 0));
+  // The last dozen deliveries, once a dozen exist.
+  const marks = [...inn.overs.flat(), ...inn.thisOver];
+  if (marks.length >= 12) {
+    push('last12', 'LAST 12', String(marks.slice(-12).reduce((s, b) => s + markRuns(b, state.setup.rules), 0)));
+  }
+  const fours = inn.batters.reduce((s, b) => s + b.fours, 0);
+  const sixes = inn.batters.reduce((s, b) => s + b.sixes, 0);
+  if (fours + sixes > 0) push('bounds', 'BOUNDARIES', `4s ${String(fours)} · 6s ${String(sixes)}`);
+  const top = inn.batters.reduce<(typeof inn.batters)[number] | null>((best, b) => (b.runs > (best?.runs ?? 0) ? b : best), null);
+  if (top && top.runs >= 10) push('top', 'TOP SCORER', `${nameOf(top.player)} ${String(top.runs)} (${String(top.balls)})`);
+  if (lastWicket) {
+    const card = inn.batters.find((b) => b.player === lastWicket.player);
+    push('wkt', 'LAST WKT', `${nameOf(lastWicket.player)} ${String(card?.runs ?? 0)} (${String(card?.balls ?? 0)})`, inn.legalBalls - lastWicket.balls <= bpo);
+  }
+  // A milestone approaching for a batter at the crease: a hundred watch beats a fifty.
+  let milestone: { name: string; away: number; mark: number } | null = null;
+  for (const id of [inn.striker, inn.nonStriker]) {
+    const card = id ? inn.batters.find((b) => b.player === id) : undefined;
+    if (!card) continue;
+    for (const mark of [100, 50] as const) {
+      const away = mark - card.runs;
+      if (away > 0 && away <= (mark === 100 ? 20 : 15) && (!milestone || mark > milestone.mark)) {
+        milestone = { name: nameOf(card.player), away, mark };
+      }
+    }
+  }
+  if (milestone) push('mile', 'MILESTONE', `${milestone.name} ${String(milestone.away)} FROM ${milestone.mark === 100 ? 'HUNDRED' : 'FIFTY'}`);
+  if (venue) push('venue', 'VENUE', venue.toUpperCase());
+  if (state.setup.title) push('match', 'MATCH', state.setup.title.toUpperCase());
+  return out;
 }
 
 const HOW: Record<string, string> = {

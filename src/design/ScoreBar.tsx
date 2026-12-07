@@ -1,13 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Animated, Easing, View } from 'react-native';
+import { Animated, Easing, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Text } from '@/ui/Text';
 import type { MatchState } from '@/engine/types';
 import { logoImageSource } from '@/team/defaultLogos';
 import { readableOn } from './themes';
 import { CONDENSED, TABULAR } from './type';
-import { deliveries, momentFor, scoreModel, type Chip, type Moment, type ScoreModel, type StripItem } from './scoreModel';
+import { deliveries, momentFor, scoreModel, type Chip, type Moment, type RotFact, type ScoreModel, type StripItem } from './scoreModel';
 
 /**
  * The broadcast scoreboard, in the match's design and team colours: a slanted team block, the
@@ -87,9 +87,122 @@ export function ScoreBar({
   return (
     <View style={{ width: '100%', maxWidth: 1100, alignSelf: 'center' }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
       {still ? null : <Sweep state={state} model={m} width={width} />}
-      {body}
-      {NO_STRIP.has(m.layout) ? null : <Strip m={m} />}
+      <MotionCtx.Provider value={!still}>
+        {body}
+        {NO_STRIP.has(m.layout) ? null : <Strip m={m} />}
+      </MotionCtx.Provider>
     </View>
+  );
+}
+
+/** Whether the bar may move: the fact rotator and the bowler-change animation run on the
+ * live bar, but a `still` bar (a captured overlay image, a design thumbnail) must sit
+ * frozen, or a capture could catch a fact — or a bowler — mid-fade. */
+const MotionCtx = createContext(true);
+
+/** How long each window of facts stays up before the next slides in. */
+const FACT_MS = 4000;
+
+/**
+ * The window of facts a design shows right now: `count` at a time, advancing every few
+ * seconds and wrapping around the end of the list. When a fact turns urgent (a wicket
+ * has just fallen, a free hit is live) the window jumps straight to it. With no more
+ * facts than slots — or on a still bar — everything simply shows, unmoving.
+ */
+function useFactWindow(facts: RotFact[], count: number): { items: RotFact[]; cycle: string } {
+  const motion = useContext(MotionCtx);
+  const [start, setStart] = useState(0);
+  const urgentIdx = facts.findIndex((f) => f.urgent);
+  const wasUrgent = useRef(false);
+  useEffect(() => {
+    const nowUrgent = urgentIdx >= 0;
+    if (nowUrgent && !wasUrgent.current) setStart(urgentIdx);
+    wasUrgent.current = nowUrgent;
+  }, [urgentIdx]);
+  useEffect(() => {
+    if (!motion || facts.length <= count) return;
+    const t = setInterval(() => setStart((s) => (s + count) % facts.length), FACT_MS);
+    return () => clearInterval(t);
+  }, [motion, facts.length, count]);
+  const n = facts.length;
+  const s = n ? ((start % n) + n) % n : 0;
+  const items = n <= count ? facts : Array.from({ length: count }, (_, i) => facts[(s + i) % n]!);
+  // The cycle key carries the texts themselves, so a value that changes mid-window
+  // (a partnership growing ball by ball) swaps with the same fade as a rotation.
+  return { items, cycle: items.map((f) => f.text).join('') };
+}
+
+/**
+ * A crossfade with a small rise, for a changing window of facts: the old window fades
+ * out, the new one fades in a few pixels lower-to-home. On a still bar the content is
+ * swapped plainly, with no animation at all.
+ */
+function FactFade({ cycle, children, style }: { cycle: string; children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const motion = useContext(MotionCtx);
+  const [shown, setShown] = useState(children);
+  // State, not refs, so the render may call .interpolate() on them (the Sweep pattern).
+  const [op] = useState(() => new Animated.Value(1));
+  const [ty] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    if (!motion) return;
+    const out = Animated.timing(op, { toValue: 0, duration: 150, easing: Easing.in(Easing.quad), useNativeDriver: true });
+    out.start(({ finished }) => {
+      if (!finished) return;
+      setShown(children);
+      ty.setValue(7);
+      Animated.parallel([
+        Animated.timing(op, { toValue: 1, duration: 240, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+        Animated.timing(ty, { toValue: 0, duration: 240, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+      ]).start();
+    });
+    return () => out.stop();
+    // Only the cycle changing should swap the window; `children` is captured from the
+    // render that brought the new cycle.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cycle, motion]);
+  if (!motion) return <View style={style}>{children}</View>;
+  return <Animated.View style={[style, { opacity: op, transform: [{ translateY: ty }] }]}>{shown}</Animated.View>;
+}
+
+/**
+ * The bowler's segment, animated on a change of bowler: the new name slides in from the
+ * right over a pulse of the design's accent that fades as it settles. The first bowler
+ * a bar ever shows just appears — there is nothing to change from.
+ */
+function BowlerAnim({ m, children, style }: { m: ScoreModel; children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const motion = useContext(MotionCtx);
+  const id = m.bowler?.id ?? null;
+  const [anim] = useState(() => new Animated.Value(1));
+  const prev = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (prev.current === undefined) {
+      prev.current = id;
+      return;
+    }
+    if (prev.current === id) return;
+    prev.current = id;
+    if (!motion) return;
+    anim.setValue(0);
+    Animated.timing(anim, { toValue: 1, duration: 600, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+  }, [id, anim, motion]);
+  if (!motion) return <View style={style}>{children}</View>;
+  return (
+    <Animated.View style={[style, { opacity: anim, transform: [{ translateX: anim.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }] }]}>
+      <Animated.View
+        pointerEvents="none"
+        style={{
+          position: 'absolute',
+          top: -3,
+          bottom: -3,
+          left: -6,
+          right: -6,
+          borderRadius: 5,
+          backgroundColor: m.palette.accent,
+          opacity: anim.interpolate({ inputRange: [0, 1], outputRange: [0.38, 0] }),
+        }}
+      />
+      {children}
+    </Animated.View>
   );
 }
 
@@ -221,15 +334,17 @@ function Wide({ m }: { m: ScoreModel }) {
           <Batters m={m} size={15} />
         </View>
         <View style={{ paddingHorizontal: 14, paddingVertical: 8, justifyContent: 'center', alignItems: 'flex-end', gap: 6, minWidth: 200 }}>
-          <Text style={{ color: p.text, fontSize: 14, fontWeight: '700', letterSpacing: 0.4, fontFamily: CONDENSED }} numberOfLines={1}>
-            {m.bowler ? (
-              <>
-                {upper(m.bowler.name)} <Text style={{ color: p.accent, fontWeight: '900' }}>{m.bowler.figures}</Text>
-              </>
-            ) : (
-              upper(m.opponent)
-            )}
-          </Text>
+          <BowlerAnim m={m}>
+            <Text style={{ color: p.text, fontSize: 14, fontWeight: '700', letterSpacing: 0.4, fontFamily: CONDENSED }} numberOfLines={1}>
+              {m.bowler ? (
+                <>
+                  {upper(m.bowler.name)} <Text style={{ color: p.accent, fontWeight: '900' }}>{m.bowler.figures}</Text>
+                </>
+              ) : (
+                upper(m.opponent)
+              )}
+            </Text>
+          </BowlerAnim>
           <Chips chips={m.chips} />
         </View>
       </View>
@@ -252,35 +367,43 @@ function Narrow({ m }: { m: ScoreModel }) {
       <View style={{ backgroundColor: p.panel, paddingHorizontal: 12, paddingVertical: 8, gap: 4 }}>
         <Batters m={m} size={14} />
         {m.bowler ? (
-          <Text style={{ color: p.muted, fontSize: 13, marginTop: 2, fontWeight: '700', letterSpacing: 0.4, fontFamily: CONDENSED }} numberOfLines={1}>
-            {upper(m.bowler.name)} <Text style={{ color: p.accent, fontWeight: '900' }}>{m.bowler.figures}</Text>
-          </Text>
+          <BowlerAnim m={m} style={{ marginTop: 2, alignSelf: 'flex-start' }}>
+            <Text style={{ color: p.muted, fontSize: 13, fontWeight: '700', letterSpacing: 0.4, fontFamily: CONDENSED }} numberOfLines={1}>
+              {upper(m.bowler.name)} <Text style={{ color: p.accent, fontWeight: '900' }}>{m.bowler.figures}</Text>
+            </Text>
+          </BowlerAnim>
         ) : null}
       </View>
     </View>
   );
 }
 
-/** Rates, target, partnership — one hot item in the accent colour, the rest quiet. */
+/** Rates, target, partnership — one hot item in the accent colour, the rest quiet.
+ * When the model carries rotating facts the strip cycles through them three at a time;
+ * with none (a result, a match not yet started) the classic strip shows as before. */
 function Strip({ m }: { m: ScoreModel }) {
   const p = m.palette;
-  if (!m.strip.length) return null;
+  const { items, cycle } = useFactWindow(m.facts, 3);
+  if (!m.strip.length && !m.facts.length) return null;
+  const segs: StripItem[] = m.facts.length ? items.map((f) => ({ text: f.text, hot: f.key === 'need' || !!f.urgent })) : m.strip;
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignSelf: 'flex-start', marginTop: 4, borderRadius: 4, overflow: 'hidden', backgroundColor: p.bg }}>
-      {m.strip.map((s: StripItem, i) => (
-        <View
-          key={s.text}
-          style={{
-            paddingHorizontal: 10,
-            paddingVertical: 4,
-            backgroundColor: s.hot ? p.accent : 'transparent',
-            borderLeftWidth: i > 0 && !s.hot ? 1 : 0,
-            borderLeftColor: p.panel,
-          }}
-        >
-          <Text style={{ color: s.hot ? readableOn(p.accent) : p.text, fontSize: 12, fontWeight: '800', letterSpacing: 1, fontFamily: CONDENSED }}>{s.text}</Text>
-        </View>
-      ))}
+      <FactFade cycle={m.facts.length ? cycle : 'strip'} style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+        {segs.map((s: StripItem, i) => (
+          <View
+            key={s.text}
+            style={{
+              paddingHorizontal: 10,
+              paddingVertical: 4,
+              backgroundColor: s.hot ? p.accent : 'transparent',
+              borderLeftWidth: i > 0 && !s.hot ? 1 : 0,
+              borderLeftColor: p.panel,
+            }}
+          >
+            <Text style={{ color: s.hot ? readableOn(p.accent) : p.text, fontSize: 12, fontWeight: '800', letterSpacing: 1, fontFamily: CONDENSED }}>{s.text}</Text>
+          </View>
+        ))}
+      </FactFade>
     </View>
   );
 }
@@ -435,10 +558,16 @@ function FactText({ text, light }: { text: string; light?: string }) {
  * the rates as chips underneath. Flat, like the demo. */
 function ProBug({ m, narrow }: { m: ScoreModel; narrow: boolean }) {
   const p = m.palette;
+  const win = useFactWindow(m.facts, 3);
   const overs = m.overs.split(' / ')[0] ?? m.overs;
   return (
     <View style={{ alignSelf: 'flex-start', maxWidth: '100%' }}>
-      <View style={{ flexDirection: 'row', alignItems: 'stretch', borderTopWidth: 3, borderTopColor: p.accent, ...shadow }}>
+      {/* The row hugs its three painted sections and paints the bowler block's navy
+          itself: the facts row underneath can measure wider than the bar (its chips
+          sit on one line), and a stretched, unpainted row would leave a pale tail
+          past the bowler block. Narrow keeps the stretch — its batters section
+          flexes to fill the phone — with the painted row as the same guarantee. */}
+      <View style={{ flexDirection: 'row', alignItems: 'stretch', alignSelf: narrow ? 'stretch' : 'flex-start', backgroundColor: '#0B142E', borderTopWidth: 3, borderTopColor: p.accent, ...shadow }}>
         <View style={{ justifyContent: 'center', paddingLeft: 12, paddingRight: narrow ? 18 : 26, paddingVertical: 7 }}>
           <View style={{ position: 'absolute', top: 0, bottom: 0, left: -30, right: 0, backgroundColor: m.team.colour, transform: [{ skewX: '-12deg' }], transformOrigin: 'bottom' }} />
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -464,28 +593,28 @@ function ProBug({ m, narrow }: { m: ScoreModel; narrow: boolean }) {
           ))}
         </View>
         <View style={{ backgroundColor: '#0B142E', borderLeftWidth: 1, borderLeftColor: 'rgba(255,255,255,0.14)', justifyContent: 'center', gap: 5, paddingHorizontal: 14, paddingVertical: 7 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 12 }}>
+          <BowlerAnim m={m} style={{ flexDirection: 'row', alignItems: 'baseline', gap: 12 }}>
             <Text style={{ color: '#E8EEF8', fontSize: 12, fontWeight: '800', letterSpacing: 0.6, ...cond }} numberOfLines={1}>
               {upper(m.bowler?.name ?? m.opponentName)}
             </Text>
             {m.bowler ? (
               <Text style={{ color: p.accent, fontSize: 13, fontWeight: '900', marginLeft: 'auto', ...cond, ...TABULAR }}>{m.bowler.figures}</Text>
             ) : null}
-          </View>
+          </BowlerAnim>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <Text style={{ color: '#8FA3C4', fontSize: 8.5, fontWeight: '700', letterSpacing: 1.2, ...cond }}>THIS OVER</Text>
             <Balls m={m} size={19} />
           </View>
         </View>
       </View>
-      {m.strip.length ? (
-        <View style={{ flexDirection: 'row', gap: 6, marginTop: 5, flexWrap: 'wrap' }}>
-          {m.strip.slice(0, 3).map((s, i) => (
-            <View key={i} style={{ backgroundColor: 'rgba(10,16,34,0.82)', borderRadius: 3, paddingHorizontal: 8, paddingVertical: 3 }}>
-              <FactText text={s.text} />
+      {m.facts.length || m.strip.length ? (
+        <FactFade cycle={m.facts.length ? win.cycle : 'strip'} style={{ flexDirection: 'row', gap: 6, marginTop: 5, flexWrap: 'wrap' }}>
+          {(m.facts.length ? win.items.map((f) => f.text) : m.strip.slice(0, 3).map((s) => s.text)).map((t) => (
+            <View key={t} style={{ backgroundColor: 'rgba(10,16,34,0.82)', borderRadius: 3, paddingHorizontal: 8, paddingVertical: 3 }}>
+              <FactText text={t} />
             </View>
           ))}
-        </View>
+        </FactFade>
       ) : null}
     </View>
   );
@@ -497,6 +626,7 @@ function ProBug({ m, narrow }: { m: ScoreModel; narrow: boolean }) {
  * than the first demo: the vertical padding is trimmed so the bar hugs its content. */
 function GlassLeague({ m, narrow }: { m: ScoreModel; narrow: boolean }) {
   const p = m.palette;
+  const win = useFactWindow(m.facts, 2);
   const overs = m.overs.split(' / ')[0] ?? m.overs;
   const oppState = m.opponentScore ? `${m.opponentScore} (${m.opponentOvers ?? ''})` : 'YET TO BAT';
   return (
@@ -535,24 +665,28 @@ function GlassLeague({ m, narrow }: { m: ScoreModel; narrow: boolean }) {
         </View>
         <View style={{ marginLeft: narrow ? 0 : 30, gap: 1 }}>
           <Text style={{ color: '#7E92B4', fontSize: 8, fontWeight: '700', letterSpacing: 1.8, ...cond }}>BOWLING</Text>
-          <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '800', letterSpacing: 0.5, ...cond }} numberOfLines={1}>
-            {upper(m.bowler?.name ?? m.opponentName)}
-          </Text>
-          {m.bowler ? (
-            <Text style={{ color: p.accent, fontSize: 11.5, fontWeight: '900', ...cond, ...TABULAR }}>{m.bowler.figures.replace(')', ' ov)')}</Text>
-          ) : null}
+          <BowlerAnim m={m}>
+            <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '800', letterSpacing: 0.5, ...cond }} numberOfLines={1}>
+              {upper(m.bowler?.name ?? m.opponentName)}
+            </Text>
+            {m.bowler ? (
+              <Text style={{ color: p.accent, fontSize: 11.5, fontWeight: '900', ...cond, ...TABULAR }}>{m.bowler.figures.replace(')', ' ov)')}</Text>
+            ) : null}
+          </BowlerAnim>
           <View style={{ marginTop: 4 }}>
             <Balls m={m} size={19} glass />
           </View>
         </View>
       </View>
-      {m.strip.length || m.title ? (
+      {m.facts.length || m.strip.length || m.title ? (
         <View style={{ flexDirection: 'row', gap: 8, marginTop: 8, paddingTop: 7, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.10)', alignItems: 'center', flexWrap: 'wrap' }}>
-          {m.strip.slice(0, 2).map((s, i) => (
-            <View key={i} style={{ backgroundColor: p.panel, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 }}>
-              <FactText text={s.text} light="#DCE6F5" />
-            </View>
-          ))}
+          <FactFade cycle={m.facts.length ? win.cycle : 'strip'} style={{ flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            {(m.facts.length ? win.items.map((f) => f.text) : m.strip.slice(0, 2).map((s) => s.text)).map((t) => (
+              <View key={t} style={{ backgroundColor: p.panel, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 }}>
+                <FactText text={t} light="#DCE6F5" />
+              </View>
+            ))}
+          </FactFade>
           {m.title ? (
             <View style={{ marginLeft: 'auto', borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 }}>
               <Text style={{ color: '#9FB0C9', fontSize: 9.5, fontWeight: '700', letterSpacing: 1, ...cond }}>{upper(m.title)}</Text>
@@ -569,6 +703,7 @@ function GlassLeague({ m, narrow }: { m: ScoreModel; narrow: boolean }) {
  * overs, batters, bowler, this over, the rates). Flat, like the demo. */
 function Grand({ m, narrow }: { m: ScoreModel; narrow: boolean }) {
   const p = m.palette;
+  const win = useFactWindow(m.facts, 2);
   const overs = m.overs.split(' / ')[0] ?? m.overs;
   const oppState = m.opponentScore ? `${m.opponentScore} (${m.opponentOvers ?? ''})` : 'YET TO BAT';
   const divider = { borderRightWidth: 1, borderRightColor: 'rgba(255,255,255,0.14)' } as const;
@@ -629,7 +764,7 @@ function Grand({ m, narrow }: { m: ScoreModel; narrow: boolean }) {
             </View>
           ))}
         </View>
-        <View style={{ paddingHorizontal: 14, gap: 1, ...divider }}>
+        <BowlerAnim m={m} style={{ paddingHorizontal: 14, gap: 1, ...divider }}>
           <Text style={{ color: '#7E92B4', fontSize: 8, fontWeight: '700', letterSpacing: 1.8, ...cond }}>BOWLING</Text>
           <Text style={{ color: '#FFFFFF', fontSize: 12.5, fontWeight: '800', letterSpacing: 0.5, ...cond }} numberOfLines={1}>
             {upper(m.bowler?.name ?? m.opponentName)}
@@ -637,11 +772,22 @@ function Grand({ m, narrow }: { m: ScoreModel; narrow: boolean }) {
           {m.bowler ? (
             <Text style={{ color: p.accent, fontSize: 11.5, fontWeight: '900', ...cond, ...TABULAR }}>{m.bowler.figures}</Text>
           ) : null}
-        </View>
+        </BowlerAnim>
         <View style={{ paddingLeft: 14, alignItems: 'flex-end', gap: 3 }}>
           <Text style={{ color: '#7E92B4', fontSize: 8, fontWeight: '700', letterSpacing: 1.8, ...cond }}>THIS OVER</Text>
           <Balls m={m} size={19} />
-          {m.crr || m.partnership ? (
+          {m.facts.length ? (
+            <FactFade cycle={win.cycle}>
+              <Text style={{ color: '#B9C7DE', fontSize: 10, fontWeight: '700', ...cond, ...TABULAR }} numberOfLines={1}>
+                {win.items.map((f, i) => (
+                  <Text key={f.key}>
+                    {i > 0 ? '  ·  ' : ''}
+                    {f.label} <Text style={{ color: '#FFFFFF', fontWeight: '900' }}>{f.value}</Text>
+                  </Text>
+                ))}
+              </Text>
+            </FactFade>
+          ) : m.crr || m.partnership ? (
             <Text style={{ color: '#B9C7DE', fontSize: 10, fontWeight: '700', ...cond, ...TABULAR }}>
               {m.crr ? (
                 <>
@@ -682,9 +828,11 @@ function Pills({ m, narrow }: { m: ScoreModel; narrow: boolean }) {
         <Batters m={m} size={14} />
       </View>
       <View style={[cap, { flex: 1, minWidth: 200, flexDirection: 'row', alignItems: 'center', gap: 10 }]}>
-        <Text style={{ color: p.text, fontWeight: '700', fontSize: 13, fontFamily: CONDENSED, flex: 1 }} numberOfLines={1}>
-          {m.bowler ? upper(m.bowler.name) : upper(m.opponent)} {m.bowler ? <Text style={{ color: p.accent, fontWeight: '900' }}>{m.bowler.figures}</Text> : null}
-        </Text>
+        <BowlerAnim m={m} style={{ flex: 1 }}>
+          <Text style={{ color: p.text, fontWeight: '700', fontSize: 13, fontFamily: CONDENSED }} numberOfLines={1}>
+            {m.bowler ? upper(m.bowler.name) : upper(m.opponent)} {m.bowler ? <Text style={{ color: p.accent, fontWeight: '900' }}>{m.bowler.figures}</Text> : null}
+          </Text>
+        </BowlerAnim>
         <Chips chips={m.chips} size={22} />
       </View>
     </View>
@@ -694,6 +842,7 @@ function Pills({ m, narrow }: { m: ScoreModel; narrow: boolean }) {
 /** Classic two-row TV ticker across the full width: names and score on top, play below. */
 function Ticker({ m, narrow }: { m: ScoreModel; narrow: boolean }) {
   const p = m.palette;
+  const win = useFactWindow(m.facts, 3);
   const striker = m.batters.find((b) => b.onStrike);
   const other = m.batters.find((b) => !b.onStrike);
   return (
@@ -709,12 +858,14 @@ function Ticker({ m, narrow }: { m: ScoreModel; narrow: boolean }) {
         </View>
         <Text style={[{ color: p.text, fontWeight: '700', fontSize: 15, paddingHorizontal: 12, fontFamily: CONDENSED }, TABULAR]}>{m.overs} OV</Text>
         {!narrow ? (
-          <View style={{ flex: 1, flexDirection: 'row', justifyContent: 'flex-end', gap: 14, paddingRight: 14 }}>
-            {m.strip.map((s) => (
-              <Text key={s.text} style={{ color: s.hot ? p.accent : p.muted, fontWeight: '800', fontSize: 12, letterSpacing: 1, fontFamily: CONDENSED }}>
-                {s.text}
-              </Text>
-            ))}
+          <View style={{ flex: 1, flexDirection: 'row', justifyContent: 'flex-end', paddingRight: 14 }}>
+            <FactFade cycle={m.facts.length ? win.cycle : 'strip'} style={{ flexDirection: 'row', gap: 14 }}>
+              {(m.facts.length ? win.items.map((f) => ({ text: f.text, hot: f.key === 'need' || !!f.urgent })) : m.strip).map((s) => (
+                <Text key={s.text} style={{ color: s.hot ? p.accent : p.muted, fontWeight: '800', fontSize: 12, letterSpacing: 1, fontFamily: CONDENSED }}>
+                  {s.text}
+                </Text>
+              ))}
+            </FactFade>
           </View>
         ) : null}
       </View>
@@ -733,20 +884,24 @@ function Ticker({ m, narrow }: { m: ScoreModel; narrow: boolean }) {
           </Text>
         ) : null}
         {m.bowler ? (
-          <Text style={{ color: p.muted, fontWeight: '700', fontSize: 13, fontFamily: CONDENSED }}>
-            {upper(m.bowler.name)} <Text style={{ color: p.accent }}>{m.bowler.figures}</Text>
-          </Text>
+          <BowlerAnim m={m}>
+            <Text style={{ color: p.muted, fontWeight: '700', fontSize: 13, fontFamily: CONDENSED }}>
+              {upper(m.bowler.name)} <Text style={{ color: p.accent }}>{m.bowler.figures}</Text>
+            </Text>
+          </BowlerAnim>
         ) : null}
         <View style={{ flex: 1, alignItems: 'flex-end', minWidth: 120 }}>
           <Chips chips={m.chips} size={20} />
         </View>
-        {narrow
-          ? m.strip.map((s) => (
+        {narrow ? (
+          <FactFade cycle={m.facts.length ? win.cycle : 'strip'} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14 }}>
+            {(m.facts.length ? win.items.map((f) => ({ text: f.text, hot: f.key === 'need' || !!f.urgent })) : m.strip).map((s) => (
               <Text key={s.text} style={{ color: s.hot ? p.accent : p.muted, fontWeight: '800', fontSize: 11, letterSpacing: 1, fontFamily: CONDENSED }}>
                 {s.text}
               </Text>
-            ))
-          : null}
+            ))}
+          </FactFade>
+        ) : null}
       </View>
     </View>
   );
@@ -755,6 +910,7 @@ function Ticker({ m, narrow }: { m: ScoreModel; narrow: boolean }) {
 /** Compact corner box: everything in a small card that leaves the picture clear. */
 function Corner({ m }: { m: ScoreModel }) {
   const p = m.palette;
+  const win = useFactWindow(m.facts, 2);
   return (
     <View style={{ width: 300, maxWidth: '100%', borderRadius: 14, overflow: 'hidden', backgroundColor: p.bg, ...shadow }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: m.team.colour, paddingHorizontal: 12, paddingVertical: 6 }}>
@@ -771,21 +927,25 @@ function Corner({ m }: { m: ScoreModel }) {
         </View>
         <Batters m={m} size={13} />
         {m.bowler ? (
-          <Text style={{ color: p.muted, fontWeight: '700', fontSize: 12, fontFamily: CONDENSED }} numberOfLines={1}>
-            {upper(m.bowler.name)} <Text style={{ color: p.accent }}>{m.bowler.figures}</Text>
-          </Text>
+          <BowlerAnim m={m}>
+            <Text style={{ color: p.muted, fontWeight: '700', fontSize: 12, fontFamily: CONDENSED }} numberOfLines={1}>
+              {upper(m.bowler.name)} <Text style={{ color: p.accent }}>{m.bowler.figures}</Text>
+            </Text>
+          </BowlerAnim>
         ) : null}
         <View style={{ alignItems: 'flex-start', marginTop: 2 }}>
           <Chips chips={m.chips} size={20} />
         </View>
       </View>
-      {m.strip.length ? (
+      {m.facts.length || m.strip.length ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, backgroundColor: p.panel, paddingHorizontal: 12, paddingVertical: 5 }}>
-          {m.strip.map((s) => (
-            <Text key={s.text} style={{ color: s.hot ? p.accent : p.text, fontWeight: '800', fontSize: 11, letterSpacing: 0.8, fontFamily: CONDENSED }}>
-              {s.text}
-            </Text>
-          ))}
+          <FactFade cycle={m.facts.length ? win.cycle : 'strip'} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+            {(m.facts.length ? win.items.map((f) => ({ text: f.text, hot: f.key === 'need' || !!f.urgent })) : m.strip).map((s) => (
+              <Text key={s.text} style={{ color: s.hot ? p.accent : p.text, fontWeight: '800', fontSize: 11, letterSpacing: 0.8, fontFamily: CONDENSED }}>
+                {s.text}
+              </Text>
+            ))}
+          </FactFade>
         </View>
       ) : null}
     </View>
@@ -822,9 +982,11 @@ function Angled({ m, narrow }: { m: ScoreModel; narrow: boolean }) {
         {seg(
           p.bg,
           <View style={{ gap: 6, alignItems: 'flex-end' }}>
-            <Text style={{ color: p.text, fontWeight: '800', fontStyle: 'italic', fontSize: 13, fontFamily: CONDENSED }} numberOfLines={1}>
-              {m.bowler ? upper(m.bowler.name) : upper(m.opponent)} {m.bowler ? <Text style={{ color: p.accent }}>{m.bowler.figures}</Text> : null}
-            </Text>
+            <BowlerAnim m={m}>
+              <Text style={{ color: p.text, fontWeight: '800', fontStyle: 'italic', fontSize: 13, fontFamily: CONDENSED }} numberOfLines={1}>
+                {m.bowler ? upper(m.bowler.name) : upper(m.opponent)} {m.bowler ? <Text style={{ color: p.accent }}>{m.bowler.figures}</Text> : null}
+              </Text>
+            </BowlerAnim>
             <Chips chips={m.chips} size={20} />
           </View>,
           narrow,
@@ -845,9 +1007,11 @@ const cond = { fontFamily: CONDENSED } as const;
 function BowlerLine({ m, size = 13 }: { m: ScoreModel; size?: number }) {
   const p = m.palette;
   return (
-    <Text style={{ ...cond, color: p.text, fontWeight: '700', fontSize: size }} numberOfLines={1}>
-      {m.bowler ? upper(m.bowler.name) : upper(m.opponent)} {m.bowler ? <Text style={{ color: p.accent, fontWeight: '900' }}>{m.bowler.figures}</Text> : null}
-    </Text>
+    <BowlerAnim m={m}>
+      <Text style={{ ...cond, color: p.text, fontWeight: '700', fontSize: size }} numberOfLines={1}>
+        {m.bowler ? upper(m.bowler.name) : upper(m.opponent)} {m.bowler ? <Text style={{ color: p.accent, fontWeight: '900' }}>{m.bowler.figures}</Text> : null}
+      </Text>
+    </BowlerAnim>
   );
 }
 
@@ -918,6 +1082,7 @@ function Split({ m, narrow }: { m: ScoreModel; narrow: boolean }) {
 /** Stack: an upright card in the corner, one fact per line, the picture left clear. */
 function Stack({ m }: { m: ScoreModel }) {
   const p = m.palette;
+  const win = useFactWindow(m.facts, 1);
   return (
     <View style={{ width: 320, maxWidth: '100%', backgroundColor: p.bg, borderRadius: 16, overflow: 'hidden', borderLeftWidth: 6, borderLeftColor: m.team.colour, ...shadow }}>
       <View style={{ paddingHorizontal: 14, paddingTop: 10, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -934,7 +1099,13 @@ function Stack({ m }: { m: ScoreModel }) {
         <View style={{ alignItems: 'flex-start' }}>
           <Chips chips={m.chips} size={20} />
         </View>
-        {m.strip.length ? (
+        {m.facts.length ? (
+          <FactFade cycle={win.cycle}>
+            <Text style={{ ...cond, color: win.items[0]?.urgent || win.items[0]?.key === 'need' ? p.accent : p.muted, fontWeight: '700', fontSize: 11, letterSpacing: 1 }} numberOfLines={1}>
+              {win.items[0]?.text}
+            </Text>
+          </FactFade>
+        ) : m.strip.length ? (
           <Text style={{ ...cond, color: p.muted, fontWeight: '700', fontSize: 11, letterSpacing: 1 }} numberOfLines={1}>
             {m.strip.map((s) => s.text).join('  ·  ')}
           </Text>
@@ -1239,15 +1410,17 @@ function TvBug({ m }: { m: ScoreModel }) {
           ) : null}
         </View>
         <View style={{ paddingHorizontal: 14, paddingVertical: 8, justifyContent: 'center', alignItems: 'flex-end', gap: 6, minWidth: 210 }}>
-          <Text style={{ color: p.text, fontSize: 14, fontWeight: '700', letterSpacing: 0.4, fontFamily: CONDENSED }} numberOfLines={1}>
-            {m.bowler ? (
-              <>
-                {upper(m.bowler.name)} <Text style={{ color: p.accent, fontWeight: '900' }}>{figures}</Text>
-              </>
-            ) : (
-              upper(m.opponent)
-            )}
-          </Text>
+          <BowlerAnim m={m}>
+            <Text style={{ color: p.text, fontSize: 14, fontWeight: '700', letterSpacing: 0.4, fontFamily: CONDENSED }} numberOfLines={1}>
+              {m.bowler ? (
+                <>
+                  {upper(m.bowler.name)} <Text style={{ color: p.accent, fontWeight: '900' }}>{figures}</Text>
+                </>
+              ) : (
+                upper(m.opponent)
+              )}
+            </Text>
+          </BowlerAnim>
           <Chips chips={m.chips} />
         </View>
         <BugBadge colour={m.opponentColour} short={m.opponent} label="BOWLING" />

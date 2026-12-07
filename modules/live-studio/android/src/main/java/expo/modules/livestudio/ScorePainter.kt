@@ -11,6 +11,7 @@ import android.graphics.PorterDuff
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.max
 import kotlin.math.min
@@ -128,7 +129,12 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
   /** Clears and redraws: the app's own picture of the scoreboard if given, else the native bar. */
   private val moments by lazy { MomentPainter(W.toFloat(), H.toFloat()) }
 
-  fun paint(model: JSONObject?, celebration: Celebration?, image: Bitmap? = null, stinger: Stinger? = null, moment: MomentFrame? = null, connectionBreak: Boolean = false) {
+  /** How far through the bowler-change highlight this frame is (0..1), or -1 when the
+   * bowler has not just changed. Set by the view, which watches the model's bowler. */
+  private var bowlerT = -1f
+
+  fun paint(model: JSONObject?, celebration: Celebration?, image: Bitmap? = null, stinger: Stinger? = null, moment: MomentFrame? = null, connectionBreak: Boolean = false, bowlerT: Float = -1f) {
+    this.bowlerT = bowlerT
     canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
     canvas.save()
     canvas.scale(k, k)
@@ -309,6 +315,54 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
     return w
   }
 
+  /**
+   * The rotating broadcast facts for this frame: the model's `facts` list (built by the
+   * app's score model, in show order) windowed by the wall clock — `slots` at a time,
+   * a new window every four seconds, the same order and timing as the app's own bar.
+   * An urgent fact (a wicket has just fallen, a free hit is live) holds the window on
+   * itself. Null when the model carries no facts, so callers fall back to the strip.
+   */
+  private fun rotFacts(m: JSONObject, slots: Int): JSONArray? {
+    val facts = m.optJSONArray("facts") ?: return null
+    val n = facts.length()
+    if (n == 0) return null
+    if (n <= slots) return facts
+    var start = ((System.currentTimeMillis() / 4000L) * slots % n).toInt()
+    for (i in 0 until n) {
+      if (facts.getJSONObject(i).optBoolean("urgent")) {
+        start = i
+        break
+      }
+    }
+    val out = JSONArray()
+    for (i in 0 until slots) out.put(facts.getJSONObject((start + i) % n))
+    return out
+  }
+
+  /** A strip-shaped view of a fact window, for the generic bars: hot on the chase
+   * equation and on anything urgent, as the app's strip renders them. */
+  private fun factsAsStrip(m: JSONObject, slots: Int): JSONArray? {
+    val win = rotFacts(m, slots) ?: return null
+    val out = JSONArray()
+    for (i in 0 until win.length()) {
+      val f = win.getJSONObject(i)
+      out.put(JSONObject().put("text", f.optString("text")).put("hot", f.optString("key") == "need" || f.optBoolean("urgent")))
+    }
+    return out
+  }
+
+  /**
+   * The bowler-change highlight behind a bowler's name: an accent wash that fades as
+   * the change settles. The caller also offsets the name itself by (1 - t) while it
+   * runs. Nothing is drawn once the change is a moment old (t outside 0..1).
+   */
+  private fun bowlerPulse(x: Float, y: Float, w: Float, h: Float, accent: Int) {
+    val t = bowlerT
+    if (t < 0f || t >= 1f) return
+    fill(Color.argb(((1f - t) * 110).toInt(), Color.red(accent), Color.green(accent), Color.blue(accent)))
+    canvas.drawRoundRect(RectF(x, y, x + w, y + h), 5f, 5f, paint)
+  }
+
   /** One strip fact with its label pale and its value in the second colour. */
   private fun drawFact(s: String, x: Float, y: Float, size: Float, labelC: Int, valueC: Int) {
     val head = s.substringBefore(' ').uppercase()
@@ -408,15 +462,17 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
     val bowler = m.optJSONObject("bowler")
     val bowlerName = (if (bowler != null) bowler.optString("name") else m.optString("opponent")).uppercase()
     val figures = (bowler?.optString("figures") ?: "").replace("(", "").replace(")", "")
+    val vSlide = if (bowlerT >= 0f && bowlerT < 1f) (1f - bowlerT) * 26f else 0f
+    bowlerPulse(bx - 6f + vSlide, y0 + 8f, w - (bx - x0) - 104f, 30f, accent)
     text(19f, heavy, accent)
     val figW = if (figures.isNotEmpty()) paint.measureText(figures) + 10f else 0f
     text(19f, heavy, ink)
     val shown = fit(bowlerName, w - (bx - x0) - 110f - figW)
-    canvas.drawText(shown, bx, y0 + 30f, paint)
+    canvas.drawText(shown, bx + vSlide, y0 + 30f, paint)
     if (figures.isNotEmpty()) {
       val nameW = paint.measureText(shown)
       text(19f, heavy, accent)
-      canvas.drawText(figures, bx + nameW + 10f, y0 + 30f, paint)
+      canvas.drawText(figures, bx + vSlide + nameW + 10f, y0 + 30f, paint)
     }
     var cx = bx
     val chips = m.optJSONArray("chips")
@@ -454,7 +510,7 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
     val teamInk = readableOn(teamColour)
     val strip = m.optJSONArray("strip")
     val stripCount = strip?.length() ?: 0
-    val subH = if (stripCount > 0) 24f else 0f
+    val subH = if (stripCount > 0 || (m.optJSONArray("facts")?.length() ?: 0) > 0) 24f else 0f
     val barH = 92f
     val x0 = 36f
     val y0 = H - 12f - subH - barH
@@ -551,12 +607,14 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
       }
     }
 
-    // Bowler + this over.
+    // Bowler + this over. A just-changed bowler slides in over a fading accent wash.
+    val bSlide = if (bowlerT >= 0f && bowlerT < 1f) (1f - bowlerT) * 26f else 0f
+    bowlerPulse(bowlX + 10f + bSlide, y0 + 12f, bowlW - 20f, 34f, accent)
     text(19f, heavy, accent, Paint.Align.RIGHT)
     val figW2 = if (figures.isNotEmpty()) paint.measureText(figures) else 0f
     if (figures.isNotEmpty()) canvas.drawText(figures, x0 + totalW - 14f, y0 + 36f, paint)
     text(18f, heavy, Color.rgb(232, 238, 248))
-    canvas.drawText(fit(bowlerName, bowlW - 44f - figW2), bowlX + 16f, y0 + 36f, paint)
+    canvas.drawText(fit(bowlerName, bowlW - 44f - figW2), bowlX + 16f + bSlide, y0 + 36f, paint)
     text(12f, heavy, Color.rgb(143, 163, 196))
     canvas.drawText("THIS OVER", bowlX + 16f, y0 + 70f, paint)
     var cx = bowlX + 16f + labelW + 12f + 12f
@@ -566,12 +624,14 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
       cx += 30f
     }
 
-    // Rate chips underneath.
-    if (stripCount > 0 && strip != null) {
+    // Rate chips underneath: the rotating facts when the model carries them, else the strip.
+    val chipFacts = rotFacts(m, 3) ?: strip
+    val chipCount = chipFacts?.length() ?: 0
+    if (chipCount > 0 && chipFacts != null) {
       var fx = x0
       val sy = y0 + barH + 6f
-      for (i in 0 until min(3, stripCount)) {
-        val t = strip.getJSONObject(i).optString("text")
+      for (i in 0 until min(3, chipCount)) {
+        val t = chipFacts.getJSONObject(i).optString("text")
         val wChip = factW(t, 13f) + 16f
         fill(Color.argb(209, 10, 16, 34))
         canvas.drawRoundRect(RectF(fx, sy, fx + wChip, sy + 18f), 3f, 3f, paint)
@@ -602,7 +662,7 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
     val strip = m.optJSONArray("strip")
     val stripCount = strip?.length() ?: 0
     val title = optStr(m, "title") ?: ""
-    val hasPills = stripCount > 0 || title.isNotBlank()
+    val hasPills = stripCount > 0 || (m.optJSONArray("facts")?.length() ?: 0) > 0 || title.isNotBlank()
 
     val padX = 30f
     val padTop = 10f
@@ -691,8 +751,10 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
     text(11f, heavy, Color.rgb(126, 146, 180))
     paint.letterSpacing = 0.18f
     canvas.drawText("BOWLING", bowlX, top + 11f, paint)
+    val gSlide = if (bowlerT >= 0f && bowlerT < 1f) (1f - bowlerT) * 26f else 0f
+    bowlerPulse(bowlX - 6f + gSlide, top + 16f, bowlW + 12f, 46f, accent)
     text(18f, heavy, Color.WHITE)
-    canvas.drawText(fit(bowlerName, bowlW), bowlX, top + 34f, paint)
+    canvas.drawText(fit(bowlerName, bowlW), bowlX + gSlide, top + 34f, paint)
     if (figures.isNotEmpty()) {
       text(15f, heavy, accent)
       canvas.drawText(figures, bowlX, top + 55f, paint)
@@ -722,9 +784,11 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
       canvas.drawRect(x0 + padX, divY, x0 + w - padX, divY + 1f, paint)
       val py = divY + 8f
       var fx = x0 + padX
-      if (strip != null) {
-        for (i in 0 until min(2, stripCount)) {
-          val t = strip.getJSONObject(i).optString("text")
+      val pillFacts = rotFacts(m, 2) ?: strip
+      val pillCount = pillFacts?.length() ?: 0
+      if (pillFacts != null) {
+        for (i in 0 until min(2, pillCount)) {
+          val t = pillFacts.getJSONObject(i).optString("text")
           val pw = factW(t, 13f) + 22f
           fill(panel)
           canvas.drawRoundRect(RectF(fx, py, fx + pw, py + 26f), 13f, 13f, paint)
@@ -867,8 +931,10 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
     text(11f, heavy, Color.rgb(126, 146, 180))
     paint.letterSpacing = 0.18f
     canvas.drawText("BOWLING", bowlX, py + 24f, paint)
+    val dSlide = if (bowlerT >= 0f && bowlerT < 1f) (1f - bowlerT) * 26f else 0f
+    bowlerPulse(bowlX - 6f + dSlide, py + 30f, 222f, 46f, accent)
     text(19f, heavy, Color.WHITE)
-    canvas.drawText(fit(bowlerName, 210f), bowlX, py + 48f, paint)
+    canvas.drawText(fit(bowlerName, 210f), bowlX + dSlide, py + 48f, paint)
     if (figures.isNotEmpty()) {
       text(16f, heavy, accent)
       canvas.drawText(figures, bowlX, py + 70f, paint)
@@ -889,7 +955,28 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
     }
     val crr = optStr(m, "crr")
     val pship = optStr(m, "partnership")
-    if (crr != null || pship != null) {
+    val grandFacts = rotFacts(m, 2)
+    if (grandFacts != null) {
+      // The rotating pair, in the rates line's style: labels pale, values white.
+      val parts = mutableListOf<Pair<String, Boolean>>()
+      for (i in 0 until grandFacts.length()) {
+        val f = grandFacts.getJSONObject(i)
+        if (i > 0) parts.add("  ·  " to false)
+        parts.add("${f.optString("label")} " to false)
+        parts.add(f.optString("value") to true)
+      }
+      var total = 0f
+      for ((t, bold) in parts) {
+        text(14f, if (bold) heavy else normal, Color.WHITE)
+        total += paint.measureText(t)
+      }
+      var rx = w - 34f - total
+      for ((t, bold) in parts) {
+        text(14f, if (bold) heavy else normal, if (bold) Color.WHITE else Color.rgb(185, 199, 222))
+        canvas.drawText(t, rx, py + 72f, paint)
+        rx += paint.measureText(t)
+      }
+    } else if (crr != null || pship != null) {
       // "CRR 8.00 · P'SHIP 56 (34)": labels pale, values white, right-aligned as one line.
       val parts = mutableListOf<Pair<String, Boolean>>()
       if (crr != null) {
@@ -938,7 +1025,7 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
     val topH = 70f
     val lowH = 74f
     val barH = topH + lowH
-    val stripH = if (stripCount > 0) 30f else 0f
+    val stripH = if (stripCount > 0 || (m.optJSONArray("facts")?.length() ?: 0) > 0) 30f else 0f
     val y0 = H - 40f - stripH - barH
     val bar = RectF(x0, y0, x0 + w, y0 + barH)
 
@@ -1012,19 +1099,22 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
     fill(bg)
     canvas.drawRect(x0 + batW, ly + 10f, x0 + batW + 1.5f, ly + lowH - 10f, paint)
     val bowler = m.optJSONObject("bowler")
+    val tSlide = if (bowlerT >= 0f && bowlerT < 1f) (1f - bowlerT) * 26f else 0f
+    bowlerPulse(bx - 6f + tSlide, ly + 8f, w - batW - 12f, 58f, accent)
     text(17f, heavy, ink)
     val bowlerName = (if (bowler != null) bowler.optString("name") else m.optString("opponent")).uppercase()
-    canvas.drawText(fit(bowlerName, w - batW - 24f), bx, ly + 30f, paint)
+    canvas.drawText(fit(bowlerName, w - batW - 24f), bx + tSlide, ly + 30f, paint)
     if (bowler != null) {
       text(19f, heavy, accent)
-      canvas.drawText(bowler.optString("figures"), bx, ly + 58f, paint)
+      canvas.drawText(bowler.optString("figures"), bx + tSlide, ly + 58f, paint)
     }
 
     fill(teamColour)
     canvas.drawRect(x0, y0, x0 + w, y0 + 4f, paint)
     canvas.restore()
 
-    drawStrip(strip, stripCount, x0, y0 + barH + 6f, stripH - 6f, w, bg, panel, ink, accent)
+    val tallFacts = factsAsStrip(m, 3)
+    drawStrip(tallFacts ?: strip, tallFacts?.length() ?: stripCount, x0, y0 + barH + 6f, stripH - 6f, w, bg, panel, ink, accent)
   }
 
   /** The information strip; on a narrow frame only what fits is shown, most important first. */
@@ -1079,7 +1169,7 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
     val corner = min(m.optDouble("corner", 8.0).toFloat(), 8f)
 
     val barH = 84f
-    val stripH = if (stripCount > 0) 30f else 0f
+    val stripH = if (stripCount > 0 || (m.optJSONArray("facts")?.length() ?: 0) > 0) 30f else 0f
     val x0 = 40f
     val w = W - 80f
     val y0 = H - 28f - stripH - barH
@@ -1157,15 +1247,17 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
     val bowler = m.optJSONObject("bowler")
     val bowlerName = (if (bowler != null) bowler.optString("name") else m.optString("opponent")).uppercase()
     val figures = bowler?.optString("figures") ?: ""
+    val wSlide = if (bowlerT >= 0f && bowlerT < 1f) (1f - bowlerT) * 26f else 0f
+    bowlerPulse(bx - 6f + wSlide, y0 + 8f, bowlerW - 24f, 30f, accent)
     text(19f, heavy, accent)
     val figW = if (figures.isNotEmpty()) paint.measureText(figures) + 10f else 0f
     text(19f, heavy, ink)
     val shown = fit(bowlerName, bowlerW - 36f - figW)
-    canvas.drawText(shown, bx, y0 + 30f, paint)
+    canvas.drawText(shown, bx + wSlide, y0 + 30f, paint)
     if (figures.isNotEmpty()) {
       val nameW = paint.measureText(shown)
       text(19f, heavy, accent)
-      canvas.drawText(figures, bx + nameW + 10f, y0 + 30f, paint)
+      canvas.drawText(figures, bx + wSlide + nameW + 10f, y0 + 30f, paint)
     }
     var cx = bx
     val chips = m.optJSONArray("chips")
@@ -1190,7 +1282,8 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
     canvas.drawRect(x0, y0, x0 + w, y0 + 4f, paint)
     canvas.restore()
 
-    drawStrip(strip, stripCount, x0, y0 + barH + 6f, stripH - 6f, w, bg, panel, ink, accent)
+    val wideFacts = factsAsStrip(m, 3)
+    drawStrip(wideFacts ?: strip, wideFacts?.length() ?: stripCount, x0, y0 + barH + 6f, stripH - 6f, w, bg, panel, ink, accent)
   }
 
   private fun chipWidth(c: JSONObject, size: Float): Float {
