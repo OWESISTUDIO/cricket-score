@@ -11,21 +11,24 @@ import { loadPlan, savePlan, type FbPrivacy, type LivePlan } from '@/accounts/pl
 import { prepareLive, resumePrepared, serializeSessions } from '@/accounts/prepare';
 import type { LiveSession } from '@/accounts/youtubeApi';
 import { deliveries, momentFor, scoreModel } from '@/design/scoreModel';
+import { detectBallSpeed, DETECTION_WINDOW_MS, parseMotionSamples, SAMPLE_STEP_MS } from '@/engine/ballSpeedDetect';
+import { isAutoSpeedEnabled, loadAutoSpeedSetting, noteAutoSpeedFailed, setAutoSpeedMeasuring, suggestAutoSpeed } from '@/live/autoSpeed';
 import { liveUrl } from '@/live/links';
 import { useTeamChat } from '@/live/teamChat';
 import { ScoringPanel, type ScoreActions } from '@/scoring/ScoringPanel';
 import { setVoicePrefs, useVoiceCommentary, useVoicePrefs } from '@/scoring/Voice';
 import { usePro } from '@/pro/license';
 import { addBroadcastAd, loadBroadcastAds, removeBroadcastAd, setActiveBroadcastAd, setBreakSlate, setTicker, useBroadcastAds } from '@/store/broadcastAds';
-import { getMatch, noteRecording, setLiveSession, setWatch as saveWatch, stateOf, type StoredMatch } from '@/store/matches';
+import { closeOpenRecordings, getMatch, noteRecording, setLiveSession, setWatch as saveWatch, stateOf, type StoredMatch } from '@/store/matches';
 import { loadStreamKeys, saveStreamKeys, type StreamKeys } from '@/store/streamKeys';
 import { joinCode, type CamOrder, type CameraAdCatalog } from '@/team/protocol';
-import { registerLocalCamera, useCamState } from '@/team/host';
+import { registerLocalCamera, noteLocalAngle, setLocalCameraFeed, useCamState } from '@/team/host';
 import { TeamChatPanel } from '@/team/TeamChatPanel';
 import { Choices, Group, Row, RowButton, Toggle } from '@/ui/SettingsKit';
 import { Text, TextInput } from '@/ui/Text';
 import { useColors } from '@/ui/tokens';
-import { LiveStudioView, makeHighlightsMany, type LiveStatusEvent } from '../../modules/live-studio';
+import { LiveStudioView, CameraFeedView, getLanAddress, makeHighlightsMany, sampleMotion, type LiveStatusEvent } from '../../modules/live-studio';
+import { FEED_PORT, TWO_CAMERAS_SHORT, feedQuality, feedQualityLabel, getCameraId, type CameraAngle, type FeedQuality } from '@/live/cameraAngles';
 import { failureText } from './failureText';
 import { LiveSetup } from './LiveSetup';
 import { graphicsFor } from './Graphics';
@@ -33,7 +36,7 @@ import { OverlayCapture, type Graphic } from './OverlayCapture';
 
 type Dest = 'youtube' | 'facebook';
 type DestState = LiveStatusEvent['state'] | 'off';
-type Way = 'landscape' | 'portrait';
+type Way = 'landscape';
 
 function connectingDestinations(urls: [string, string]): Record<Dest, DestState> {
   return { youtube: urls[0] ? 'connecting' : 'off', facebook: urls[1] ? 'connecting' : 'off' };
@@ -41,6 +44,9 @@ function connectingDestinations(urls: [string, string]): Record<Dest, DestState>
 
 const RED = '#D10F25';
 const GREEN = '#1E7A4C';
+/** The redesign's navy, as a translucent glass panel over the video. */
+const NAVY_GLASS = 'rgba(16,27,58,0.72)';
+const NAVY_GLASS_BORDER = 'rgba(255,255,255,0.16)';
 
 /**
  * A camera phone joined to someone else's match: the score comes from the owner's phone, balls go
@@ -51,14 +57,22 @@ export interface RemoteCamera {
   cam: CamOrder | null;
   askCam: (ask: 'request' | 'stop') => Promise<string | null>;
   reportAds: (catalog: CameraAdCatalog) => Promise<boolean>;
+  /** An auto-measured ball speed from this camera phone, for the owner's next ball. */
+  reportSpeed: (speedKmh: number, confidence: 'high' | 'medium' | 'low') => Promise<string | null>;
   /** The join code this phone used (shown in its settings to pass on). */
   code: string;
+  /** This phone's stable camera id (for two angles). */
+  cameraId: string | null;
+  /** Tell the owner "here I am" for two angles (LAN address from this screen). */
+  announceCamera: (ip: string) => Promise<boolean>;
+  /** Tell the owner which angle is live and how the second link is doing (main camera only). */
+  reportAngle: (angle: CameraAngle, feed: 'connected' | 'connecting' | 'lost' | 'off', fps?: number, kbps?: number) => Promise<boolean>;
 }
 
 /**
  * Live + scoring on one phone, no laptop: camera, burned-in scoreboard and two RTMP connections
- * (YouTube and Facebook) all run natively. The video's way round is chosen before going live and
- * the screen locks to it, so the picture fills the screen and the scoreboard fits the video.
+ * (YouTube and Facebook) all run natively. The video is always landscape and the screen locks
+ * sideways, so the picture fills the screen and the scoreboard fits the video.
  * Everything here except the scoreboard is app UI and never appears in the stream.
  */
 export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: RemoteCamera }) {
@@ -83,8 +97,10 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   const lastRemoteAd = useRef(0);
   const lastRemoteTransport = useRef('');
   const reportAds = remote?.reportAds;
+  const reportSpeed = remote?.reportSpeed;
   useEffect(() => {
     void loadBroadcastAds();
+    void loadAutoSpeedSetting();
   }, []);
   useEffect(() => {
     if (!reportAds) return;
@@ -122,6 +138,22 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   // Instant replay: the last seconds again, slow, over the picture (screen, live and recording).
   const [replayAsk, setReplayAsk] = useState('');
   const [replayState, setReplayState] = useState<'preparing' | 'playing' | null>(null);
+  // Two camera angles, one smooth stream: the second phone feeds this phone over
+  // the LAN, and the switch only flips the feed filter — the RTMP connections
+  // never stop. Sound always stays on this phone's microphone.
+  const [angle, setAngle] = useState<CameraAngle>(1);
+  const [angleAsk, setAngleAsk] = useState('');
+  const [feedState, setFeedState] = useState<'off' | 'connecting' | 'connected' | 'lost'>('off');
+  const [feedQualityState, setFeedQuality] = useState<FeedQuality>('off');
+  const [feedFps, setFeedFps] = useState(0);
+  const [feedStatus, setFeedStatus] = useState<string | null>(null);
+  const [lanIp, setLanIp] = useState<string | null>(null);
+  const lastAngleReport = useRef(0);
+  const switchAngle = useCallback((next: CameraAngle) => {
+    setAngleAsk(`${String(next)}|${String(Date.now())}`);
+    setAngle(next);
+  }, []);
+  const camState = useCamState(match.setup.id);
   const [suggest, setSuggest] = useState(false);
   // The last 4 / 6 / wicket: when it was scored and how it looks, for the replay wipe.
   const lastMoment = useRef<{ at: number; label: string; colour: string; accent: string; sub: string; how: string } | null>(null);
@@ -144,6 +176,46 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
     setReplayAsk(JSON.stringify({ id: Date.now(), seconds: 10, slow: true, endAt: m?.at ?? Date.now(), label: m?.label ?? 'REPLAY', colour: m?.colour ?? '', accent: m?.accent ?? '', sub: m?.sub ?? '', how: m?.how ?? '' }));
   };
   const stopReplay = () => setReplayAsk(JSON.stringify({ id: Date.now(), stop: true }));
+  // Automatic ball speed: when a replay starts playing, sample motion out of the
+  // clip it plays and let the detector find the delivery. Runs on this phone for
+  // every replay by default (FAISAL: "by default auto ho"); the scorer can turn
+  // it off for low-end phones in the speed timer. One run per clip — a replay
+  // played twice measures once. A remote camera phone sends the result to the
+  // owner's phone over the team channel; a local camera writes the shared store
+  // directly. Any failure just means "couldn't measure": the manual taps stay.
+  const autoSpeedRun = useRef<string | null>(null);
+  const runAutoSpeed = async (clipPath: string) => {
+    if (autoSpeedRun.current === clipPath) return;
+    autoSpeedRun.current = clipPath;
+    await loadAutoSpeedSetting();
+    if (!isAutoSpeedEnabled()) return;
+    setAutoSpeedMeasuring();
+    try {
+      const raw = await sampleMotion(clipPath, DETECTION_WINDOW_MS, SAMPLE_STEP_MS);
+      const samples = parseMotionSamples(raw);
+      if (!samples) {
+        noteAutoSpeedFailed('Could not read the replay video.');
+        return;
+      }
+      const result = detectBallSpeed(samples);
+      if (!result.ok) {
+        noteAutoSpeedFailed(result.reason);
+        return;
+      }
+      // Low confidence is not a measurement the scorer can trust — it is a
+      // "couldn't measure", and the manual taps stay the fallback.
+      if (result.delivery.band === 'low') {
+        noteAutoSpeedFailed('low-confidence');
+        return;
+      }
+      suggestAutoSpeed(result.delivery.speedKmh, result.delivery.band);
+      if (reportSpeed) {
+        void reportSpeed(result.delivery.speedKmh, result.delivery.band).catch(() => undefined);
+      }
+    } catch {
+      noteAutoSpeedFailed('Could not read the replay video.');
+    }
+  };
   useEffect(() => () => {
     if (focusTimer.current) clearTimeout(focusTimer.current);
   }, []);
@@ -208,11 +280,60 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
     setGraphic(g);
     if (g && seconds) graphicTimer.current = setTimeout(() => setGraphic(null), seconds * 1000);
   };
-  const localControl = useCamState(match.setup.id).localControl;
+  const localControl = camState.localControl;
   const localCameraMatch = !remote && match.team?.ownerRole === 'both' ? match.setup.id : null;
   useEffect(() => {
     if (localCameraMatch) return registerLocalCamera(localCameraMatch);
   }, [localCameraMatch]);
+  // Two angles: this phone's LAN address (for the feed) and, for the owner's own
+  // camera, its registration as Camera 1. A remote camera announces itself to the
+  // owner instead, so the owner can assign Camera 1 / Camera 2 and tell Camera 2
+  // where to send its picture.
+  useEffect(() => {
+    let alive = true;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    void getLanAddress()
+      .then((ip) => {
+        if (!alive) return;
+        setLanIp(ip);
+        if (localCameraMatch) {
+          void getCameraId().then((id) => {
+            if (!alive) return;
+            setLocalCameraFeed(localCameraMatch, id, ip);
+            // Keep Camera 1 fresh: the owner re-announces it every 20 s, like a
+            // remote camera does, so it is never pruned as stale while this screen
+            // is open — otherwise a re-announcing Camera 2 could be promoted to
+            // Camera 1 by mistake. When the screen closes the timer stops and the
+            // entry goes stale on its own, as it should.
+            timer = setInterval(() => setLocalCameraFeed(localCameraMatch, id, ip), 20_000);
+          });
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+      if (timer) clearInterval(timer);
+    };
+  }, [localCameraMatch]);
+  const announceCamera = remote?.announceCamera;
+  const remoteCameraId = remote?.cameraId;
+  useEffect(() => {
+    if (!remote || !remoteCameraId) return;
+    let alive = true;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const announce = async () => {
+      const ip = lanIp ?? (await getLanAddress().catch(() => null));
+      if (!alive || !ip) return;
+      setLanIp(ip);
+      await announceCamera?.(ip).catch(() => undefined);
+    };
+    void announce();
+    timer = setInterval(() => void announce(), 20_000);
+    return () => {
+      alive = false;
+      if (timer) clearInterval(timer);
+    };
+  }, [remote, remoteCameraId, lanIp, announceCamera]);
   // Each local-control delivery is a new command; applying it (replay, graphic, ad, slate,
   // ticker) is intentional sync of external state, once per delivery.
   /* eslint-disable react-hooks/set-state-in-effect */
@@ -233,6 +354,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
       const { on, text, pos } = localControl.ticker;
       setTicker({ tickerOn: on, tickerText: text, tickerPos: pos });
     }
+    if (camState.angle === 1 || camState.angle === 2) switchAngle(camState.angle);
   // Each delivery is a new command. A score render must not replay it.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [localCameraMatch, localControl]);
@@ -269,6 +391,9 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
     if (cam.ticker) {
       setTicker({ tickerOn: cam.ticker.on, tickerText: cam.ticker.text, tickerPos: cam.ticker.pos });
     }
+    // Two angles: the owner's switch (or the scorer's, via the owner) — one tap,
+    // and the main phone flips the feed filter. Nothing restarts.
+    if (cam.angle === 1 || cam.angle === 2) switchAngle(cam.angle);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- askReplay is intentionally not a dep (see above).
   }, [remote?.cam, adsState.ads]);
   /* eslint-enable react-hooks/set-state-in-effect */
@@ -310,7 +435,9 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   const upright = winH > winW;
   const finished = !!state.result;
 
-  const way: Way = plan?.way ?? 'landscape';
+  // Streaming is landscape-only: the screen always locks sideways (a saved plan from
+  // before portrait was removed is read back as landscape in loadPlan).
+  const way: Way = 'landscape';
   const mic = plan?.mic ?? true;
   const quality = plan?.quality ?? 1080;
 
@@ -321,26 +448,19 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
     void savePlan(next);
   };
 
-  // The screen follows the chosen way round; the stream is prepared again once it has turned.
+  // The screen locks sideways; the stream is prepared again once it has turned.
   useEffect(() => {
     if (Platform.OS === 'web') return;
-    void ScreenOrientation.lockAsync(way === 'portrait' ? ScreenOrientation.OrientationLock.PORTRAIT_UP : ScreenOrientation.OrientationLock.LANDSCAPE).catch(() => undefined);
+    void ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE).catch(() => undefined);
   }, [way]);
-  // The camera starts only once the screen has really turned the chosen way (it used to start
+  // The camera starts only once the screen has really turned sideways (it used to start
   // mid-turn and stay the wrong shape); if a phone will not turn, it starts anyway after a moment.
   const [waited, setWaited] = useState(false);
-  // When the way round changes, the camera waits again for the screen to turn. Adjusted while
-  // rendering on the way change; the effect below only runs the timer.
-  const [prevWay, setPrevWay] = useState(way);
-  if (prevWay !== way) {
-    setPrevWay(way);
-    setWaited(false);
-  }
   useEffect(() => {
     const t = setTimeout(() => setWaited(true), 2500);
     return () => clearTimeout(t);
   }, [way]);
-  const settled = !!plan && (waited || (way === 'portrait') === upright);
+  const settled = !!plan && (waited || !upright);
 
   // The camera mends itself: no picture within 4 s → open it again (twice); Settings → Restart camera.
   const [camKey, setCamKey] = useState(0);
@@ -559,12 +679,16 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   useEffect(() => {
     const id = match.setup.id;
     return () => {
+      // The recorder is stopping as the camera goes away: close any piece still open, so the
+      // highlights cutter can use it even if the native 'stopped' event is lost while the view
+      // is being destroyed (that event stamps the exact end over this if it does arrive).
+      void closeOpenRecordings(id, Date.now()).catch(() => undefined);
       // A moment for the recorder to close its last piece first.
       if (saveFullRef.current) setTimeout(() => void saveFullVideo(id).catch(() => undefined), 2500);
     };
   }, [match.setup.id]);
 
-  // The video frame on screen, from the window size and the chosen way round. The tap handler
+  // The video frame on screen, from the window size (always landscape). The tap handler
   // reads it through videoRef; this has to live above the early return so the sync effect is
   // not called conditionally.
   const W = winW;
@@ -586,8 +710,10 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   }
 
   const anyLive = dest.youtube === 'live' || dest.facebook === 'live';
-  // Instant replay on: the camera records by itself while it is open.
-  const recordOnly = !remote && pro.active && (plan?.record ?? true);
+  // Instant replay on: the camera records by itself while it is open. Once the match is over
+  // the recording stops: the last piece closes, so highlights can be made from it straight away
+  // instead of failing on a file the recorder is still writing.
+  const recordOnly = !remote && pro.active && !finished && (plan?.record ?? true);
   const on = (d: Dest) => (remote ? !!(camOrder?.urls[d === 'youtube' ? 0 : 1]) : !!plan && plan[d] !== 'off');
   const panelSide = !upright;
 
@@ -642,11 +768,38 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
           <Text style={pillText}>Choose YouTube / Facebook</Text>
         </Pressable>
       ) : null}
+      {hasSecondCamera && !isSecondCamera ? (
+        <Pressable
+          accessibilityLabel={`Live angle: Camera ${angle}. Tap to switch.`}
+          onPress={() => switchAngle(angle === 2 ? 1 : 2)}
+          style={({ pressed }) => [pill, { opacity: pressed ? 0.7 : 1 }]}
+        >
+          <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: feedState === 'connected' ? '#4CAF50' : feedState === 'lost' ? '#FF5A5A' : '#FFC93C' }} />
+          <Text style={pillText}>
+            {angle === 2 ? 'Cam 2' : 'Cam 1'}
+            {feedState === 'connected' ? ` · ${feedQualityLabel[feedQualityState]}${feedFps ? ` · ${String(feedFps)} fps` : ''}` : feedState === 'lost' ? ' · link lost' : ''}
+          </Text>
+        </Pressable>
+      ) : null}
+      {isSecondCamera ? (
+        <View style={pill}>
+          <Text style={pillText}>Camera 2{feedStatus === 'sending' ? ' · sending' : feedStatus === 'failed' ? ' · no link' : ''}</Text>
+        </View>
+      ) : null}
     </View>
   );
 
   const renderLiveButton = () =>
-    finished ? (
+    isSecondCamera ? (
+      // Camera 2 never streams to YouTube/Facebook itself — it only sends its
+      // picture to Camera 1, which puts it on the live. So no Go-live button here.
+      <View style={{ alignItems: 'center', gap: 4 }}>
+        <View style={{ width: 62, height: 62, borderRadius: 31, borderWidth: 4, borderColor: '#FFF', alignItems: 'center', justifyContent: 'center', backgroundColor: feedStatus === 'sending' ? '#2E7D32' : feedStatus === 'failed' ? RED : '#FFC93C' }}>
+          <Text style={{ color: '#FFF', fontWeight: '900', fontSize: 11 }}>CAM 2</Text>
+        </View>
+        <Text style={label}>{feedStatus === 'sending' ? 'Sending to Cam 1' : feedStatus === 'failed' ? 'No link to Cam 1' : feedStatus === 'connecting' || feedStatus === 'reconnecting' ? 'Connecting…' : 'Camera 2'}</Text>
+      </View>
+    ) : finished ? (
       <View style={{ alignItems: 'center', gap: 4 }}>
         <View style={{ width: 66, height: 66, borderRadius: 33, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.12)' }}>
           <Ionicons name="flag" size={24} color="rgba(255,255,255,0.75)" />
@@ -693,6 +846,12 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   );
   const renderMicTool = () => <Tool icon={mic ? 'mic' : 'mic-off'} label={mic ? 'Mic on' : 'Mic off'} tone={mic ? undefined : RED} onPress={() => changePlan({ mic: !mic })} />;
   const renderFlipTool = () => <Tool icon="camera-reverse" label="Flip" onPress={() => setFacing((f) => (f === 'back' ? 'front' : 'back'))} />;
+  // Two angles (main camera only): one tap switches the live picture between the
+  // two phones. The stream never stops — only the feed filter flips.
+  const renderAngleTool = () =>
+    hasSecondCamera && !isSecondCamera ? (
+      <Tool icon="videocam" label={angle === 2 ? 'Cam 2 live' : 'Cam 1 live'} active={angle === 2} onPress={() => switchAngle(angle === 2 ? 1 : 2)} />
+    ) : null;
   const renderBackTool = () => <Tool icon="chevron-back" label="Back" onPress={() => router.back()} />;
   const renderSettingsTool = () => <Tool icon="settings-sharp" label="Settings" onPress={() => setSettings(true)} />;
   const renderGraphicsTool = () => <Tool icon="easel" label="Graphics" tone={graphic ? RED : undefined} onPress={() => setGraphicsOpen(true)} />;
@@ -710,10 +869,72 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   );
   const teamCode = match.team ? joinCode(match.liveCode, match.team.secret) : '';
   const activeAd = adsState.breakSlate ? null : adsState.ads.find((ad) => ad.id === adsState.activeAdId);
+  // Two angles: this phone's job in the pair. A remote camera whose order says
+  // "second" only sends its picture to the main phone — it never streams to
+  // YouTube/Facebook itself. Any other camera (local, or remote Camera 1) is the
+  // main: it listens for the second feed and switches the picture on one tap.
+  const feed = remote?.cam?.feed;
+  const isSecondCamera = feed?.role === 'second';
+  const secondCamera = camState.cameras?.find((c) => c.role === 'second');
+  const hasSecondCamera = !!secondCamera || feedState !== 'off';
+  const feedListen = isSecondCamera ? '' : JSON.stringify({ port: FEED_PORT });
+  // The main phone tells the owner (or, on the owner's own phone, the shared
+  // store) which angle is live and how the second link is doing. Stats go at
+  // most every 10 s; a lost feed is reported at once so the scorer sees it.
+  // Plain functions, not useCallback: they sit after the permission early return
+  // below, so a hook here would be conditional (see onAdImageError above).
+  const reportAngleState = (
+    next: CameraAngle, nextFeed: 'connected' | 'connecting' | 'lost' | 'off', fps?: number, kbps?: number, now = false,
+  ) => {
+    if (!now && Date.now() - lastAngleReport.current < 10_000) return;
+    lastAngleReport.current = Date.now();
+    if (remote?.reportAngle) void remote.reportAngle(next, nextFeed, fps, kbps).catch(() => undefined);
+    else if (localCameraMatch) noteLocalAngle(localCameraMatch, next, nextFeed, fps, kbps);
+  };
+  const onFeed = (
+    e: { nativeEvent: { state: 'connected' | 'stats' | 'angle' | 'lost' | 'failed'; angle?: number; fps?: number; kbps?: number; gapMs?: number; message?: string } },
+  ) => {
+    const s = e.nativeEvent;
+    if (s.state === 'connected') {
+      setFeedState('connected');
+      setFeedQuality('good');
+      reportAngleState(angle, 'connected', undefined, undefined, true);
+    } else if (s.state === 'stats') {
+      const fps = s.fps ?? 0;
+      const q = feedQuality(fps, s.gapMs ?? 0);
+      setFeedFps(fps);
+      setFeedQuality(q);
+      reportAngleState(angle, q === 'lost' ? 'lost' : 'connected', fps, s.kbps);
+    } else if (s.state === 'angle') {
+      const next = s.angle === 2 ? 2 : 1;
+      setAngle(next as CameraAngle);
+      reportAngleState(next as CameraAngle, feedState, undefined, undefined, true);
+    } else if (s.state === 'lost') {
+      // The stream already fell back to Camera 1 on its own — never a black
+      // picture for the viewers. Tell the scorer it happened.
+      setFeedState('lost');
+      setFeedQuality('lost');
+      setAngle(1);
+      reportAngleState(1, 'lost', undefined, undefined, true);
+      setMessage('Camera 2 link lost — back on Camera 1. Move Camera 2 closer, or keep it in sight of this phone.');
+    } else if (s.state === 'failed' && s.message) {
+      setMessage(s.message);
+    }
+  };
 
   return (
     <View style={{ flex: 1, backgroundColor: '#000' }}>
       {settled ? (
+        isSecondCamera ? (
+          <CameraFeedView
+            key={camKey}
+            style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
+            host={feed?.to?.host ?? ''}
+            port={feed?.to?.port ?? FEED_PORT}
+            sending={!!feed?.to}
+            onFeedStatus={(e) => setFeedStatus(e.nativeEvent.state)}
+          />
+        ) : (
       <LiveStudioView
         key={camKey}
         style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
@@ -743,12 +964,16 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
             if (st === 'failed' && e.nativeEvent.message) setMessage(e.nativeEvent.message);
           }
         }}
+        // Two angles: listen for Camera 2's feed and switch on one tap.
+        feedListen={feedListen}
+        angle={angleAsk}
+        onFeed={onFeed}
         quality={quality}
         orientation={upright ? 'portrait' : 'landscape'}
         mic={mic}
         celebration={celebration}
         zoomTo={zoomTo}
-        record={remote ? true : plan?.record ?? true}
+        record={finished ? false : remote ? true : plan?.record ?? true}
         recordOnly={recordOnly}
         replayAsk={replayAsk}
         onReplay={(e) => {
@@ -757,6 +982,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
             setReplayState(null);
             setMessage(`Replay did not play. ${r.message ?? ''}`.trim());
           } else setReplayState(r.state === 'ended' ? null : r.state);
+          if (r.state === 'playing' && r.path) void runAutoSpeed(r.path);
         }}
         onRecord={(e) => {
           const r = e.nativeEvent;
@@ -787,6 +1013,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
           if (s.state === 'live') setMessage(null);
         }}
       />
+        )
       ) : null}
 
       <OverlayCapture
@@ -905,28 +1132,35 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
 
       {upright ? (
         <>
-          {/* Top: back, what is live or ready, settings — one tidy row. */}
-          <View style={{ position: 'absolute', top: insets.top + 6, left: insets.left + 10, right: insets.right + 10, flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
+          {/* Top: one navy bar — back, what is live or ready, settings. */}
+          <View style={{ position: 'absolute', top: insets.top + 6, left: insets.left + 10, right: insets.right + 10, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: NAVY_GLASS, borderWidth: 1, borderColor: NAVY_GLASS_BORDER, borderRadius: 16, paddingHorizontal: 8, paddingVertical: 6 }}>
             {renderBackTool()}
-            <View pointerEvents="box-none" style={{ flex: 1, alignItems: 'center', paddingTop: 6 }}>
+            <View pointerEvents="box-none" style={{ flex: 1, alignItems: 'center' }}>
               {renderStatusBar()}
             </View>
             {renderSettingsTool()}
           </View>
-          {/* Right edge: the camera itself. */}
-          <View style={{ position: 'absolute', right: insets.right + 10, top: insets.top + 110, gap: 14, alignItems: 'center' }}>
+          {/* Right edge: the camera itself, one grouped panel. */}
+          <View style={{ position: 'absolute', right: insets.right + 10, top: insets.top + 110, gap: 10, alignItems: 'center', backgroundColor: NAVY_GLASS, borderWidth: 1, borderColor: NAVY_GLASS_BORDER, borderRadius: 20, paddingVertical: 10, paddingHorizontal: 6 }}>
             {renderFlipTool()}
             {renderMicTool()}
             {renderBrightnessTool()}
             {renderZoomChip()}
           </View>
           {!scoring ? (
-            <View style={{ position: 'absolute', bottom: insets.bottom + 12, left: insets.left + 12, right: insets.right + 12, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-around' }}>
-              {renderGraphicsTool()}
-              {renderReplayTool()}
+            <View style={{ position: 'absolute', bottom: insets.bottom + 12, left: insets.left + 12, right: insets.right + 12, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', backgroundColor: NAVY_GLASS, borderWidth: 1, borderColor: NAVY_GLASS_BORDER, borderRadius: 24, paddingHorizontal: 14, paddingVertical: 10 }}>
+              {/* Broadcast: what goes on the live. */}
+              <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 16 }}>
+                {renderGraphicsTool()}
+                {renderReplayTool()}
+                {renderAngleTool()}
+              </View>
               {renderLiveButton()}
-              {renderScoreTool()}
-              {renderChatTool()}
+              {/* Match: scoring and the scorer. */}
+              <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 16 }}>
+                {renderScoreTool()}
+                {renderChatTool()}
+              </View>
             </View>
           ) : null}
         </>
@@ -936,59 +1170,41 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
           <View pointerEvents="box-none" style={{ position: 'absolute', top: video.y + 10, left: video.x + 10, width: video.w - 20, alignItems: 'center' }}>
             {renderStatusBar()}
           </View>
-          {/* Left: leaving, the camera and the graphics. */}
-          <ScrollView style={{ position: 'absolute', left: insets.left + 6, top: insets.top + 6, bottom: insets.bottom + 6, width: Math.max(64, video.x - insets.left - 10) }} contentContainerStyle={{ flexGrow: 1, gap: 6, alignItems: 'center', justifyContent: 'space-between' }} showsVerticalScrollIndicator={false}>
+          {/* Left rail: leaving, then the camera, then what goes on the live. */}
+          <ScrollView style={{ position: 'absolute', left: insets.left + 6, top: insets.top + 6, bottom: insets.bottom + 6, width: Math.max(64, video.x - insets.left - 10), backgroundColor: NAVY_GLASS, borderWidth: 1, borderColor: NAVY_GLASS_BORDER, borderRadius: 18, overflow: 'hidden' }} contentContainerStyle={{ flexGrow: 1, gap: 8, alignItems: 'center', justifyContent: 'space-between', paddingVertical: 10 }} showsVerticalScrollIndicator={false}>
             {renderBackTool()}
-            {renderMicTool()}
-            {renderFlipTool()}
-            {renderBrightnessTool()}
-            {renderZoomChip()}
+            <RailDivider />
+            {/* Camera tools. */}
+            <View style={{ alignItems: 'center', gap: 8 }}>
+              {renderFlipTool()}
+              {renderMicTool()}
+              {renderBrightnessTool()}
+              {renderZoomChip()}
+            </View>
+            <RailDivider />
             {renderGraphicsTool()}
           </ScrollView>
-          {/* Right: settings, the live, replay and scoring. */}
+          {/* Right rail: settings, then the live, then scoring and the scorer. */}
           {!scoring ? (
-            <ScrollView style={{ position: 'absolute', right: insets.right + 6, top: insets.top + 6, bottom: insets.bottom + 6, width: Math.max(72, W - video.x - video.w - insets.right - 10) }} contentContainerStyle={{ flexGrow: 1, gap: 6, alignItems: 'center', justifyContent: 'space-between' }} showsVerticalScrollIndicator={false}>
+            <ScrollView style={{ position: 'absolute', right: insets.right + 6, top: insets.top + 6, bottom: insets.bottom + 6, width: Math.max(72, W - video.x - video.w - insets.right - 10), backgroundColor: NAVY_GLASS, borderWidth: 1, borderColor: NAVY_GLASS_BORDER, borderRadius: 18, overflow: 'hidden' }} contentContainerStyle={{ flexGrow: 1, gap: 8, alignItems: 'center', justifyContent: 'space-between', paddingVertical: 10 }} showsVerticalScrollIndicator={false}>
               {renderSettingsTool()}
-              {renderLiveButton()}
-              {renderReplayTool()}
-              {renderScoreTool()}
-              {renderChatTool()}
+              <RailDivider />
+              {/* Live controls. */}
+              <View style={{ alignItems: 'center', gap: 8 }}>
+                {renderLiveButton()}
+                {renderReplayTool()}
+                {renderAngleTool()}
+              </View>
+              <RailDivider />
+              {/* Match controls. */}
+              <View style={{ alignItems: 'center', gap: 8 }}>
+                {renderScoreTool()}
+                {renderChatTool()}
+              </View>
             </ScrollView>
           ) : null}
         </>
       )}
-
-      {replayState === 'playing' ? (
-        <Pressable onPress={stopReplay} style={({ pressed }) => ({ position: 'absolute', ...(upright ? { bottom: insets.bottom + 120 } : { top: video.y + 54 }), alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(11,18,38,0.85)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)', paddingHorizontal: 16, paddingVertical: 9, borderRadius: 999, opacity: pressed ? 0.8 : 1 })}>
-          <Ionicons name="play-skip-forward" size={16} color="#FFF" />
-          <Text style={{ color: '#FFF', fontWeight: '800' }}>Skip replay</Text>
-        </Pressable>
-      ) : null}
-
-      {/* The replay carries its own scoreboard and the REPLAY tag (on the video); here only while it is being made. */}
-      {replayState === 'preparing' ? (
-        <View style={{ position: 'absolute', top: (upright ? insets.top + 100 : video.y + 50), left: video.x + video.w / 2 - 90, width: 180, alignItems: 'center', backgroundColor: RED, paddingVertical: 8, borderRadius: 999 }}>
-          <Text style={{ color: '#FFF', fontWeight: '900', letterSpacing: 2 }}>Preparing replay…</Text>
-        </View>
-      ) : suggest && recording && pro.active ? (
-        <Pressable onPress={askReplay} style={({ pressed }) => ({ position: 'absolute', top: (upright ? insets.top + 100 : video.y + 50), left: video.x + video.w / 2 - 110, width: 220, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: 'rgba(0,0,0,0.75)', borderWidth: 1.5, borderColor: '#FFC93C', paddingVertical: 10, borderRadius: 999, opacity: pressed ? 0.8 : 1 })}>
-          <Ionicons name="play-circle" size={20} color="#FFC93C" />
-          <Text style={{ color: '#FFF', fontWeight: '800' }}>Show replay?</Text>
-          <Pressable hitSlop={10} onPress={() => setSuggest(false)}>
-            <Ionicons name="close" size={18} color="rgba(255,255,255,0.7)" />
-          </Pressable>
-        </Pressable>
-      ) : null}
-
-      {message ? (
-        <Pressable onPress={() => setMessage(null)} style={{ position: 'absolute', top: (upright ? insets.top + 150 : video.y + 100), left: video.x + video.w / 2 - Math.min(video.w - 20, 460) / 2, width: Math.min(video.w - 20, 460), flexDirection: 'row', gap: 10, alignItems: 'flex-start', backgroundColor: '#FFF', padding: 14, borderRadius: 16, shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 12, elevation: 8 }}>
-          <Ionicons name="alert-circle" size={22} color={RED} />
-          <View style={{ flex: 1 }}>
-            <Text style={{ color: '#1B1B1F', fontWeight: '700' }}>{message}</Text>
-            <Text style={{ color: '#6B6B73', fontSize: 12, marginTop: 4 }}>Tap to close</Text>
-          </View>
-        </Pressable>
-      ) : null}
 
       {scoring ? (
         <View
@@ -1010,27 +1226,59 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
         </View>
       ) : null}
 
-      {graphic ? (
-        <Pressable onPress={() => showGraphic(null)} style={{ position: 'absolute', top: insets.top + 58, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: RED, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999 }}>
-          <Ionicons name="easel" size={16} color="#FFF" />
-          <Text style={{ color: '#FFF', fontWeight: '800' }}>On the live: {graphicsFor(state).find((g) => g.id === graphic)?.label ?? 'Graphic'}  ✕</Text>
-        </Pressable>
-      ) : null}
-
-      {adsState.breakSlate || adsState.activeAdId ? (
-        <Pressable
-          onPress={() => {
-            toggleLiveBreak(false);
-            setActiveBroadcastAd(null);
-          }}
-          style={{ position: 'absolute', top: insets.top + (graphic ? 102 : 58), alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#101B3A', borderWidth: 1.5, borderColor: '#FFC93C', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999 }}
-        >
-          <Ionicons name={adsState.breakSlate ? 'pause-circle' : 'megaphone'} size={16} color="#FFC93C" />
-          <Text style={{ color: '#FFF', fontWeight: '800' }}>
-            {adsState.breakSlate ? 'Break slate ON' : 'Sponsor ad ON'} · Tap to return ✕
-          </Text>
-        </Pressable>
-      ) : null}
+      {/* One announcement stack under the top bar: live notices pile up here in
+          order instead of floating on magic-number positions that could overlap. */}
+      <View pointerEvents="box-none" style={{ position: 'absolute', top: upright ? insets.top + 66 : video.y + 48, left: upright ? insets.left + 10 : video.x + 10, right: upright ? insets.right + 10 : W - video.x - video.w + 10, alignItems: 'center', gap: 8 }}>
+        {replayState === 'playing' ? (
+          <Pressable onPress={stopReplay} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(11,18,38,0.85)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)', paddingHorizontal: 16, paddingVertical: 9, borderRadius: 999, opacity: pressed ? 0.8 : 1 })}>
+            <Ionicons name="play-skip-forward" size={16} color="#FFF" />
+            <Text style={{ color: '#FFF', fontWeight: '800' }}>Skip replay</Text>
+          </Pressable>
+        ) : null}
+        {graphic ? (
+          <Pressable onPress={() => showGraphic(null)} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: RED, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999 }}>
+            <Ionicons name="easel" size={16} color="#FFF" />
+            <Text style={{ color: '#FFF', fontWeight: '800' }}>On the live: {graphicsFor(state).find((g) => g.id === graphic)?.label ?? 'Graphic'}  ✕</Text>
+          </Pressable>
+        ) : null}
+        {adsState.breakSlate || adsState.activeAdId ? (
+          <Pressable
+            onPress={() => {
+              toggleLiveBreak(false);
+              setActiveBroadcastAd(null);
+            }}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#101B3A', borderWidth: 1.5, borderColor: '#FFC93C', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999 }}
+          >
+            <Ionicons name={adsState.breakSlate ? 'pause-circle' : 'megaphone'} size={16} color="#FFC93C" />
+            <Text style={{ color: '#FFF', fontWeight: '800' }}>
+              {adsState.breakSlate ? 'Break slate ON' : 'Sponsor ad ON'} · Tap to return ✕
+            </Text>
+          </Pressable>
+        ) : null}
+        {/* The replay carries its own scoreboard and the REPLAY tag (on the video); here only while it is being made. */}
+        {replayState === 'preparing' ? (
+          <View style={{ width: 180, alignItems: 'center', backgroundColor: RED, paddingVertical: 8, borderRadius: 999 }}>
+            <Text style={{ color: '#FFF', fontWeight: '900', letterSpacing: 2 }}>Preparing replay…</Text>
+          </View>
+        ) : suggest && recording && pro.active ? (
+          <Pressable onPress={askReplay} style={({ pressed }) => ({ width: 220, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: 'rgba(0,0,0,0.75)', borderWidth: 1.5, borderColor: '#FFC93C', paddingVertical: 10, borderRadius: 999, opacity: pressed ? 0.8 : 1 })}>
+            <Ionicons name="play-circle" size={20} color="#FFC93C" />
+            <Text style={{ color: '#FFF', fontWeight: '800' }}>Show replay?</Text>
+            <Pressable hitSlop={10} onPress={() => setSuggest(false)}>
+              <Ionicons name="close" size={18} color="rgba(255,255,255,0.7)" />
+            </Pressable>
+          </Pressable>
+        ) : null}
+        {message ? (
+          <Pressable onPress={() => setMessage(null)} style={{ width: '100%', maxWidth: 460, flexDirection: 'row', gap: 10, alignItems: 'flex-start', backgroundColor: '#FFF', padding: 14, borderRadius: 16, shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 12, elevation: 8 }}>
+            <Ionicons name="alert-circle" size={22} color={RED} />
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: '#1B1B1F', fontWeight: '700' }}>{message}</Text>
+              <Text style={{ color: '#6B6B73', fontSize: 12, marginTop: 4 }}>Tap to close</Text>
+            </View>
+          </Pressable>
+        ) : null}
+      </View>
 
       <Sheet visible={graphicsOpen} title="Graphics, Ads & Ticker" onClose={() => setGraphicsOpen(false)}>
         <Group title="Show on the live" footer="Takes the place of the score bar on the video.">
@@ -1140,10 +1388,34 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
           <Group title="Live" footer={streaming ? 'Some choices cannot change while live.' : undefined}>
             <Row first icon="options-outline" colour="#6C4BD8" title="Go live to" sub={plan ? `YouTube: ${routeText(plan.youtube)} · Facebook: ${routeText(plan.facebook)}` : undefined} {...(streaming ? {} : { onPress: () => setWhereOpen(true) })} />
             {plan?.facebook === 'account' ? <Row icon="logo-facebook" colour="#1877F2" title="Facebook audience" below={<Choices<FbPrivacy> value={plan.fbPrivacy ?? 'EVERYONE'} disabled={streaming} options={[['EVERYONE', 'Public'], ['ALL_FRIENDS', 'Friends'], ['SELF', 'Only me']]} onChange={(v) => changePlan({ fbPrivacy: v })} />} /> : null}
-            <Row icon="phone-landscape-outline" colour="#2F6FE4" title="Orientation" below={<Choices value={way} disabled={streaming} options={[['landscape', 'Landscape'], ['portrait', 'Portrait']]} onChange={(v) => changePlan({ way: v })} />} />
+            <Row icon="phone-landscape-outline" colour="#2F6FE4" title="Orientation" value="Landscape" />
             <Row icon="sparkles-outline" colour="#6C4BD8" title="Quality" right={<Choices compact value={String(quality)} disabled={streaming} options={[['1080', '1080p'], ['720', '720p']]} onChange={(v) => changePlan({ quality: v === '720' ? 720 : 1080 })} />} />
           </Group>
         )}
+
+        <Group title="Two cameras" footer={TWO_CAMERAS_SHORT}>
+          <Row
+            first
+            icon="videocam-outline"
+            colour="#2F6FE4"
+            title={isSecondCamera ? 'This phone is Camera 2' : 'This phone is Camera 1'}
+            sub={
+              isSecondCamera
+                ? feedStatus === 'sending'
+                  ? 'Sending its picture to Camera 1'
+                  : feedStatus === 'failed'
+                    ? 'No link to Camera 1 — check both phones are on the same WiFi or hotspot'
+                    : 'Connecting to Camera 1…'
+                : secondCamera
+                  ? `Camera 2 is connected · ${feedQualityLabel[feedQualityState]}`
+                  : 'No second camera yet — open the camera on a second phone with the same team code'
+            }
+          />
+          {hasSecondCamera && !isSecondCamera ? (
+            <Row icon="swap-horizontal-outline" colour="#2F6FE4" title="Live angle" sub={angle === 2 ? 'Camera 2 is live on the stream' : 'Camera 1 is live on the stream'} right={<Choices compact value={String(angle)} options={[['1', 'Cam 1'], ['2', 'Cam 2']]} onChange={(v) => switchAngle(v === '2' ? 2 : 1)} />} />
+          ) : null}
+          {lanIp ? null : <Row icon="wifi-outline" colour="#E08A1E" title="No WiFi / hotspot" sub="Two angles need both phones on the same WiFi or hotspot" />}
+        </Group>
 
         {remote ? null : (
           <Group title="Recording" footer="Instant replay records while the camera is open. A full match video takes about 2 GB an hour at 1080p.">
@@ -1152,7 +1424,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
           </Group>
         )}
 
-        <Group title="Fix">
+        <Group title="Camera">
           <Row first icon="refresh" colour="#2F6FE4" title="Restart camera" sub="If the picture is black or stuck" onPress={() => { setSettings(false); tries.current = 0; restartCamera(); }} />
         </Group>
 
@@ -1282,15 +1554,20 @@ function Round({ icon, label, onPress, tone, big }: { icon: keyof typeof Ionicon
 }
 
 
-const pill = { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(0,0,0,0.55)', paddingHorizontal: 10, height: 30, borderRadius: 15 } as const;
+const pill = { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(11,18,38,0.65)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)', paddingHorizontal: 10, height: 30, borderRadius: 15 } as const;
 const pillText = { color: '#FFF', fontWeight: '800', fontSize: 12 } as const;
 const label = { color: '#FFF', fontWeight: '700', fontSize: 10, textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 4 } as const;
+
+/** A thin divider between groups in a camera rail. */
+function RailDivider() {
+  return <View style={{ width: 28, height: 1, backgroundColor: 'rgba(255,255,255,0.2)' }} />;
+}
 
 /** A round control with its name under it. */
 function Tool({ icon, text, label: name, onPress, tone, active }: { icon?: keyof typeof Ionicons.glyphMap; text?: string; label: string; onPress: () => void; tone?: string; active?: boolean }) {
   return (
     <Pressable accessibilityLabel={name} hitSlop={4} onPress={onPress} style={({ pressed }) => ({ alignItems: 'center', gap: 2, opacity: pressed ? 0.7 : 1 })}>
-      <View style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: tone ?? (active ? '#FFC93C' : 'rgba(0,0,0,0.45)'), borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)' }}>
+      <View style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: tone ?? (active ? '#FFC93C' : 'rgba(11,18,38,0.6)'), borderWidth: 1, borderColor: 'rgba(255,255,255,0.22)' }}>
         {icon ? <Ionicons name={icon} size={21} color={active && !tone ? '#111' : '#FFF'} /> : <Text style={{ color: active ? '#111' : '#FFF', fontWeight: '800', fontSize: 13 }}>{text}</Text>}
       </View>
       <Text style={label}>{name}</Text>
@@ -1307,10 +1584,10 @@ function Sheet({ visible, title, onClose, children }: { visible: boolean; title:
       <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' }}>
         <Pressable accessibilityLabel="Close" onPress={onClose} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
         <View style={{ backgroundColor: c.bg, borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: '92%', width: '100%', maxWidth: 620, alignSelf: 'center', overflow: 'hidden' }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 18, paddingVertical: 14, backgroundColor: c.surface, borderBottomWidth: 1, borderBottomColor: c.line }}>
-            <Text style={{ flex: 1, fontWeight: '800', fontSize: 19, color: c.text }}>{title}</Text>
-            <Pressable accessibilityLabel="Close" onPress={onClose} hitSlop={10} style={{ width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: c.surface2 }}>
-              <Ionicons name="close" size={20} color={c.text} />
+          <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 18, paddingVertical: 14, backgroundColor: '#101B3A' }}>
+            <Text style={{ flex: 1, fontWeight: '800', fontSize: 19, color: '#FFF' }}>{title}</Text>
+            <Pressable accessibilityLabel="Close" onPress={onClose} hitSlop={10} style={{ width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.16)' }}>
+              <Ionicons name="close" size={20} color="#FFF" />
             </Pressable>
           </View>
           <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 16 }}>{children}</ScrollView>

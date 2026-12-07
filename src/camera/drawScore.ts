@@ -55,6 +55,11 @@ function chip(ctx: CanvasRenderingContext2D, c: Chip, x: number, y: number, size
 }
 
 export function drawScore(ctx: CanvasRenderingContext2D, m: ScoreModel, logo?: CanvasImageSource | null): void {
+  // The TV bug has its own construction (round badges, black centre block, orange line).
+  if (m.layout === 'tvbug') {
+    drawTvBug(ctx, m);
+    return;
+  }
   const p = m.palette;
   const barH = 84;
   const stripH = m.strip.length ? 30 : 0;
@@ -179,6 +184,9 @@ export function drawScore(ctx: CanvasRenderingContext2D, m: ScoreModel, logo?: C
 
   ctx.fillStyle = shine;
   ctx.fillRect(x0, y0, w, barH);
+
+  ctx.fillStyle = shine;
+  ctx.fillRect(x0, y0, w, barH);
   ctx.fillStyle = m.team.colour;
   ctx.fillRect(x0, y0, w, 4);
   ctx.restore();
@@ -213,6 +221,135 @@ export function drawScore(ctx: CanvasRenderingContext2D, m: ScoreModel, logo?: C
 
 const easeOut = (t: number) => 1 - (1 - t) ** 3;
 const easeIn = (t: number) => t ** 3;
+
+/**
+ * TV score bug, mirroring the Kotlin ScorePainter: white bar, round batting badge left and
+ * bowling badge right, batters, a black centre block (team v team, score, overs) with the
+ * orange line under it for the chase, the rates, or the result. Coordinates are for a
+ * 1280×720 frame, like drawScore.
+ */
+function drawTvBug(ctx: CanvasRenderingContext2D, m: ScoreModel): void {
+  const p = m.palette;
+  const barH = 84;
+  const stripH = m.bugStrip ? 30 : 0;
+  const x0 = 40;
+  const w = FRAME.w - 80;
+  const y0 = FRAME.h - 28 - stripH - barH;
+  const r = Math.min(m.corner, 8);
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.45)';
+  ctx.shadowBlur = 22;
+  ctx.shadowOffsetY = 4;
+  rounded(ctx, x0, y0, w, barH, r);
+  ctx.fillStyle = p.bg;
+  ctx.fill();
+  ctx.restore();
+
+  ctx.save();
+  rounded(ctx, x0, y0, w, barH, r);
+  ctx.clip();
+
+  const badge = (cx: number, colour: string, short: string, label: string) => {
+    ctx.beginPath();
+    ctx.arc(cx, y0 + barH / 2, 40, 0, Math.PI * 2);
+    ctx.fillStyle = colour;
+    ctx.fill();
+    const ink = readableOn(colour);
+    ctx.fillStyle = ink;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = font(900, 26);
+    ctx.fillText(short.toUpperCase(), cx, y0 + barH / 2 - 8);
+    ctx.font = font(800, 10);
+    ctx.fillText(label, cx, y0 + barH / 2 + 16);
+  };
+  badge(x0 + 46, m.team.colour, m.team.short, 'BATTING');
+
+  // Batters: striker marked ›, name, runs and balls with no brackets.
+  const centreW = 360;
+  const centreX = x0 + (w - centreW) / 2;
+  const batX = x0 + 96;
+  const batW = centreX - batX - 10;
+  m.batters.forEach((b, i) => {
+    const y = y0 + 34 + i * 30;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    if (b.onStrike) {
+      ctx.fillStyle = p.accent;
+      ctx.font = font(900, 22);
+      ctx.fillText('›', batX, y);
+    }
+    const runs = String(b.runs);
+    const balls = String(b.balls);
+    ctx.font = font(900, 24);
+    const runsW = ctx.measureText(runs).width;
+    ctx.font = font(600, 18);
+    const ballsW = ctx.measureText(balls).width;
+    ctx.textAlign = 'right';
+    ctx.fillStyle = p.muted;
+    ctx.fillText(balls, batX + batW - 6, y);
+    ctx.font = font(900, 24);
+    ctx.fillStyle = p.text;
+    ctx.fillText(runs, batX + batW - 12 - ballsW, y);
+    const figW = runsW + ballsW + 10;
+    ctx.textAlign = 'left';
+    ctx.font = font(b.onStrike ? 800 : 500, 22);
+    ctx.fillText(fitText(ctx, b.name.toUpperCase(), batW - figW - 36), batX + 22, y);
+  });
+
+  // Black centre block: team v team, the big score, the overs (no powerplay marker).
+  ctx.fillStyle = '#111318';
+  ctx.fillRect(centreX, y0, centreW, barH);
+  ctx.fillStyle = '#B9BEC9';
+  ctx.font = font(800, 15);
+  ctx.textAlign = 'left';
+  ctx.fillText(`${m.team.short.toUpperCase()} v ${m.opponent.toUpperCase()}`, centreX + 16, y0 + 24);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = font(900, 46);
+  ctx.fillText(m.score, centreX + 16, y0 + 62);
+  ctx.font = font(800, 22);
+  ctx.textAlign = 'right';
+  ctx.fillText(m.overs.split(' / ')[0] ?? m.overs, centreX + centreW - 16, y0 + 62);
+
+  // Bowler + this over, right of the centre block.
+  const bx = centreX + centreW + 18;
+  const bowlerName = m.bowler ? m.bowler.name.toUpperCase() : m.opponent.toUpperCase();
+  const figures = m.bowler ? m.bowler.figures.replace(/[()]/g, '') : '';
+  ctx.textAlign = 'left';
+  ctx.font = font(900, 19);
+  const figW = figures ? ctx.measureText(figures).width + 10 : 0;
+  ctx.font = font(700, 19);
+  const shown = fitText(ctx, bowlerName, w - (bx - x0) - 110 - figW);
+  ctx.fillStyle = p.text;
+  ctx.fillText(shown, bx, y0 + 30);
+  if (figures) {
+    const nameW = ctx.measureText(shown).width;
+    ctx.font = font(900, 19);
+    ctx.fillStyle = p.accent;
+    ctx.fillText(figures, bx + nameW + 10, y0 + 30);
+  }
+  let cx = bx;
+  const chips = m.chips.slice(-6);
+  chips.forEach((c, i) => {
+    const size = i === chips.length - 1 ? 32 : 30;
+    cx += chip(ctx, c, cx, y0 + 44 - (size - 30) / 2, size) + 6;
+  });
+
+  badge(x0 + w - 46, m.opponentColour, m.opponent, 'BOWLING');
+  ctx.restore();
+
+  // Orange line under the centre block only, hanging below the bar like the photo.
+  if (m.bugStrip) {
+    ctx.fillStyle = p.accent;
+    ctx.fillRect(centreX, y0 + barH, centreW, stripH);
+    ctx.fillStyle = readableOn(p.accent);
+    ctx.font = font(800, 16);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(fitText(ctx, m.bugStrip, centreW - 28), centreX + 14, y0 + barH + stripH / 2 + 1);
+  }
+}
 
 /**
  * Full-width sweep for FOUR / SIX / WICKET / FIFTY / HUNDRED. t runs 0 → 1 over its life: the

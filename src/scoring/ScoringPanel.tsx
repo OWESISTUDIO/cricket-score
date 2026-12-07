@@ -4,9 +4,11 @@ import { Alert, Modal, Platform, Pressable, ScrollView, Vibration, View } from '
 import { Text } from '@/ui/Text';
 import type { DismissalKind, Extra, MatchEvent, MatchState, NoBallRunsFrom, PlayerId } from '@/engine/types';
 import { readableOn } from '@/design/themes';
+import { clearAutoSpeed, getAutoSpeedState, SUGGESTION_FRESH_MS } from '@/live/autoSpeed';
 import { record, undo, usePersistError, type StoredMatch } from '@/store/matches';
 import { Button, Choice, Label } from '@/ui/kit';
 import { ResultCard } from './ResultCard';
+import { SpeedTimer } from './SpeedTimer';
 import { radius, space, useColors, type Colors } from '@/ui/tokens';
 
 const DISMISSALS: { value: DismissalKind; label: string }[] = [
@@ -46,6 +48,10 @@ export function ScoringPanel({ match, state, compact, actions }: { match: Stored
   const persistError = usePersistError();
   // The ball just undone, so a stray tap on Undo can be put back in one touch.
   const [undone, setUndone] = useState<MatchEvent | null>(null);
+  // Speed timed for the next ball (SpeedTimer) — attached to it when recorded, then cleared.
+  const [pendingSpeed, setPendingSpeed] = useState<number | null>(null);
+  // Bumps when a ball is recorded, so the timer remounts fresh for the next ball.
+  const [speedNonce, setSpeedNonce] = useState(0);
   const names = new Map(match.setup.teams.flatMap((t) => t.players.map((p) => [p.id, p.name] as const)));
   const name = (p: PlayerId | null) => (p ? (names.get(p) ?? '?') : '—');
   const inn = state.current;
@@ -61,10 +67,30 @@ export function ScoringPanel({ match, state, compact, actions }: { match: Stored
       const now = Date.now();
       if (now - lastBallAt.current < 400) return;
       lastBallAt.current = now;
+      // The speed on the ball, in order: the scorer's manual mark, then a
+      // fresh high-confidence auto measurement from the replay. A medium auto
+      // speed only lands here if the scorer tapped Use (it sets pendingSpeed).
+      let speed = pendingSpeed;
+      if (speed === null) {
+        const auto = getAutoSpeedState();
+        if (auto.status === 'measured' && auto.confidence === 'high' && now - auto.at < SUGGESTION_FRESH_MS) {
+          speed = auto.speedKmh;
+        }
+      }
+      if (speed !== null) event = { ...event, speedKmh: speed };
     }
     const problem = await act.record(event);
     setMessage(problem);
-    if (!problem) setSheet(null);
+    if (!problem) {
+      setSheet(null);
+      if (event.type === 'ball') {
+        setPendingSpeed(null);
+        // The delivery is scored: forget its auto suggestion so it can never
+        // leak onto the next ball.
+        clearAutoSpeed();
+        setSpeedNonce((n) => n + 1);
+      }
+    }
   };
 
   let main: ReactNode;
@@ -105,6 +131,7 @@ export function ScoringPanel({ match, state, compact, actions }: { match: Stored
 
   return (
     <View style={{ gap: space(3) }}>
+      {!state.result && inn.needs === null ? <SpeedTimer key={speedNonce} onMeasured={setPendingSpeed} /> : null}
       {main}
       {undone ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(3), backgroundColor: c.surface2, borderRadius: radius.md, padding: space(3) }}>

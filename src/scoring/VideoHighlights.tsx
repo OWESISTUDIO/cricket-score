@@ -3,8 +3,9 @@ import * as MediaLibrary from 'expo-media-library';
 import * as Sharing from 'expo-sharing';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
-import { cutPlan, moments, recorded, reelPick, type Moment } from '@/engine/clips';
-import type { StoredMatch } from '@/store/matches';
+import { cutPlan, inOpenPiece, moments, recorded, reelPick, type Moment } from '@/engine/clips';
+import { highlightsFailureText, openPieceNote } from '@/camera/failureText';
+import { stateOf, type StoredMatch } from '@/store/matches';
 import { Card } from '@/ui/kit';
 import { usePro } from '@/pro/license';
 import { router } from 'expo-router';
@@ -35,9 +36,16 @@ export function VideoHighlights({ match }: { match: StoredMatch }) {
     setBusy(key);
     setNote(null);
     try {
+      // Moments in a piece still being written are not cuttable yet (see cutPlan): they are
+      // left out and the scorer is told, instead of the cutter failing on the open file.
       const plan = cutPlan(chosen, recordings);
+      const stillRecording = chosen.some((m) => inOpenPiece(m, recordings));
+      // The match is over: a piece with no end never finished (the camera was closed long ago),
+      // so "close the camera" would be a dead end. While it is still going the recorder may
+      // genuinely still be running.
+      const ended = !!stateOf(match).result;
       if (!plan.length) {
-        setNote('No recording for these moments (recording must be on).');
+        setNote(stillRecording ? openPieceNote(ended, false) : 'No recording for these moments (recording must be on).');
         return;
       }
       // All pieces of the recording (the match is recorded in pieces) into one video.
@@ -51,9 +59,10 @@ export function VideoHighlights({ match }: { match: StoredMatch }) {
       if (perm?.granted) for (const f of made) await MediaLibrary.Asset.create(`file://${f}`).catch(() => undefined);
       const video = made[0];
       if (video && (await Sharing.isAvailableAsync())) await Sharing.shareAsync(`file://${video}`, { mimeType: 'video/mp4', dialogTitle: 'Share video' });
-      setNote(perm?.granted ? 'Video saved to the gallery.' : 'Video ready.');
-    } catch {
-      setNote('Could not make the video. Stop recording first, then try again.');
+      setNote((perm?.granted ? 'Video saved to the gallery.' : 'Video ready.') + (stillRecording ? ` ${openPieceNote(ended, true)}` : ''));
+    } catch (e) {
+      console.warn('highlights failed', e);
+      setNote(highlightsFailureText(e instanceof Error ? e.message : ''));
     } finally {
       setBusy(null);
     }
@@ -94,10 +103,10 @@ export function VideoHighlights({ match }: { match: StoredMatch }) {
           );
         })}
       </View>
-      <Text style={{ color: c.muted, fontSize: 12 }}>About 13 s per moment. For a vertical reel, go live in portrait.</Text>
+      <Text style={{ color: c.muted, fontSize: 12 }}>About 13 s per moment. Reels are cut from the landscape recording.</Text>
       <View style={{ flexDirection: 'row', gap: space(3) }}>
         {button('all', 'film', 'Full highlights', () => void make('all', list, 'highlights'))}
-        {button('reel', 'phone-portrait', 'Reel (1 min)', () => void make('reel', reelPick(list, 5), 'reel'))}
+        {button('reel', 'phone-landscape-outline', 'Reel (1 min)', () => void make('reel', reelPick(list, 5), 'reel'))}
       </View>
       {note ? <Text style={{ color: c.primary, fontWeight: '600' }}>{note}</Text> : null}
       {list.length ? <Text style={{ fontWeight: '700', marginTop: space(2) }}>Replay clips</Text> : null}

@@ -79,6 +79,9 @@ describe('owner applies helper commands', () => {
           n -= 1;
         },
         camera: (ask: string) => log.push(`cam ${ask}`),
+        suggestSpeed: (speedKmh: number, confidence: string, at: number) => log.push(`speed ${String(speedKmh)} ${confidence} ${String(at)}`),
+        announceCamera: (cameraId: string, ip: string, port: number) => log.push(`camera ${cameraId} ${ip}:${String(port)}`),
+        reportAngle: (cameraId: string, angle: number, feed: string, fps?: number, kbps?: number) => log.push(`angle ${cameraId} ${String(angle)} ${feed} ${String(fps ?? '')} ${String(kbps ?? '')}`.trim()),
       },
     };
   };
@@ -104,6 +107,15 @@ describe('owner applies helper commands', () => {
     const { deps } = setup();
     const r = await applyCommand(signCommand(keys, { op: 'hello' }, 'f'), { ...deps, count: () => null });
     expect(r.ok).toBe(false);
+  });
+
+  it('passes an auto-measured speed on, and turns away an implausible one', async () => {
+    const { log, deps } = setup();
+    const ok = await applyCommand(signCommand(keys, { op: 'speed', speedKmh: 132, confidence: 'high', at: Date.now() }, 'g'), deps);
+    expect(ok.ok).toBe(true);
+    expect(log).toEqual([expect.stringMatching(/^speed 132 high /)]);
+    const bad = await applyCommand(signCommand(keys, { op: 'speed', speedKmh: 250, confidence: 'high', at: Date.now() }, 'h'), deps);
+    expect(bad.ok).toBe(false);
   });
 });
 

@@ -13,8 +13,10 @@ export interface LivePlan {
   fbTargetId: string;
   /** Stream height: 1080 (Full HD, needs good upload) or 720 (weak network). */
   quality?: 720 | 1080;
-  /** The video's way round: horizontal (TV) or vertical (phone/Reels). The screen locks to it. */
-  way?: 'landscape' | 'portrait';
+  /** The video's way round: horizontal (TV) only. Portrait was removed — streaming is
+   * landscape-only, so the screen locks to it. Old saved plans that said portrait are
+   * read back as landscape in loadPlan. */
+  way?: 'landscape';
   /** Phone microphone in the live (ground sound, commentary from the speaker). */
   mic?: boolean;
   /** Who sees a Facebook profile live (a Page live is always public). */
@@ -34,7 +36,12 @@ const PLAN = 'cwm:livePlan';
 export async function loadPlan(hasKey: { youtube: boolean; facebook: boolean }): Promise<LivePlan> {
   try {
     const raw = await AsyncStorage.getItem(PLAN);
-    if (raw) return { youtube: 'off', facebook: 'off', privacy: 'public', fbTargetId: '', ...(JSON.parse(raw) as Partial<LivePlan>) };
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<LivePlan>;
+      // Portrait was removed: a plan saved before that reads back as landscape.
+      if (parsed.way !== 'landscape') delete parsed.way;
+      return { youtube: 'off', facebook: 'off', privacy: 'public', fbTargetId: '', ...parsed };
+    }
   } catch {
     // fall through to the default
   }

@@ -3,8 +3,9 @@ import * as MediaLibrary from 'expo-media-library';
 import * as Sharing from 'expo-sharing';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
-import { cutPlan, playerClips, recorded, reelPick, type PlayerClip } from '@/engine/clips';
-import { useMatches } from '@/store/matches';
+import { cutPlan, inOpenPiece, playerClips, recorded, reelPick, type PlayerClip } from '@/engine/clips';
+import { highlightsFailureText, openPieceNote } from '@/camera/failureText';
+import { stateOf, useMatches } from '@/store/matches';
 import { Card, Segmented } from '@/ui/kit';
 import { usePro } from '@/pro/license';
 import { router } from 'expo-router';
@@ -48,14 +49,24 @@ export function PlayerVideos({ name, matchId }: { name: string; matchId?: string
     setNote(null);
     try {
       // Each match's pieces from that match's recordings, all joined into one video.
+      // Moments in a piece still being written are not cuttable yet (see cutPlan): they are
+      // left out and the scorer is told, instead of the cutter failing on the open file.
       const plan = [...new Set(chosen.map((x) => x.matchId))].flatMap((id) =>
         cutPlan(
           chosen.filter((x) => x.matchId === id).map((x) => x.moment),
           recs.get(id) ?? [],
         ),
       );
+      const stillRecording = chosen.some((x) => inOpenPiece(x.moment, recs.get(x.matchId) ?? []));
+      // All of these moments' matches over: a piece with no end never finished (the camera was
+      // closed long ago), so "close the camera" would be a dead end. Any match still going may
+      // genuinely still be recording.
+      const ended = chosen.every((x) => {
+        const m = matches.find((mm) => mm.setup.id === x.matchId);
+        return m ? !!stateOf(m).result : false;
+      });
       if (!plan.length) {
-        setNote('These moments were not recorded on this phone.');
+        setNote(stillRecording ? openPieceNote(ended, false) : 'These moments were not recorded on this phone.');
         return;
       }
       const first = plan[0]?.path ?? '';
@@ -68,9 +79,10 @@ export function PlayerVideos({ name, matchId }: { name: string; matchId?: string
       // Asset.create is the replacement.
       if (perm?.granted) await MediaLibrary.Asset.create(`file://${video}`).catch(() => undefined);
       if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(`file://${video}`, { mimeType: 'video/mp4', dialogTitle: 'Share video' });
-      setNote(perm?.granted ? 'Video saved to the gallery.' : 'Video ready.');
-    } catch {
-      setNote('Could not make the video. Stop recording first, then try again.');
+      setNote((perm?.granted ? 'Video saved to the gallery.' : 'Video ready.') + (stillRecording ? ` ${openPieceNote(ended, true)}` : ''));
+    } catch (e) {
+      console.warn('highlights failed', e);
+      setNote(highlightsFailureText(e instanceof Error ? e.message : ''));
     } finally {
       setBusy(null);
     }
@@ -100,7 +112,7 @@ export function PlayerVideos({ name, matchId }: { name: string; matchId?: string
       <View style={{ flexDirection: 'row', gap: space(3) }}>
         {big(
           'reel',
-          'phone-portrait',
+          'phone-landscape-outline',
           'Reel (best 5)',
           () => {
             const pick = new Set(reelPick(usable.map((x) => x.moment), 5));

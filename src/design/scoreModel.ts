@@ -21,6 +21,8 @@ export interface ScoreModel {
   corner: number;
   team: { short: string; name: string; colour: string; text: string; /** Gallery-picked local logo, or null: never a remote URL. */ logo: string | null };
   opponent: string;
+  /** The bowling side's team colour, for its badge on the TV bug. */
+  opponentColour: string;
   /** The other side's gallery-picked local logo, or null. */
   opponentLogo: string | null;
   score: string;
@@ -30,6 +32,10 @@ export interface ScoreModel {
   chips: Chip[];
   /** The line under the bar: result, free hit, or what the chase needs. */
   banner: string | null;
+  /** The single orange line under the TV bug's centre block, from the same facts as the
+   * strip: the chase line when a target is set, the rates and partnership in the first
+   * innings, the result once the match is done, FREE HIT while one is live. */
+  bugStrip: string | null;
   /** The thin information strip under the bar, as on TV: rates, target, partnership. */
   strip: StripItem[];
 }
@@ -81,6 +87,7 @@ export function scoreModel(state: MatchState, designId: string, teamColours: [st
   const need = chase(state);
   const recent: BallMark[] = inn.thisOver.length ? inn.thisOver : (inn.overs[inn.overs.length - 1] ?? []);
   const r = state.result;
+  const strip = stripFor(state);
 
   return {
     palette: p,
@@ -88,6 +95,7 @@ export function scoreModel(state: MatchState, designId: string, teamColours: [st
     corner: d.shape === 'pill' ? 999 : d.shape === 'soft' ? 14 : 3,
     team: { short: bat.short, name: bat.name, colour, text: readableOn(colour), logo: sanitizeLogoUrl(bat.logoUrl) ?? null },
     opponent: bowl.short,
+    opponentColour: teamColours[inn.batting === 0 ? 1 : 0],
     opponentLogo: sanitizeLogoUrl(bowl.logoUrl) ?? null,
     score: `${String(inn.runs)}-${String(inn.wickets)}`,
     overs: `${oversText(inn.legalBalls, state.setup.rules.ballsPerOver)} / ${String(state.setup.overs)}`,
@@ -98,7 +106,8 @@ export function scoreModel(state: MatchState, designId: string, teamColours: [st
       ? { name: names.get(bowler.player) ?? '', figures: `${String(bowler.wickets)}-${String(bowler.runs)} (${oversText(bowler.balls, state.setup.rules.ballsPerOver)})` }
       : null,
     chips: recent.map((b) => chipFor(b, p)),
-    strip: stripFor(state),
+    strip,
+    bugStrip: bugStripFor(state, strip),
     banner: r
       ? r.kind === 'won'
         ? `${state.setup.teams[r.winner].name} won by ${String(r.margin)} ${r.by === 'runs' ? (r.margin === 1 ? 'run' : 'runs') : r.margin === 1 ? 'wicket' : 'wickets'}`
@@ -138,11 +147,31 @@ export function stripFor(state: MatchState): StripItem[] {
   }
   if (inn.legalBalls > 0) out.push({ text: `CRR ${rate(inn.runs, inn.legalBalls, bpo)}`, hot: false });
   if (need && need.balls > 0) out.push({ text: `RRR ${rate(need.runs, need.balls, bpo)}`, hot: false });
+  // Last ball's timed speed, when the scorer marked it (ballSpeed.ts) — always an estimate.
+  const lastBall = inn.thisOver[inn.thisOver.length - 1] ?? inn.overs[inn.overs.length - 1]?.at(-1);
+  if (lastBall?.speedKmh) out.push({ text: `LAST BALL ${String(lastBall.speedKmh)} KM/H (EST)`, hot: false });
   const last = inn.fallOfWickets[inn.fallOfWickets.length - 1];
   const pRuns = inn.runs - (last?.runs ?? 0);
   const pBalls = inn.legalBalls - (last?.balls ?? 0);
   if (inn.legalBalls > 0) out.push({ text: `P'SHIP ${String(pRuns)} (${String(pBalls)})`, hot: false });
   return out;
+}
+
+/**
+ * The TV bug's orange line, from the same facts as the strip (same source, same conditions):
+ * the chase line "TARGET: N | NEED X OFF Y BALLS (RRR r)" when a target is set; in the first
+ * innings the same items the strip shows (run rate, last ball's speed, partnership); the
+ * result once the match is done; FREE HIT while one is live. Null when there is nothing to
+ * say yet (no ball bowled in the first innings).
+ */
+export function bugStripFor(state: MatchState, strip: StripItem[]): string | null {
+  if (state.result) return strip[0]?.text ?? null;
+  if (state.current.freeHit) return 'FREE HIT';
+  const need = chase(state);
+  if (need && state.target !== null) {
+    return `TARGET: ${String(state.target)} | NEED ${String(need.runs)} OFF ${String(need.balls)} BALLS (RRR ${need.rate.toFixed(2)})`;
+  }
+  return strip.length ? strip.map((s) => s.text).join(' · ') : null;
 }
 
 const HOW: Record<string, string> = {

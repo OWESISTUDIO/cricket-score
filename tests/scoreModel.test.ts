@@ -53,6 +53,69 @@ describe('score bar on the stream', () => {
   });
 });
 
+describe('TV bug orange line', () => {
+  const six = ball(6, { boundary: true });
+
+  it('shows the chase line with target, need and required rate', () => {
+    // First innings: 36 off the over, so the target is 37.
+    const st = play([open, six, six, six, six, six, six]);
+    expect(scoreModel(st, 'tv-bug', ['#1e7a4c', '#2563a8']).bugStrip).toBe('TARGET: 37 | NEED 37 OFF 6 BALLS (RRR 37.00)');
+    // Second innings: 4 off the first ball, so 33 off 5 at 39.60.
+    const second = play([
+      open,
+      six,
+      six,
+      six,
+      six,
+      six,
+      six,
+      { type: 'openers', striker: 'B1', nonStriker: 'B2', bowler: 'A1' },
+      ball(4, { boundary: true }),
+    ]);
+    expect(scoreModel(second, 'tv-bug', ['#1e7a4c', '#2563a8']).bugStrip).toBe('TARGET: 37 | NEED 33 OFF 5 BALLS (RRR 39.60)');
+  });
+
+  it('shows the same rates and partnership as the strip in the first innings', () => {
+    const st = play([open, ball(4, { boundary: true }), ball(2)]);
+    expect(scoreModel(st, 'tv-bug', ['#1e7a4c', '#2563a8']).bugStrip).toBe("CRR 18.00 · P'SHIP 6 (2)");
+  });
+
+  it('says FREE HIT while one is live, and the result once the match is done', () => {
+    const freeHit = play([open, ball(0, { extra: 'noball' })]);
+    expect(scoreModel(freeHit, 'tv-bug', ['#1e7a4c', '#2563a8']).bugStrip).toBe('FREE HIT');
+    // Team A make 30 (five sixes and a dot); Team B chase 31 and finish on 29 (four
+    // sixes, a four and a single): one short, so Team A win by a run.
+    const done = play([
+      open,
+      six,
+      six,
+      six,
+      six,
+      six,
+      ball(0),
+      { type: 'openers', striker: 'B1', nonStriker: 'B2', bowler: 'A1' },
+      six,
+      six,
+      six,
+      six,
+      ball(4, { boundary: true }),
+      ball(1),
+    ]);
+    expect(scoreModel(done, 'tv-bug', ['#1e7a4c', '#2563a8']).bugStrip).toBe('TEAM A WON BY 1 RUNS');
+  });
+
+  it('the TV Bug design exists, with the bowling side’s colour in the model', async () => {
+    const { DESIGNS } = await import('../src/design/themes');
+    const d = DESIGNS.find((x) => x.id === 'tv-bug');
+    expect(d?.layout).toBe('tvbug');
+    const st = play([open, ball(1)]);
+    const m = scoreModel(st, 'tv-bug', ['#1e7a4c', '#2563a8']);
+    expect(m.layout).toBe('tvbug');
+    expect(m.opponentColour).toBe('#2563a8');
+    expect(m.bugStrip).toBe("CRR 6.00 · P'SHIP 1 (1)");
+  });
+});
+
 describe('broadcast strip and big moments', () => {
   const P2 = { six: '#7c3aed', four: '#2563a8', wicket: '#c2412d', accent: '#f4c430', panel: '#15244b' } as never;
   const long: MatchSetup = { ...setup, overs: 20 };

@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { getRandomBytes } from 'expo-crypto';
 import { Modal, Platform, Pressable, ScrollView, Share, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { TWO_CAMERAS_HELP } from '@/live/cameraAngles';
 import { webBase } from '@/live/links';
 import { setTeam, type StoredMatch } from '@/store/matches';
 import { Text } from '@/ui/Text';
@@ -94,6 +95,10 @@ export function TeamSheet({ match, visible, onClose }: { match: StoredMatch; vis
                   <Text>2. On Home, tap Join</Text>
                   <Text>3. Enter the code above, or scan this QR</Text>
                   <Text style={{ color: c.muted, fontSize: 12, marginTop: 4 }}>Keep this app open and online: every ball goes through this phone.</Text>
+                </View>
+                <View style={{ alignSelf: 'stretch', backgroundColor: c.surface2, borderRadius: radius.lg, padding: space(4), gap: 6 }}>
+                  <Text style={{ fontWeight: '800' }}>Two cameras</Text>
+                  <Text style={{ fontSize: 13, lineHeight: 19 }}>{TWO_CAMERAS_HELP}</Text>
                 </View>
               </View>
             ) : null}

@@ -3,6 +3,7 @@ import { Image, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions
 import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
+import { introLiveFontSize, introSubFontSize, introTitleFontSize } from './introTextFit';
 
 /*
  * The opening, like a broadcast title: a dark stadium whose floodlights flicker on, a red ball
@@ -74,8 +75,22 @@ export function LaunchIntro({ ready = true }: { ready?: boolean }) {
     p.value = withTiming(TOTAL, { duration: TOTAL * 1000, easing: Easing.linear }, (finished) => {
       if (finished) scheduleOnRN(finish);
     });
-    return () => cancelAnimation(p);
+    // Safety net: the intro must never stick on screen if the animation callback is
+    // lost (app backgrounded, stalled UI thread). Fires 0.5 s after the clock ends;
+    // tap-to-skip still works, this only fires late.
+    const watchdog = setTimeout(finish, TOTAL * 1000 + 500);
+    return () => {
+      cancelAnimation(p);
+      clearTimeout(watchdog);
+    };
   }, [show, ready, p, finish]);
+
+  // Last-resort net: even if the fonts never settle and the clock never starts,
+  // the intro still goes away on its own instead of freezing mid-text on screen.
+  useEffect(() => {
+    const t = setTimeout(finish, 10000);
+    return () => clearTimeout(t);
+  }, [finish]);
 
   const sparks = useMemo(() => {
     const r = rng(7);
@@ -87,11 +102,13 @@ export function LaunchIntro({ ready = true }: { ready?: boolean }) {
   }, [W, H]);
 
   // Shake after the hit, and the zoom-through at the end, on the whole stage.
+  // The zoom is capped at 1.12x (was 1.35x): at 1.35x the title, which already
+  // spans most of a narrow phone, grows past the screen edges at the end.
   const stage = useAnimatedStyle(() => {
     const k = seg(p.value, HIT, HIT + 0.38);
     const shake = k > 0 && k < 1 ? Math.sin(p.value * 95) * 14 * (1 - k) : 0;
     const out = seg(p.value, TOTAL - 0.42, TOTAL);
-    return { opacity: 1 - out, transform: [{ translateX: shake }, { translateY: shake * 0.5 }, { scale: 1 + eIn(out) * 0.35 }] };
+    return { opacity: 1 - out, transform: [{ translateX: shake }, { translateY: shake * 0.5 }, { scale: 1 + eIn(out) * 0.12 }] };
   });
   const redBg = useAnimatedStyle(() => ({ opacity: seg(p.value, 1.36, 1.56) }));
   const flash = useAnimatedStyle(() => {
@@ -133,10 +150,11 @@ export function LaunchIntro({ ready = true }: { ready?: boolean }) {
         ))}
         <Ball p={p} cx={cx} cy={cy} lag={0} />
 
-        {/* The title. */}
+        {/* The title. Sizes come from introTextFit so the strings provably fit
+            their containers; the texts also shrink instead of truncating. */}
         <Medallion p={p} cx={cx} cy={titleY - 22} diameter={Math.min(176, titleY * 0.86)} />
-        <Title p={p} top={titleY} fontSize={Math.min(50, W * 0.12)} />
-        <Sub p={p} cx={cx} top={titleY + 56} />
+        <Title p={p} top={titleY} fontSize={introTitleFontSize(W)} />
+        <Sub p={p} cx={cx} top={titleY + 56} fontSize={introSubFontSize(W)} />
         <Live p={p} cx={cx} top={titleY + 100} />
 
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#FFF' }, flash]} />
@@ -300,12 +318,19 @@ function Title({ p, top, fontSize }: { p: P; top: number; fontSize: number }) {
   });
   return (
     <Animated.View style={[styles.titleRow, { top }, s]}>
-      <Text allowFontScaling={false} numberOfLines={1} style={[styles.letter, { fontSize }]}>{'CRICKET'}</Text>
+      {/*
+       * Full-row width + shrink-to-fit: the text can never truncate again. On
+       * FAISAL's phone "CRICKET" rendered in a ~193 dp box although its row is
+       * 336 dp wide; with an explicit width and adjustsFontSizeToFit, any
+       * on-device measurement shortfall shrinks the font instead of cutting
+       * the last letter.
+       */}
+      <Text allowFontScaling={false} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={[styles.letter, { fontSize, width: '100%', textAlign: 'center' }]}>{'CRICKET'}</Text>
     </Animated.View>
   );
 }
 
-function Sub({ p, cx, top }: { p: P; cx: number; top: number }) {
+function Sub({ p, cx, top, fontSize }: { p: P; cx: number; top: number; fontSize: number }) {
   const s = useAnimatedStyle(() => {
     const k = seg(p.value, 2.15, 2.5);
     return { opacity: k, transform: [{ translateY: 16 * (1 - eOut(k)) }] };
@@ -315,7 +340,7 @@ function Sub({ p, cx, top }: { p: P; cx: number; top: number }) {
     <>
       <Animated.View style={[{ position: 'absolute', left: cx - 80, top, width: 160, height: 4, borderRadius: 2, backgroundColor: GOLD }, bar]} />
       <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: top + 7, alignItems: 'center' }, s]}>
-        <Text allowFontScaling={false} numberOfLines={1} style={styles.sub}>with Moosa</Text>
+        <Text allowFontScaling={false} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={[styles.sub, { fontSize, width: '100%', textAlign: 'center' }]}>with Moosa</Text>
       </Animated.View>
     </>
   );
@@ -331,12 +356,16 @@ function Live({ p, cx, top }: { p: P; cx: number; top: number }) {
     const k = (p.value * 1.6) % 1;
     return { opacity: p.value < 2.6 ? 0 : 1 - k, transform: [{ scaleX: 1 + k * 0.5 }, { scaleY: 1 + k * 0.9 }] };
   });
+  // The white pill used to size to its content, so the text was the first thing
+  // to truncate ("LI…"). It is now a fixed 96 dp — the same as the ripple —
+  // and the text flexes inside it with shrink-to-fit, so LIVE always fits.
+  const textWidth = 96 - 28 - 10 - 7; // pill minus padding, dot and gap
   return (
     <Animated.View style={[{ position: 'absolute', left: cx - 52, top, width: 104, height: 36, alignItems: 'center', justifyContent: 'center' }, s]}>
       <Animated.View style={[styles.liveRipple, ripple]} />
       <View style={styles.live}>
         <Animated.View style={[styles.liveDot, dot]} />
-        <Text allowFontScaling={false} numberOfLines={1} style={styles.liveText}>LIVE</Text>
+        <Text allowFontScaling={false} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={[styles.liveText, { flex: 1, textAlign: 'center', fontSize: introLiveFontSize(textWidth) }]}>LIVE</Text>
       </View>
     </Animated.View>
   );
@@ -359,7 +388,7 @@ const styles = StyleSheet.create({
   titleRow: { position: 'absolute', left: 12, right: 12, alignItems: 'center' },
   letter: { color: '#FFF', fontFamily: 'Poppins_800ExtraBold', fontSize: 50, letterSpacing: 3, textShadowColor: 'rgba(0,0,0,0.35)', textShadowOffset: { width: 0, height: 4 }, textShadowRadius: 10 },
   sub: { color: GOLD, fontFamily: 'Poppins_700Bold', fontSize: 24, lineHeight: 32 },
-  live: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: '#FFF', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 5 },
+  live: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: '#FFF', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 5, width: 96 },
   liveRipple: { position: 'absolute', width: 96, height: 32, borderRadius: 999, borderWidth: 2, borderColor: '#FFF' },
   liveDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#E5383B' },
   liveText: { color: '#D10F25', fontFamily: 'Poppins_800ExtraBold', fontSize: 15, letterSpacing: 1 },

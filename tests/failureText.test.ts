@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { failureText } from '../src/camera/failureText';
+import { failureText, highlightsFailureText, openPieceNote } from '../src/camera/failureText';
 
 describe('go-live failure text', () => {
   it('never shows the raw reason, and says what to do', () => {
@@ -10,5 +10,26 @@ describe('go-live failure text', () => {
     expect(failureText('Endpoint malformed, should be: rtmp://ip:port/appname/streamname')).toMatch(/address/);
     expect(failureText('Something odd 0x2f')).toBe('The live stopped. Check your internet and stream key, then try again.');
     for (const raw of ['Connection refused', 'Endpoint malformed', 'weird']) expect(failureText(raw)).not.toContain(raw);
+  });
+});
+
+describe('highlights failure text', () => {
+  it('names the cause when the cutter knows it, and never blames recording', () => {
+    expect(highlightsFailureText('recording not found')).toBe('The recording file is missing from this phone.');
+    expect(highlightsFailureText('no video in recording')).toBe('The recording has no video in it.');
+    expect(highlightsFailureText('Something odd 0x2f')).toBe('Could not make the video. Please try again.');
+    for (const raw of ['recording not found', 'no video in recording', 'Something odd 0x2f']) {
+      expect(highlightsFailureText(raw)).not.toContain('Stop recording');
+      expect(highlightsFailureText(raw)).not.toContain(raw);
+    }
+  });
+});
+
+describe('open-piece note', () => {
+  it('tells the scorer to close the camera while the match is going, and the truth once it is over', () => {
+    expect(openPieceNote(false, false)).toBe('Recording is still on — close the camera screen first, then try again.');
+    expect(openPieceNote(false, true)).toBe('Some moments are still recording — close the camera screen, then try again for those.');
+    expect(openPieceNote(true, false)).toBe('These moments are in a recording that never finished, so the video cannot be made.');
+    expect(openPieceNote(true, true)).toBe('Some moments could not be included — their recording never finished.');
   });
 });

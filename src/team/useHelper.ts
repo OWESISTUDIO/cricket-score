@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLive } from '@/live/useLive';
+import { FEED_PORT, getCameraId, type CameraAngle } from '@/live/cameraAngles';
 import type { ScoreActions } from '@/scoring/ScoringPanel';
 import type { StoredMatch } from '@/store/matches';
 import { TeamHelper } from './link';
@@ -22,8 +23,18 @@ export interface HelperView {
   reportAds: (catalog: CameraAdCatalog) => Promise<boolean>;
   loadCameraCatalog: () => Promise<CameraAdCatalog | null>;
   controlCamera: (control: CameraControl) => Promise<string | null>;
+  /** An auto-measured ball speed from this camera phone, for the owner's next ball. */
+  reportSpeed: (speedKmh: number, confidence: 'high' | 'medium' | 'low') => Promise<string | null>;
   /** Whether the owner's phone has answered this phone yet. */
   ownerHeard: boolean;
+  /** This phone's stable camera id (for two angles). */
+  cameraId: string | null;
+  /** The port this phone listens on for a second camera's feed. */
+  feedPort: number;
+  /** Tell the owner "here I am" for two angles (LAN address from the camera screen). */
+  announceCamera: (ip: string) => Promise<boolean>;
+  /** Tell the owner which angle is live and how the second link is doing (main camera only). */
+  reportAngle: (angle: CameraAngle, feed: 'connected' | 'connecting' | 'lost' | 'off', fps?: number, kbps?: number) => Promise<boolean>;
 }
 
 /** The helper phone: follows the owner's match by its join code and sends signed commands. */
@@ -32,8 +43,23 @@ export function useHelper(code: string | undefined): HelperView {
   const live = useLive(parsed?.liveCode);
   const [cam, setCam] = useState<CamOrder | null>(null);
   const [ownerHeard, setOwnerHeard] = useState(false);
+  const [cameraId, setCameraId] = useState<string | null>(null);
   const helper = useRef<TeamHelper | null>(null);
   const count = useRef(0);
+
+  useEffect(() => {
+    let alive = true;
+    void getCameraId().then((id) => {
+      if (alive) setCameraId(id);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    helper.current?.setCameraId(cameraId);
+  }, [cameraId]);
 
   const snapshot = live.status === 'live' ? live.snapshot : null;
   // The latest event count, for the base of the next ball/undo the helper sends. Synced in
@@ -115,6 +141,24 @@ export function useHelper(code: string | undefined): HelperView {
     return ack.ok ? null : ack.why ?? 'The camera phone did not accept this control.';
   }, []);
 
+  const reportSpeed = useCallback(async (speedKmh: number, confidence: 'high' | 'medium' | 'low') => {
+    if (!helper.current) return 'The scoring phone is connecting. Try again in a moment.';
+    const ack = await helper.current.send({ op: 'speed', speedKmh, confidence, at: Date.now() });
+    return ack.ok ? null : ack.why ?? 'The scoring phone did not accept the speed.';
+  }, []);
+
+  const announceCamera = useCallback(async (ip: string) => {
+    if (!helper.current || !cameraId) return false;
+    const ack = await helper.current.send({ op: 'cam-announce', cameraId, ip, port: FEED_PORT });
+    return ack.ok;
+  }, [cameraId]);
+
+  const reportAngle = useCallback(async (angle: CameraAngle, feed: 'connected' | 'connecting' | 'lost' | 'off', fps?: number, kbps?: number) => {
+    if (!helper.current || !cameraId) return false;
+    const ack = await helper.current.send({ op: 'angle', cameraId, angle, feed, fps, kbps });
+    return ack.ok;
+  }, [cameraId]);
+
   return {
     valid: !!parsed,
     liveCode: parsed?.liveCode ?? '',
@@ -128,6 +172,11 @@ export function useHelper(code: string | undefined): HelperView {
     reportAds,
     loadCameraCatalog,
     controlCamera,
+    reportSpeed,
     ownerHeard,
+    cameraId,
+    feedPort: FEED_PORT,
+    announceCamera,
+    reportAngle,
   };
 }

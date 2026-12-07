@@ -88,6 +88,52 @@ describe('loading saved tournaments', () => {
   });
 });
 
+describe('recording pieces', () => {
+  const seed = (recordings: unknown) => {
+    const m = JSON.parse(record('m1')) as Record<string, unknown>;
+    m.recordings = recordings;
+    disk.set('cwm:match:m1', JSON.stringify(m));
+    disk.set('cwm:matches', JSON.stringify(['m1']));
+  };
+
+  it('a new piece closes a stale open one at its start', async () => {
+    seed([
+      { path: '/old.mp4', start: 1000 },
+      { path: '/done.mp4', start: 100, end: 900 },
+    ]);
+    const store = await import('../src/store/matches');
+    await store.loadMatches();
+    await store.noteRecording('m1', '/new.mp4', 5000, 'started');
+    expect(store.getMatch('m1')?.recordings).toEqual([
+      { path: '/old.mp4', start: 1000, end: 5000 },
+      { path: '/done.mp4', start: 100, end: 900 },
+      { path: '/new.mp4', start: 5000 },
+    ]);
+  });
+
+  it('a stopped piece keeps the exact end the camera reported', async () => {
+    seed([{ path: '/a.mp4', start: 1000 }]);
+    const store = await import('../src/store/matches');
+    await store.loadMatches();
+    await store.noteRecording('m1', '/a.mp4', 8000, 'stopped');
+    expect(store.getMatch('m1')?.recordings).toEqual([{ path: '/a.mp4', start: 1000, end: 8000 }]);
+  });
+
+  it('closing the camera stamps an end on the open piece and leaves finished ones alone', async () => {
+    seed([
+      { path: '/a.mp4', start: 1000 },
+      { path: '/b.mp4', start: 2000, end: 3000 },
+    ]);
+    const store = await import('../src/store/matches');
+    await store.loadMatches();
+    await store.closeOpenRecordings('m1', 9000);
+    expect(store.getMatch('m1')?.recordings).toEqual([
+      { path: '/a.mp4', start: 1000, end: 9000 },
+      { path: '/b.mp4', start: 2000, end: 3000 },
+    ]);
+  });
+});
+
 describe('new match like the last one', () => {
   it('fills the form from an earlier match, leaving out names the app made up', async () => {
     const { formFromMatch } = await import('../src/store/matchForm');
