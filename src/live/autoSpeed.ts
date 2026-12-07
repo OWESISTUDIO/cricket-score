@@ -9,8 +9,9 @@ import type { ConfidenceBand } from '@/engine/ballSpeedDetect';
  * Auto is ON BY DEFAULT (FAISAL's decision: "by default auto ho"). The detector
  * runs on the camera phone for every replay; a high-confidence speed attaches to
  * the next ball on its own, a medium one is shown to the scorer to tap to use,
- * and when the detector is unsure it says so and the manual taps are the
- * fallback. The switch exists for low-end phones — sampling frames costs CPU
+ * and when the detector is unsure it says so and the ball goes unmeasured
+ * (auto is the only mode — the manual taps are gone). The switch exists for
+ * low-end phones — sampling frames costs CPU
  * while a replay plays — and it is persisted, so it stays as the scorer left it.
  *
  * The suggestion is per delivery: it is cleared when a ball is recorded (see
@@ -126,7 +127,7 @@ export function suggestAutoSpeed(speedKmh: number, confidence: ConfidenceBand, a
   emit();
 }
 
-/** The detector could not measure this delivery — manual taps stay the fallback. */
+/** The detector could not measure this delivery — it goes without a speed. */
 export function noteAutoSpeedFailed(reason: string): void {
   const at = Date.now();
   state = { status: 'failed', reason, at };

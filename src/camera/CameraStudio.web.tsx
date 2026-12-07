@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { Text, TextInput } from '@/ui/Text';
 import { deliveries, momentFor, scoreModel, type Moment } from '@/design/scoreModel';
+import { usePoll } from '@/live/poll';
 import { useTeamChat } from '@/live/teamChat';
 import { ScoringPanel } from '@/scoring/ScoringPanel';
 import { TeamChatPanel } from '@/team/TeamChatPanel';
@@ -41,6 +42,10 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
   const retry = useRef<number | undefined>(undefined);
 
   const state = useMemo(() => stateOf(match), [match]);
+  // Viewer poll for the overlay picture: this phone's own poll store when it owns
+  // the match, else the poll inside the owner's snapshot (match.poll).
+  const ownPoll = usePoll(match.setup.id);
+  const poll = ownPoll ?? match.poll ?? null;
   const model = useMemo(() => scoreModel(state, match.designId, match.teamColours, match.venue ?? null), [state, match.designId, match.teamColours, match.venue]);
   const modelRef = useRef(model);
   // The paint loop reads the latest scoreboard through this ref; sync it after render.
@@ -277,7 +282,7 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
   return (
     <View style={{ flex: 1, backgroundColor: '#000' }}>
       <video ref={video} playsInline muted autoPlay style={{ display: 'none' }} />
-      <OverlayCapture state={state} designId={match.designId} teamColours={match.teamColours} upright={false} onImage={onImage} />
+      <OverlayCapture state={state} designId={match.designId} teamColours={match.teamColours} upright={false} onImage={onImage} poll={poll} />
       <canvas
         ref={canvas}
         width={OUT.w}

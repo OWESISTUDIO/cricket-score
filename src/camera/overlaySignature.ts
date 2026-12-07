@@ -27,6 +27,8 @@ export function overlaySignature(input: {
   adLoaded: boolean;
   breakTitle?: string;
   breakScore?: string;
+  /** The viewer poll as the overlay shows it (id, counts, status), or null. */
+  pollSig?: string | null;
 }): string {
   return JSON.stringify([
     input.state,
@@ -45,6 +47,7 @@ export function overlaySignature(input: {
     input.adLoaded,
     input.breakTitle ?? null,
     input.breakScore ?? null,
+    input.pollSig ?? null,
   ]);
 }
 

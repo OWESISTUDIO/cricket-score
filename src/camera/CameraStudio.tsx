@@ -3,6 +3,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { router } from 'expo-router';
 import * as MediaLibrary from 'expo-media-library';
 import * as ScreenOrientation from 'expo-screen-orientation';
+import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState, Linking, Modal, PermissionsAndroid, Platform, Pressable, ScrollView, Share, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,6 +15,8 @@ import { deliveries, momentFor, scoreModel } from '@/design/scoreModel';
 import { detectBallSpeed, DETECTION_WINDOW_MS, parseMotionSamples, SAMPLE_STEP_MS } from '@/engine/ballSpeedDetect';
 import { isAutoSpeedEnabled, loadAutoSpeedSetting, noteAutoSpeedFailed, setAutoSpeedMeasuring, suggestAutoSpeed } from '@/live/autoSpeed';
 import { liveUrl } from '@/live/links';
+import { endPoll, startPoll, usePoll } from '@/live/poll';
+import { PollHostControls } from '@/live/PollControls';
 import { useTeamChat } from '@/live/teamChat';
 import { ScoringPanel, type ScoreActions } from '@/scoring/ScoringPanel';
 import { setVoicePrefs, useVoiceCommentary, useVoicePrefs } from '@/scoring/Voice';
@@ -81,6 +84,11 @@ export interface RemoteCamera {
 export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: RemoteCamera }) {
   const insets = useSafeAreaInsets();
   const state = useMemo(() => stateOf(match), [match]);
+  // Viewer poll: on the owner's own phone the tally lives in this phone's poll
+  // store; on a helper's camera phone the poll arrives inside the owner's snapshot
+  // (match.poll) and only the overlay shows it — starting one is the host's job.
+  const localPoll = usePoll(remote ? undefined : match.setup.id);
+  const poll = localPoll ?? match.poll ?? null;
   const model = useMemo(() => scoreModel(state, match.designId, match.teamColours, match.venue ?? null), [state, match.designId, match.teamColours, match.venue]);
   const voice = useVoicePrefs();
   const adsState = useBroadcastAds();
@@ -89,9 +97,19 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   const [grade, setGradeState] = useState<GradeValues>(DEFAULT_GRADE);
   const [adjustOpen, setAdjustOpen] = useState(false);
   const gradeJson = useMemo(() => JSON.stringify(gradeToNative(grade)), [grade]);
+  // Applying is instant (state → the native filters), but the save is debounced:
+  // a drag fires a change per move, and an AsyncStorage write for every one of
+  // them floods the JS thread mid-drag, which made the Adjust sliders stutter.
+  const gradeSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const gradeRef = useRef(grade);
   const changeGrade = useCallback((next: GradeValues) => {
+    gradeRef.current = next;
     setGradeState(next);
-    void saveGrade(next);
+    if (gradeSaveTimer.current) clearTimeout(gradeSaveTimer.current);
+    gradeSaveTimer.current = setTimeout(() => {
+      gradeSaveTimer.current = null;
+      void saveGrade(next);
+    }, 350);
   }, []);
   // The exposure slide's indicator: shown while the operator drags on the picture's
   // right side, then faded shortly after the drag ends.
@@ -191,10 +209,11 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   // Automatic ball speed: when a replay starts playing, sample motion out of the
   // clip it plays and let the detector find the delivery. Runs on this phone for
   // every replay by default (FAISAL: "by default auto ho"); the scorer can turn
-  // it off for low-end phones in the speed timer. One run per clip — a replay
+  // it off for low-end phones in the speed panel. One run per clip — a replay
   // played twice measures once. A remote camera phone sends the result to the
   // owner's phone over the team channel; a local camera writes the shared store
-  // directly. Any failure just means "couldn't measure": the manual taps stay.
+  // directly. Any failure just means "couldn't measure": the ball goes without
+  // a speed (auto is the only mode — the manual taps are gone).
   const autoSpeedRun = useRef<string | null>(null);
   const runAutoSpeed = async (clipPath: string) => {
     if (autoSpeedRun.current === clipPath) return;
@@ -215,7 +234,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
         return;
       }
       // Low confidence is not a measurement the scorer can trust — it is a
-      // "couldn't measure", and the manual taps stay the fallback.
+      // "couldn't measure", and the ball goes without a speed.
       if (result.delivery.band === 'low') {
         noteAutoSpeedFailed('low-confidence');
         return;
@@ -230,6 +249,13 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   };
   useEffect(() => () => {
     if (focusTimer.current) clearTimeout(focusTimer.current);
+    // Flush a debounced grade save: closing the studio inside the debounce
+    // window must not lose the last adjustment.
+    if (gradeSaveTimer.current) {
+      clearTimeout(gradeSaveTimer.current);
+      gradeSaveTimer.current = null;
+      void saveGrade(gradeRef.current);
+    }
   }, []);
   // All picture gestures are native now (pinch zoom, the right-side exposure
   // slide, tap-to-focus — see LiveStudioView); the app only draws the feedback.
@@ -722,16 +748,20 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   // The status row (FAISAL, 2026-12-07): the pills are NOT always on screen.
   // The first pill is a real button — the red LIVE pill while streaming, the
   // stream-state pill before that, the Camera 2 pill on the second phone —
-  // and it carries a chevron so it is obvious there is more inside. Only it
-  // shows by default; tapping it opens the rest of the row (the platform
-  // indicators and the camera pill), tapping again closes it. There is no REC
-  // pill any more, and a platform that is live shows just its icon with a red
-  // dot — no "LIVE" text next to it.
+  // and it carries a chevron at its RIGHT end so it is obvious there is more
+  // inside: it points right (the row grows rightward from the pill) and flips
+  // left when the row is open. Only the first pill shows by default; tapping
+  // it opens the rest of the row (the platform indicators and the camera
+  // pill), tapping again closes it. There is no REC pill any more, and a
+  // platform that is live shows just its icon with a red dot — no "LIVE"
+  // text next to it. The pills are only 30 tall, so every pressable in the
+  // row carries a generous hitSlop — the row sits over a moving picture and
+  // taps must land first time (FAISAL: they "worked but did not tap properly").
   const renderStatusBar = (align: 'center' | 'flex-start' = 'center') => {
-    const chevron = <Ionicons name={statusOpen ? 'chevron-up' : 'chevron-down'} size={13} color="#FFF" />;
+    const chevron = <Ionicons name={statusOpen ? 'chevron-back' : 'chevron-forward'} size={13} color="#FFF" />;
     const toggleStyle = ({ pressed }: { pressed: boolean }) => ({ opacity: pressed ? 0.7 : 1 });
     const toggle = streaming && anyLive ? (
-      <Pressable accessibilityRole="button" accessibilityLabel={statusOpen ? 'Hide stream status' : 'Show stream status'} onPress={() => setStatusOpen((v) => !v)} style={toggleStyle}>
+      <Pressable accessibilityRole="button" accessibilityLabel={statusOpen ? 'Hide stream status' : 'Show stream status'} onPress={() => setStatusOpen((v) => !v)} hitSlop={PILL_HITSLOP} style={toggleStyle}>
         <View style={[pill, { backgroundColor: RED }]}>
           <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#FFF' }} />
           <Text style={pillText}>LIVE {clock}</Text>
@@ -739,14 +769,14 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
         </View>
       </Pressable>
     ) : isSecondCamera ? (
-      <Pressable accessibilityRole="button" accessibilityLabel={statusOpen ? 'Hide stream status' : 'Show stream status'} onPress={() => setStatusOpen((v) => !v)} style={toggleStyle}>
+      <Pressable accessibilityRole="button" accessibilityLabel={statusOpen ? 'Hide stream status' : 'Show stream status'} onPress={() => setStatusOpen((v) => !v)} hitSlop={PILL_HITSLOP} style={toggleStyle}>
         <View style={pill}>
           <Text style={pillText}>Camera 2{feedStatus === 'sending' ? ' · sending' : feedStatus === 'failed' ? ' · no link' : ''}</Text>
           {chevron}
         </View>
       </Pressable>
     ) : (
-      <Pressable accessibilityRole="button" accessibilityLabel={statusOpen ? 'Hide stream status' : 'Show stream status'} onPress={() => setStatusOpen((v) => !v)} style={toggleStyle}>
+      <Pressable accessibilityRole="button" accessibilityLabel={statusOpen ? 'Hide stream status' : 'Show stream status'} onPress={() => setStatusOpen((v) => !v)} hitSlop={PILL_HITSLOP} style={toggleStyle}>
         <View style={pill}>
           <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: streaming ? '#FFC93C' : 'rgba(255,255,255,0.45)' }} />
           <Text style={pillText}>{streaming ? 'Connecting' : 'Not live'}</Text>
@@ -766,6 +796,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
                 <Pressable
                   key={d}
                   accessibilityLabel={`${d === 'youtube' ? 'YouTube' : 'Facebook'}: ${st.text}`}
+                  hitSlop={PILL_HITSLOP}
                   onPress={() => {
                     if (dest[d] === 'failed') setMessage(`${d === 'youtube' ? 'YouTube' : 'Facebook'}: the live stopped or could not start. Check the internet, then tap LIVE again.`);
                     else if (!streaming && !remote) setWhereOpen(true);
@@ -786,7 +817,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
               );
             })}
             {!platforms.length && !remote ? (
-              <Pressable onPress={() => setWhereOpen(true)} style={({ pressed }) => [pill, { opacity: pressed ? 0.7 : 1 }]}>
+              <Pressable onPress={() => setWhereOpen(true)} hitSlop={PILL_HITSLOP} style={({ pressed }) => [pill, { opacity: pressed ? 0.7 : 1 }]}>
                 <Ionicons name="add-circle-outline" size={15} color="#FFF" />
                 <Text style={pillText}>Choose YouTube / Facebook</Text>
               </Pressable>
@@ -795,6 +826,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
               <Pressable
                 accessibilityLabel={`Live angle: Camera ${angle}. Tap to switch.`}
                 onPress={() => switchAngle(angle === 2 ? 1 : 2)}
+                hitSlop={PILL_HITSLOP}
                 style={({ pressed }) => [pill, { opacity: pressed ? 0.7 : 1 }]}
               >
                 <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: feedState === 'connected' ? '#4CAF50' : feedState === 'lost' ? '#FF5A5A' : '#FFC93C' }} />
@@ -946,6 +978,10 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
 
   return (
     <View style={{ flex: 1, backgroundColor: '#000' }}>
+      {/* The camera screen is immersive (FAISAL, 2026-12-07): the phone's own
+          status bar hides while the studio is open — the picture gets the
+          whole screen — and comes back on its own when the studio closes. */}
+      <StatusBar hidden />
       {settled ? (
         isSecondCamera ? (
           <CameraFeedView
@@ -1065,6 +1101,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
             : null
         }
         {...(replayState === 'playing' ? { badge: 'REPLAY' } : {})}
+        poll={poll}
       />
 
       {/* No gesture overlay any more: pinch zoom, the exposure slide and tap-to-focus
@@ -1172,8 +1209,14 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
             </View>
             {renderSettingsButton()}
           </View>
-          {/* Left rail: leaving, then the camera, then what goes on the live. */}
-          <ScrollView style={{ position: 'absolute', left: insets.left + 6, top: insets.top + 6, bottom: insets.bottom + 6, width: Math.max(64, video.x - insets.left - 10), backgroundColor: NAVY_GLASS, borderWidth: 1, borderColor: NAVY_GLASS_BORDER, borderRadius: 18, overflow: 'hidden' }} contentContainerStyle={{ flexGrow: 1, gap: 8, alignItems: 'center', justifyContent: 'space-between', paddingVertical: 10 }} showsVerticalScrollIndicator={false}>
+          {/* Left rail: leaving, then the camera. Graphics moved to the right
+              rail (FAISAL, 2026-12-07) so this rail holds only Back + the three
+              camera tools and never needs to scroll. The rail is anchored to
+              the SCREEN's edges (a fixed 6 from the left/top/bottom, filling
+              the black pillarbox up to the picture) — not to the safe-area
+              insets, whose values on a landscape-locked screen left the icons
+              riding half off the top of the screen on some phones. */}
+          <ScrollView style={{ position: 'absolute', left: 6, top: 6, bottom: 6, width: Math.max(64, video.x - 12), backgroundColor: NAVY_GLASS, borderWidth: 1, borderColor: NAVY_GLASS_BORDER, borderRadius: 18, overflow: 'hidden' }} contentContainerStyle={{ flexGrow: 1, gap: 8, alignItems: 'center', justifyContent: 'space-between', paddingVertical: 10 }} showsVerticalScrollIndicator={false}>
             {renderBackTool()}
             <RailDivider />
             {/* Camera tools. */}
@@ -1182,18 +1225,19 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
               {renderMicTool()}
               {renderAdjustTool()}
             </View>
-            <RailDivider />
-            {renderGraphicsTool()}
           </ScrollView>
-          {/* Right rail: the live, then scoring and the scorer. (Settings moved
-              to the top of the screen — see renderSettingsButton.) */}
+          {/* Right rail: the live (with Graphics now — it is a broadcast
+              control), then scoring and the scorer. (Settings moved to the
+              top of the screen — see renderSettingsButton.) Anchored to the
+              screen's edges like the left rail. */}
           {!scoring ? (
-            <ScrollView style={{ position: 'absolute', right: insets.right + 6, top: insets.top + 6, bottom: insets.bottom + 6, width: Math.max(72, W - video.x - video.w - insets.right - 10), backgroundColor: NAVY_GLASS, borderWidth: 1, borderColor: NAVY_GLASS_BORDER, borderRadius: 18, overflow: 'hidden' }} contentContainerStyle={{ flexGrow: 1, gap: 8, alignItems: 'center', justifyContent: 'space-between', paddingVertical: 10 }} showsVerticalScrollIndicator={false}>
+            <ScrollView style={{ position: 'absolute', right: 6, top: 6, bottom: 6, width: Math.max(72, W - video.x - video.w - 12), backgroundColor: NAVY_GLASS, borderWidth: 1, borderColor: NAVY_GLASS_BORDER, borderRadius: 18, overflow: 'hidden' }} contentContainerStyle={{ flexGrow: 1, gap: 8, alignItems: 'center', justifyContent: 'space-between', paddingVertical: 10 }} showsVerticalScrollIndicator={false}>
               {/* Live controls. */}
               <View style={{ alignItems: 'center', gap: 8 }}>
                 {renderLiveButton()}
                 {renderReplayTool()}
                 {renderAngleTool()}
+                {renderGraphicsTool()}
               </View>
               <RailDivider />
               {/* Match controls. */}
@@ -1322,6 +1366,19 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
           <Row icon="albums-outline" colour="#E08A1E" title="Size" right={<Choices compact value={plan?.barSize ?? 'small'} options={[['small', 'Small'], ['medium', 'Medium']]} onChange={(v) => changePlan({ barSize: v })} />} />
           <Row icon="pause-circle-outline" colour="#101B3A" title="Match will be continued slate" sub="Show break screen on stream" right={<Toggle value={adsState.breakSlate} onChange={(v) => setBreakSlate(v)} />} />
         </Group>
+
+        {!remote ? (
+          <Group title="Viewer poll" footer="Viewers vote on the live page. Results show on the stream and the live page.">
+            <View style={{ padding: 14 }}>
+              <PollHostControls
+                poll={poll}
+                teams={[match.setup.teams[0].name, match.setup.teams[1].name]}
+                onStart={(question, options) => startPoll(match.setup.id, question, options)}
+                onEnd={() => endPoll(match.setup.id)}
+              />
+            </View>
+          </Group>
+        ) : null}
 
         <Group title="Ticker patti (Contact / Promo)" footer="Shows at top or bottom of the live stream.">
           <Row first icon="newspaper-outline" colour="#D10F25" title="Show ticker patti" right={<Toggle value={adsState.tickerOn} onChange={(v) => setTicker({ tickerOn: v })} />} />
@@ -1572,6 +1629,8 @@ function Round({ icon, label, onPress, tone, big }: { icon: keyof typeof Ionicon
 
 
 const pill = { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(11,18,38,0.65)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)', paddingHorizontal: 10, height: 30, borderRadius: 15 } as const;
+/** The status pills are short (30) and sit over the picture: taps get this much grace around them. */
+const PILL_HITSLOP = { top: 10, bottom: 10, left: 8, right: 8 } as const;
 const pillText = { color: '#FFF', fontWeight: '800', fontSize: 12 } as const;
 const label = { color: '#FFF', fontWeight: '700', fontSize: 10, textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 4 } as const;
 
