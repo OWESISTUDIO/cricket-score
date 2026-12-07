@@ -4,13 +4,16 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Stack, router } from 'expo-router';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Sharing from 'expo-sharing';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Linking, Platform, Pressable, View } from 'react-native';
 import { lastAccountProblem } from '@/accounts/errors';
 import { loadPlan, savePlan, type LivePlan } from '@/accounts/plan';
 import { setVoicePrefs, useVoicePrefs } from '@/scoring/Voice';
+import { allRecordingPaths, formatBytes, recordingPaths, totalVideoBytes } from '@/engine/storage';
 import { describeImport, exportBackup, importBackup } from '@/store/backup';
+import { useMatches } from '@/store/matches';
 import { loadStreamKeys } from '@/store/streamKeys';
+import { videoFileSizes } from '@/store/videoFiles';
 import { AccountsGroup } from '@/team/AccountsCard';
 import { AppHeader } from '@/ui/AppHeader';
 import { Screen } from '@/ui/kit';
@@ -118,6 +121,26 @@ export default function Settings() {
   const voice = useVoicePrefs();
   const [plan, setPlan] = useState<LivePlan | null>(null);
   const [backupNote, setBackupNote] = useState<string | null>(null);
+
+  // Match videos: the recording files are the one thing that can fill a phone (they
+  // are full-quality video, main and clean pieces both). Settings shows only the
+  // summary — the total and how many matches hold videos; watching, saving,
+  // sharing and deleting live on the Videos screen the row opens. Sizes are
+  // statted when the set of recording files changes, which a deletion there does.
+  const allMatches = useMatches();
+  const [videoSizes, setVideoSizes] = useState<ReadonlyMap<string, number>>(new Map());
+  const videoPathsKey = useMemo(() => allRecordingPaths(allMatches).join('\n'), [allMatches]);
+  useEffect(() => {
+    let live = true;
+    void videoFileSizes(videoPathsKey ? videoPathsKey.split('\n') : []).then((map) => {
+      if (live) setVideoSizes(map);
+    });
+    return () => {
+      live = false;
+    };
+  }, [videoPathsKey]);
+  const videoTotal = totalVideoBytes(allMatches, videoSizes);
+  const videoMatchCount = allMatches.filter((m) => recordingPaths(m).length > 0).length;
 
   const doBackup = async () => {
     setBackupNote(null);
@@ -239,6 +262,18 @@ export default function Settings() {
                 <Text style={{ color: c.text, fontSize: 12 }}>{backupNote}</Text>
               </View>
             ) : null}
+          </Group>
+
+          <Group title="Storage">
+            <Row
+              first
+              icon="film-outline"
+              colour={PURPLE}
+              title="Match videos"
+              sub={videoMatchCount ? `${String(videoMatchCount)} match${videoMatchCount === 1 ? '' : 'es'} hold videos on this phone` : 'No match videos on this phone'}
+              value={formatBytes(videoTotal)}
+              onPress={() => router.push('/videos' as never)}
+            />
           </Group>
 
           <Group title="Help">
