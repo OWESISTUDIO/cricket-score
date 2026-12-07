@@ -25,6 +25,18 @@ export interface LiveSnapshot {
   angle?: 1 | 2;
   /** Where the match is live on video (YouTube, Facebook), when it is. */
   watch?: [string, string];
+  /**
+   * The day the match is planned for (ms at local midnight), as the scorer set it in
+   * Create Match step 3. Display-only for viewers who join before the first ball (the
+   * live screen's pre-start panel); it is not part of the scoring setup, so it never
+   * reaches the engine. Starting the match clears it on the scorer's phone, so a
+   * started match's newer snapshots stop carrying it.
+   */
+  scheduledDay?: number;
+  /** The planned start time as 'HH:MM' (24h), when one was picked with the day. */
+  scheduledTime?: string;
+  /** Where the match is played, when the creator named a ground. */
+  venue?: string;
 }
 
 /**
@@ -304,6 +316,11 @@ export function isSnapshot(value: unknown): value is LiveSnapshot {
   if (v.angle !== undefined && v.angle !== 1 && v.angle !== 2) return false;
   // Viewers open these links from the live screen, so the same allowlist as cards applies.
   if (v.watch !== undefined && !isWatchLinks(v.watch)) return false;
+  // The schedule is display-only, but it still comes from an untrusted publisher: a
+  // non-string venue or a non-finite day must not reach the viewer's screen.
+  if (v.scheduledDay !== undefined && !isNum(v.scheduledDay)) return false;
+  if (v.scheduledTime !== undefined && (!isStr(v.scheduledTime) || v.scheduledTime.length > 8)) return false;
+  if (v.venue !== undefined && (!isStr(v.venue) || v.venue.length > 120)) return false;
   return true;
 }
 
