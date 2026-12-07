@@ -5,7 +5,7 @@ import { Alert, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { scoreModel } from '@/design/scoreModel';
 import { oversText } from '@/engine/replay';
 import type { MatchState } from '@/engine/types';
-import { deleteMatch, stateOf, type StoredMatch } from '@/store/matches';
+import { deleteMatch, startMatch, stateOf, type StoredMatch } from '@/store/matches';
 import { TeamDot } from '@/ui/kit';
 import { Squish } from '@/ui/Motion';
 import { Text } from '@/ui/Text';
@@ -166,11 +166,24 @@ export function LiveCard({ m, width, compact, onLongPress, selected }: { m: Stor
 }
 
 /** A match that has not started yet: who plays whom, the overs, when it was made; a tap opens the scorer. */
+/** 'HH:MM' (24h, as stored) → '5:30 PM' for display. */
+function time12(t: string): string {
+  const [hRaw, mRaw] = t.split(':');
+  const h = Number(hRaw);
+  const mm = (mRaw ?? '00').padStart(2, '0');
+  if (!Number.isFinite(h)) return t;
+  const suffix = h >= 12 ? 'PM' : 'AM';
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${String(h12)}:${mm} ${suffix}`;
+}
+
 export function ScheduledCard({ m, onLongPress, selected }: { m: StoredMatch; onLongPress?: () => void; selected?: boolean }) {
   const c = useColors();
-  const when = new Date(m.createdAt);
+  // A match created for a future day shows that real day (and time); older matches
+  // have none stored, so they show the day they were created — never an invented one.
+  const when = new Date(m.scheduledDay ?? m.createdAt);
   return (
-    <Squish accessibilityRole="button" accessibilityLabel={`${m.setup.teams[0].name} vs ${m.setup.teams[1].name}, scheduled`} onPress={() => router.push(`/match/${m.setup.id}`)} {...(onLongPress ? { onLongPress } : {})} scaleTo={0.98} style={{ backgroundColor: c.surface, borderWidth: selected ? 2 : 1, borderColor: selected ? '#FFC93C' : c.line, borderRadius: 20, overflow: 'hidden', shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 3 }}>
+    <Squish accessibilityRole="button" accessibilityLabel={`${m.setup.teams[0].name} vs ${m.setup.teams[1].name}, scheduled`} onPress={() => { void startMatch(m.setup.id); router.push(`/match/${m.setup.id}`); }} {...(onLongPress ? { onLongPress } : {})} scaleTo={0.98} style={{ backgroundColor: c.surface, borderWidth: selected ? 2 : 1, borderColor: selected ? '#FFC93C' : c.line, borderRadius: 20, overflow: 'hidden', shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 3 }}>
       <LinearGradient colors={[m.teamColours[0], m.teamColours[1]]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ height: 5 }} />
       <View style={{ padding: space(4), gap: space(2) }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -178,7 +191,7 @@ export function ScheduledCard({ m, onLongPress, selected }: { m: StoredMatch; on
             <Text style={{ color: '#1B2A5E', fontWeight: '800', fontSize: 10, letterSpacing: 1 }}>SCHEDULED</Text>
           </View>
           <Text style={{ flex: 1, color: c.text, fontSize: 12, fontWeight: '600', textAlign: 'right' }}>
-            {m.setup.overs} overs · {when.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}
+            {m.setup.overs} overs · {when.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}{m.scheduledTime ? ` · ${time12(m.scheduledTime)}` : ''}
           </Text>
         </View>
         {m.setup.teams.map((tm, i) => (
@@ -189,6 +202,12 @@ export function ScheduledCard({ m, onLongPress, selected }: { m: StoredMatch; on
             </Text>
           </View>
         ))}
+        {m.venue ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+            <Ionicons name="location" size={13} color={c.muted} />
+            <Text style={{ color: c.muted, fontSize: 12.5, fontWeight: '600' }} numberOfLines={1}>{m.venue}</Text>
+          </View>
+        ) : null}
         <Text style={{ color: c.primary, fontWeight: '700', fontSize: 13, marginTop: 2 }}>Tap to start scoring</Text>
       </View>
     </Squish>

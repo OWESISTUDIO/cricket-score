@@ -104,6 +104,54 @@ describe('serialised saves (#8)', () => {
   });
 });
 
+describe('scheduled matches (Create Match wizard)', () => {
+  it('createMatch keeps the venue and planned day/time it was given', async () => {
+    const store = await import('../src/store/matches');
+    const m = await store.createMatch(setup, {
+      designId: 'classic',
+      teamColours: ['#000000', '#ffffff'],
+      venue: 'National Cricket Ground',
+      scheduledDay: 1_800_000_000_000,
+      scheduledTime: '17:30',
+    });
+    expect(m.venue).toBe('National Cricket Ground');
+    expect(m.scheduledDay).toBe(1_800_000_000_000);
+    expect(m.scheduledTime).toBe('17:30');
+    expect(m.startedAt).toBeUndefined();
+  });
+
+  it('startMatch stamps the start and drops the planned day — the day becomes today', async () => {
+    const store = await import('../src/store/matches');
+    const m = await store.createMatch(setup, {
+      designId: 'classic',
+      teamColours: ['#000000', '#ffffff'],
+      scheduledDay: 1_800_000_000_000,
+      scheduledTime: '17:30',
+    });
+    await store.startMatch(m.setup.id);
+    const started = store.getMatch(m.setup.id);
+    expect(started?.startedAt).toEqual(expect.any(Number));
+    expect(started?.scheduledDay).toBeUndefined();
+    expect(started?.scheduledTime).toBeUndefined();
+    // Starting again changes nothing.
+    await store.startMatch(m.setup.id);
+    expect(store.getMatch(m.setup.id)?.startedAt).toBe(started?.startedAt);
+  });
+
+  it('the first ball starts a scheduled match even without Start Now', async () => {
+    const store = await import('../src/store/matches');
+    const m = await store.createMatch(setup, {
+      designId: 'classic',
+      teamColours: ['#000000', '#ffffff'],
+      scheduledDay: 1_800_000_000_000,
+    });
+    expect(await store.record(m.setup.id, { type: 'openers', striker: 'A1', nonStriker: 'A2', bowler: 'B1' })).toBeNull();
+    const after = store.getMatch(m.setup.id);
+    expect(after?.startedAt).toEqual(expect.any(Number));
+    expect(after?.scheduledDay).toBeUndefined();
+  });
+});
+
 describe('persist failure reaches the scorer (#8)', () => {
   it('a failed save sets the persist error, and the next good save clears it', async () => {
     const { store, id } = await startMatch();

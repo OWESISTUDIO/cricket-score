@@ -1,30 +1,46 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
-import { rosterNames } from '@/engine/roster';
-import { formFromMatch } from '@/store/matchForm';
-import { battingFirstAfter } from '@/engine/summary';
-import { useState } from 'react';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Image } from 'expo-image';
-import { Alert, Pressable, View } from 'react-native';
-import { Text } from '@/ui/Text';
+import { LinearGradient } from 'expo-linear-gradient';
+import { router } from 'expo-router';
+import { useState, type ReactNode } from 'react';
+import { Platform, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { rosterNames } from '@/engine/roster';
 import { DEFAULT_RULES, type MatchSetup, type TeamSetup } from '@/engine/types';
-import { DesignPicker } from '@/design/DesignPicker';
-import { readableOn , DESIGNS, TEAM_COLOURS } from '@/design/themes';
-import { TossCoin } from '@/scoring/TossCoin';
-import { ColorPicker } from '@/ui/ColorPicker';
-import { createMatch, setTeam, useMatches } from '@/store/matches';
-import { prefillFromTeam, upsertTeam, useTeams } from '@/team/teams';
-import { getRandomBytes } from 'expo-crypto';
-import { newSecret } from '@/team/protocol';
-import { pickTeamLogo } from '@/team/logoPicker';
-import { sanitizeLogoUrl } from '@/team/teamLogo';
+import { DESIGNS, TEAM_COLOURS, readableOn } from '@/design/themes';
+import { liveUrl } from '@/live/links';
 import { newUid } from '@/live/random';
-import { Button, Card, Field, Label, Screen } from '@/ui/kit';
-import { Group, Row, Toggle as RowToggle } from '@/ui/SettingsKit';
-import { radius, space, useColors } from '@/ui/tokens';
+import { createMatch, startMatch, type StoredMatch } from '@/store/matches';
+import { upsertTeam, useTeams, type StoredTeam } from '@/team/teams';
+import { logoImageSource } from '@/team/defaultLogos';
+import { sanitizeLogoUrl } from '@/team/teamLogo';
+import { AppHeader } from '@/ui/AppHeader';
+import { Card, Screen } from '@/ui/kit';
+import { QrCode } from '@/ui/QrCode';
+import { BottomSheet } from '@/ui/Sheet';
+import { Text, TextInput } from '@/ui/Text';
+import { radius, space, useColors, type Colors } from '@/ui/tokens';
 
-const uid = newUid;
+const NAVY = '#101B3A';
+const STEP_LABELS = ['Match Details', 'Format', 'Venue & Time'] as const;
+
+/** The formats FAISAL approved for the wizard. Test is parked — it needs its own engine. */
+const FORMATS: { key: string; label: string; overs: number; sub: string }[] = [
+  { key: 'T10', label: 'T10', overs: 10, sub: '10 overs a side' },
+  { key: 'T20', label: 'T20', overs: 20, sub: '20 overs a side' },
+  { key: '30', label: '30 Overs', overs: 30, sub: '30 overs a side' },
+  { key: '40', label: '40 Overs', overs: 40, sub: '40 overs a side' },
+  { key: 'ODI', label: 'ODI', overs: 50, sub: '50 overs a side' },
+];
+
+/** One side of the fixture as picked in step 1: a saved team, or just a typed name. */
+interface Slot {
+  name: string;
+  logoUrl: string;
+  colour: string;
+  players: string[];
+}
+
+const emptySlot = (colour: string): Slot => ({ name: '', logoUrl: '', colour, players: [] });
 
 /** "Lahore Qalandars" → "LQ"; one word → first three letters. */
 function shortName(name: string): string {
@@ -33,389 +49,1038 @@ function shortName(name: string): string {
   return (words[0] ?? 'T').slice(0, 3).toUpperCase();
 }
 
-function buildTeam(name: string, playersText: string, count: number, fallback: string): TeamSetup {
-  const names = rosterNames(playersText.split('\n'), count);
-  const teamName = name.trim() || fallback;
-  return {
-    name: teamName,
-    short: shortName(teamName),
-    players: names.map((n) => ({ id: uid(), name: n })),
+function buildTeam(slot: Slot, i: 0 | 1): TeamSetup {
+  const name = slot.name.trim() || (i === 0 ? 'Team A' : 'Team B');
+  const team: TeamSetup = {
+    name,
+    short: shortName(name),
+    players: rosterNames(slot.players, 11).map((n) => ({ id: newUid(), name: n })),
   };
+  const logo = sanitizeLogoUrl(slot.logoUrl);
+  if (logo) team.logoUrl = logo;
+  return team;
 }
 
-export default function NewMatch() {
+/** 'HH:MM' (24h, as stored) → '5:30 PM' for display. */
+function time12(t: string): string {
+  const [hRaw, mRaw] = t.split(':');
+  const h = Number(hRaw);
+  const mm = (mRaw ?? '00').padStart(2, '0');
+  if (!Number.isFinite(h)) return t;
+  const suffix = h >= 12 ? 'PM' : 'AM';
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${String(h12)}:${mm} ${suffix}`;
+}
+
+const dayText = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+const startOfDay = (t: number) => {
+  const d = new Date(t);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+};
+
+/**
+ * Create a match — the 3-step wizard from FAISAL's Gemini design, with his step
+ * grouping: 1 Match Details (title + the two teams), 2 Format (T10 / T20 / 30 /
+ * 40 / ODI — no Test yet), 3 Venue & Time (venue, date and time, all optional).
+ * A picked date parks the match in Future Events until it is started; starting
+ * it (here, or later from its card) makes it live with that day's date. Creating
+ * lands on the "Match Created Successfully!" screen with the real match code,
+ * its QR, Create Another (left, white) and Start Now (right, red).
+ * No step scrolls: each one fits the phone.
+ */
+export default function NewMatchWizard() {
   const c = useColors();
-  const [names, setNames] = useState(['', '']);
-  const [logos, setLogos] = useState(['', '']);
-  const [players, setPlayers] = useState(['', '']);
-  const [count, setCount] = useState(11);
-  const [overs, setOvers] = useState('10');
-  const [tossWinner, setTossWinner] = useState<0 | 1>(0);
-  const [tossChose, setTossChose] = useState<'bat' | 'bowl'>('bat');
-  const battingFirst = battingFirstAfter({ winner: tossWinner, chose: tossChose });
-  const [freeHit, setFreeHit] = useState(true);
-  const [lastManStands, setLastManStands] = useState(false);
-  const [wideRuns, setWideRuns] = useState<0 | 1>(1);
-  const [designId, setDesignId] = useState(DESIGNS[0]?.id ?? 'stadium');
-  const [colours, setColours] = useState<[string, string]>([TEAM_COLOURS[0] ?? '#D62828', TEAM_COLOURS[4] ?? '#118AB2']);
-  const [tried, setTried] = useState(false);
-  const [tossOpen, setTossOpen] = useState(false);
-  // Saved teams: picking one fills its name, players, logo and colour below.
   const savedTeams = useTeams();
-  // The toss happens first (coin, or set by hand after a toss on the ground), then bat or bowl.
-  const [tossDone, setTossDone] = useState(false);
-  const [manualToss, setManualToss] = useState<'off' | 'winner' | 'choice'>('off');
+
   const [step, setStep] = useState(0);
-  // One phone, or two phones and what this one does.
-  const [phones, setPhones] = useState<'one' | 'both' | 'score'>('one');
-  const [isPublic, setIsPublic] = useState(true);
-  const [showPlayers, setShowPlayers] = useState<[boolean, boolean]>([false, false]);
-  const last = useMatches()[0];
-  const fillFromLast = () => {
-    if (!last) return;
-    const f = formFromMatch(last);
-    setNames(f.names);
-    // A legacy last match may carry a pasted remote logo URL: only a local
-    // gallery logo is carried forward, anything else starts empty.
-    setLogos([sanitizeLogoUrl(last.setup.teams[0].logoUrl) ?? '', sanitizeLogoUrl(last.setup.teams[1].logoUrl) ?? '']);
-    setPlayers(f.players);
-    setCount(f.count);
-    setOvers(f.overs);
-    setFreeHit(f.freeHit);
-    setLastManStands(f.lastManStands);
-    setWideRuns(f.wideRuns);
-    setDesignId(f.designId);
-    setColours(f.colours);
+  const [title, setTitle] = useState('');
+  const [slots, setSlots] = useState<[Slot, Slot]>(() => [emptySlot(TEAM_COLOURS[0] ?? '#D62828'), emptySlot(TEAM_COLOURS[4] ?? '#118AB2')]);
+  const [formatIdx, setFormatIdx] = useState(1); // T20, the design's default
+  const [venue, setVenue] = useState('');
+  const [day, setDay] = useState<number | null>(null);
+  const [time, setTime] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [done, setDone] = useState<StoredMatch | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  const [pickerFor, setPickerFor] = useState<0 | 1 | null>(null);
+  const [draftName, setDraftName] = useState('');
+  const [dateOpen, setDateOpen] = useState(false);
+  const [timeOpen, setTimeOpen] = useState(false);
+  // The sheets' working state lives here and is set when a sheet opens, so the
+  // sheets themselves stay purely controlled (no effects syncing state).
+  const [calView, setCalView] = useState(() => {
+    const d = new Date();
+    return { y: d.getFullYear(), m: d.getMonth(), today: startOfDay(d.getTime()) };
+  });
+  const [tHour, setTHour] = useState(5);
+  const [tMinute, setTMinute] = useState(30);
+  const [tPm, setTPm] = useState(true);
+
+  const openDate = () => {
+    const d = day != null ? new Date(day) : new Date();
+    setCalView({ y: d.getFullYear(), m: d.getMonth(), today: startOfDay(Date.now()) });
+    setDateOpen(true);
+  };
+  const moveMonth = (delta: number) => {
+    const d = new Date(calView.y, calView.m + delta, 1);
+    setCalView((v) => ({ y: d.getFullYear(), m: d.getMonth(), today: v.today }));
+  };
+  const openTime = () => {
+    if (time) {
+      const [hRaw, mRaw] = time.split(':');
+      const h = Number(hRaw);
+      setTPm(h >= 12);
+      setTHour(h % 12 === 0 ? 12 : h % 12);
+      setTMinute(Number(mRaw) || 0);
+    } else {
+      setTHour(5);
+      setTMinute(30);
+      setTPm(true);
+    }
+    setTimeOpen(true);
   };
 
-  const oversNumber = Number(overs);
-  const lineCount = (i: 0 | 1) => players[i]?.split('\n').filter((l) => l.trim()).length ?? 0;
-  const errors = {
-    overs: Number.isInteger(oversNumber) && oversNumber >= 1 && oversNumber <= 100 ? undefined : 'Overs must be 1 to 100.',
-    players: [0, 1].map((i) => {
-      const n = lineCount(i as 0 | 1);
-      return n === 1 ? 'Add at least 2 players, or leave it empty.' : undefined;
-    }),
-    // Two sides with one name read the same on the score bar; nobody could tell who is batting.
-    team:
-      (names[0] ?? '').trim() && (names[0] ?? '').trim().toLowerCase() === (names[1] ?? '').trim().toLowerCase()
-        ? 'The two teams need different names.'
-        : undefined,
-  };
+  const format = FORMATS[formatIdx] ?? FORMATS[1];
 
-  const start = async () => {
-    if (errors.overs || errors.team || errors.players.some(Boolean)) {
-      setTried(true);
+  const setSlot = (i: 0 | 1, slot: Slot) => setSlots((cur) => (i === 0 ? [slot, cur[1]] : [cur[0], slot]));
+
+  const goFormat = () => {
+    const a = slots[0].name.trim();
+    const b = slots[1].name.trim();
+    if (!a || !b) {
+      setError('Select both teams first.');
       return;
     }
-    const teams: [TeamSetup, TeamSetup] = [
-      buildTeam(names[0] ?? '', players[0] ?? '', count, 'Team A'),
-      buildTeam(names[1] ?? '', players[1] ?? '', count, 'Team B'),
-    ];
-    teams.forEach((team, i) => { const logoUrl = sanitizeLogoUrl(logos[i]); if (logoUrl) team.logoUrl = logoUrl; });
-    const setup: MatchSetup = {
-      id: uid(),
-      title: `${teams[0].name} vs ${teams[1].name}`,
-      teams,
-      overs: oversNumber,
-      battingFirst,
-      toss: { winner: tossWinner, chose: tossChose },
-      rules: { ...DEFAULT_RULES, freeHit, lastManStands, wideRuns, noBallRuns: 1 },
-    };
-    const m = await createMatch(setup, { designId, teamColours: colours, public: isPublic });
-    // Both teams are saved into My Teams: a new name is added, a saved team gets the
-    // players from this match merged in, so the next match can pick it as-is.
-    for (const i of [0, 1] as const) {
-      await upsertTeam({
-        name: teams[i].name,
-        colour: colours[i],
-        logoUrl: logos[i] || undefined,
-        players: teams[i].players.map((p) => p.name),
-      }).catch(() => undefined);
+    if (a.toLowerCase() === b.toLowerCase()) {
+      setError('The two teams need different names.');
+      return;
     }
-    if (phones !== 'one') await setTeam(m.setup.id, { secret: newSecret(getRandomBytes), ownerRole: phones });
-    router.replace(phones === 'one' ? `/match/${m.setup.id}` : (`/match/${m.setup.id}?team=1` as never));
+    setError(null);
+    setStep(1);
   };
 
-  const teamStep = (i: 0 | 1) => {
-    const fallback = i === 0 ? 'Team A' : 'Team B';
-    const shown = names[i]?.trim() || fallback;
-    // Logos only ever come from the gallery picker, so this is always a local
-    // image URI — but a legacy value is still checked before it is shown.
-    const logo = sanitizeLogoUrl(logos[i]);
-    const pickLogo = async () => {
-      const res = await pickTeamLogo();
-      if (res.ok) setLogos((all) => all.map((v, k) => (k === i ? res.uri : v)));
-      else if (res.reason === 'denied') Alert.alert('Gallery permission', 'Allow gallery access in the phone settings to choose a team logo.');
-      else if (res.reason === 'failed') Alert.alert('Could not pick a logo', 'Try again.');
-    };
-    return (
-      <View style={{ gap: space(4) }}>
-        {i === 0 && last ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="Use same teams as last match" onPress={fillFromLast} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'center', paddingVertical: 8, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: pressed ? c.surface2 : c.surface, borderWidth: 1, borderColor: c.line })}>
-            <Ionicons name="refresh" size={16} color={c.primary} />
-            <Text style={{ fontWeight: '600', fontSize: 13 }}>
-              Same as last match ({last.setup.teams[0].short} vs {last.setup.teams[1].short})
+  const create = async () => {
+    if (creating) return;
+    setCreating(true);
+    try {
+      const teams: [TeamSetup, TeamSetup] = [buildTeam(slots[0], 0), buildTeam(slots[1], 1)];
+      const setup: MatchSetup = {
+        id: newUid(),
+        title: title.trim() || `${teams[0].name} vs ${teams[1].name}`,
+        teams,
+        overs: format?.overs ?? 20,
+        battingFirst: 0,
+        rules: { ...DEFAULT_RULES },
+      };
+      const m = await createMatch(setup, {
+        designId: DESIGNS[0]?.id ?? 'stadium',
+        teamColours: [slots[0].colour, slots[1].colour],
+        public: true,
+        ...(venue.trim() ? { venue: venue.trim() } : {}),
+        ...(day != null ? { scheduledDay: day } : {}),
+        ...(time ? { scheduledTime: time } : {}),
+      });
+      // Both teams live in My Teams afterwards, as the old setup did: a typed team
+      // is added, a saved one keeps the players it was picked with.
+      for (const i of [0, 1] as const) {
+        await upsertTeam({
+          name: teams[i].name,
+          colour: slots[i].colour,
+          logoUrl: slots[i].logoUrl || undefined,
+          players: teams[i].players.map((p) => p.name),
+        }).catch(() => undefined);
+      }
+      setDone(m);
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const createAnother = () => {
+    setDone(null);
+    setStep(0);
+    setTitle('');
+    setSlots([emptySlot(TEAM_COLOURS[0] ?? '#D62828'), emptySlot(TEAM_COLOURS[4] ?? '#118AB2')]);
+    setFormatIdx(1);
+    setVenue('');
+    setDay(null);
+    setTime(null);
+    setError(null);
+    setCopied(false);
+  };
+
+  const startNow = async () => {
+    if (!done) return;
+    await startMatch(done.setup.id);
+    router.replace(`/match/${done.setup.id}`);
+  };
+
+  const copyCode = async () => {
+    if (!done) return;
+    try {
+      if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
+        await navigator.clipboard.writeText(done.liveCode);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      } else {
+        await Share.share({ message: `${done.setup.title} — match code ${done.liveCode}` });
+      }
+    } catch {
+      // The code stays on screen to be read out; nothing else to do.
+    }
+  };
+
+  return (
+    <Screen scroll={false}>
+      <View style={{ flex: 1 }}>
+        <AppHeader />
+
+        {done ? (
+          <SuccessView
+            c={c}
+            m={done}
+            formatLabel={format?.label ?? 'T20'}
+            copied={copied}
+            onCopy={() => void copyCode()}
+            onCreateAnother={createAnother}
+            onStartNow={() => void startNow()}
+          />
+        ) : (
+          <>
+            {/* Back + title, like the design: the title centred on the row. */}
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: space(4), marginBottom: space(2) }}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} onPress={() => (step > 0 ? setStep(step - 1) : router.back())} style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}>
+                <Ionicons name="arrow-back" size={24} color={c.text} />
+              </Pressable>
+              <Text style={{ flex: 1, textAlign: 'center', color: c.text, fontSize: 21, fontWeight: '800' }}>Create New Match</Text>
+              <View style={{ width: 38 }} />
+            </View>
+
+            <Stepper step={step} />
+
+            <View style={{ flex: 1, marginTop: space(3) }}>
+              {step === 0 ? (
+                <StepDetails
+                  c={c}
+                  title={title}
+                  onTitle={(v) => {
+                    setTitle(v);
+                    if (error) setError(null);
+                  }}
+                  slots={slots}
+                  error={error}
+                  onPickSlot={(i) => {
+                    setDraftName('');
+                    setPickerFor(i);
+                  }}
+                  onSwap={() => {
+                    setSlots((cur) => [cur[1], cur[0]]);
+                    if (error) setError(null);
+                  }}
+                />
+              ) : step === 1 ? (
+                <StepFormat c={c} formatIdx={formatIdx} onFormat={setFormatIdx} />
+              ) : (
+                <StepSchedule
+                  c={c}
+                  venue={venue}
+                  onVenue={setVenue}
+                  day={day}
+                  time={time}
+                  onOpenDate={openDate}
+                  onOpenTime={openTime}
+                />
+              )}
+            </View>
+
+            {/* Footer: Back + Next / Create Match — red primary, white Back. */}
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              {step > 0 ? <WizardButton title="Back" icon={<Ionicons name="chevron-back" size={18} color={c.text} />} onPress={() => setStep(step - 1)} style={{ flex: 1 }} /> : null}
+              {step === 0 ? (
+                <WizardButton title="Next" primary iconAfter={<Ionicons name="chevron-forward" size={18} color="#FFF" />} onPress={goFormat} style={{ flex: 1 }} />
+              ) : step === 1 ? (
+                <WizardButton title="Next" primary iconAfter={<Ionicons name="chevron-forward" size={18} color="#FFF" />} onPress={() => setStep(2)} style={{ flex: 2 }} />
+              ) : (
+                <WizardButton title={creating ? 'Creating…' : 'Create Match'} primary disabled={creating} onPress={() => void create()} style={{ flex: 2 }} />
+              )}
+            </View>
+          </>
+        )}
+      </View>
+
+      <TeamPickerSheet
+        visible={pickerFor !== null}
+        slotLabel={pickerFor === 1 ? 'Team 2' : 'Team 1'}
+        teams={savedTeams}
+        selectedName={pickerFor !== null ? slots[pickerFor].name : ''}
+        otherName={pickerFor !== null ? slots[pickerFor === 0 ? 1 : 0].name : ''}
+        draftName={draftName}
+        onDraftName={setDraftName}
+        onClose={() => setPickerFor(null)}
+        onPick={(t) => {
+          if (pickerFor === null) return;
+          setSlot(pickerFor, { name: t.name, logoUrl: t.logoUrl ?? '', colour: t.colour, players: t.players });
+          if (error) setError(null);
+          setPickerFor(null);
+        }}
+        onUseTyped={() => {
+          if (pickerFor === null) return;
+          const cur = slots[pickerFor];
+          setSlot(pickerFor, { ...cur, name: draftName.trim(), logoUrl: '', players: [] });
+          if (error) setError(null);
+          setPickerFor(null);
+        }}
+        onCreateTeam={() => {
+          setPickerFor(null);
+          router.push('/teams/new');
+        }}
+      />
+
+      <DateSheet
+        visible={dateOpen}
+        value={day}
+        view={calView}
+        onMove={moveMonth}
+        onClose={() => setDateOpen(false)}
+        onPick={(ms) => {
+          setDay(ms);
+          setDateOpen(false);
+        }}
+        onClear={() => {
+          setDay(null);
+          setDateOpen(false);
+        }}
+      />
+      <TimeSheet
+        visible={timeOpen}
+        hasValue={time != null}
+        hour={tHour}
+        minute={tMinute}
+        pm={tPm}
+        onHour={setTHour}
+        onMinute={setTMinute}
+        onPm={setTPm}
+        onClose={() => setTimeOpen(false)}
+        onPick={(t) => {
+          setTime(t);
+          setTimeOpen(false);
+        }}
+        onClear={() => {
+          setTime(null);
+          setTimeOpen(false);
+        }}
+      />
+    </Screen>
+  );
+}
+
+/** The numbered step header: done steps get a red tick, the current one is red and underlined. */
+function Stepper({ step }: { step: number }) {
+  const c = useColors();
+  const n = STEP_LABELS.length;
+  const segment = (i: number) => (
+    <View
+      key={i}
+      style={{ position: 'absolute', top: 14, left: `${(((i + 0.5) / n) * 100).toFixed(2)}%` as `${number}%`, width: `${(100 / n).toFixed(2)}%` as `${number}%`, height: 2, backgroundColor: step > i ? c.primary : c.line }}
+    />
+  );
+  return (
+    <View>
+      {STEP_LABELS.slice(0, -1).map((_, i) => segment(i))}
+      <View style={{ flexDirection: 'row' }}>
+        {STEP_LABELS.map((label, i) => {
+          const doneStep = i < step;
+          const current = i === step;
+          return (
+            <View key={label} style={{ flex: 1, alignItems: 'center' }}>
+              <View
+                style={{
+                  width: 30,
+                  height: 30,
+                  borderRadius: 15,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  backgroundColor: doneStep || current ? c.primary : c.surface2,
+                  borderWidth: doneStep || current ? 0 : 1,
+                  borderColor: c.line,
+                }}
+              >
+                {doneStep ? <Ionicons name="checkmark" size={16} color="#FFF" /> : <Text style={{ color: current ? '#FFF' : c.muted, fontWeight: '800', fontSize: 13 }}>{String(i + 1)}</Text>}
+              </View>
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ marginTop: 5, fontSize: 12.5, fontWeight: current ? '800' : '600', color: current ? c.primary : c.text }}>
+                {label}
+              </Text>
+              <View style={{ marginTop: 3, height: 3, width: 44, borderRadius: 2, backgroundColor: current ? c.primary : 'transparent' }} />
+            </View>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+/** A footer button in the design's shape: red pill (gradient) or white pill. */
+function WizardButton({
+  title,
+  primary,
+  disabled,
+  onPress,
+  icon,
+  iconAfter,
+  style,
+}: {
+  title: string;
+  primary?: boolean;
+  disabled?: boolean;
+  onPress: () => void;
+  icon?: ReactNode;
+  iconAfter?: ReactNode;
+  style?: { flex: number };
+}) {
+  const c = useColors();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityState={{ disabled: !!disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [
+        {
+          minHeight: 52,
+          borderRadius: radius.pill,
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 6,
+          paddingHorizontal: space(4),
+          backgroundColor: primary ? c.primary : c.surface,
+          borderWidth: primary ? 0 : 1,
+          borderColor: c.line,
+          opacity: disabled ? 0.5 : pressed ? 0.85 : 1,
+          shadowColor: '#000',
+          shadowOpacity: primary ? 0.16 : 0.08,
+          shadowRadius: 8,
+          shadowOffset: { width: 0, height: 4 },
+          elevation: primary ? 4 : 2,
+        },
+        style,
+      ]}
+    >
+      {primary ? <LinearGradient pointerEvents="none" colors={[c.primaryTop, c.primaryBottom]} style={[StyleSheet.absoluteFill, { borderRadius: radius.pill }]} /> : null}
+      {icon}
+      <Text style={{ color: primary ? c.onPrimary : c.text, fontSize: 15.5, fontWeight: '800' }}>{title}</Text>
+      {iconAfter}
+    </Pressable>
+  );
+}
+
+/** Step 1 — Match Details: the title and the two teams, face to face like the design. */
+function StepDetails({
+  c,
+  title,
+  onTitle,
+  slots,
+  error,
+  onPickSlot,
+  onSwap,
+}: {
+  c: Colors;
+  title: string;
+  onTitle: (v: string) => void;
+  slots: [Slot, Slot];
+  error: string | null;
+  onPickSlot: (i: 0 | 1) => void;
+  onSwap: () => void;
+}) {
+  return (
+    <View style={{ gap: space(3) }}>
+      <Card style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, paddingVertical: space(3) }}>
+        <Ionicons name="trophy" size={24} color="#D9A400" />
+        <Text style={{ fontSize: 17, fontWeight: '800', color: c.text }}>Create New Match</Text>
+      </Card>
+
+      <View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 }}>
+          <Ionicons name="pencil" size={14} color={NAVY} />
+          <Text style={{ fontSize: 13, fontWeight: '700', color: c.text }}>Match Title</Text>
+          <Text style={{ fontSize: 12, color: c.muted }}>(optional)</Text>
+        </View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderColor: c.line, backgroundColor: c.surface, borderRadius: radius.lg, paddingHorizontal: 12 }}>
+          <TextInput placeholder="Enter match title..." placeholderTextColor={c.muted} value={title} onChangeText={onTitle} maxLength={60} style={{ flex: 1, paddingVertical: 12, color: c.text, fontSize: 15 }} />
+        </View>
+      </View>
+
+      <View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+          <Ionicons name="people" size={15} color={NAVY} />
+          <Text style={{ fontSize: 13, fontWeight: '700', color: c.text }}>Select Teams</Text>
+        </View>
+        <View style={{ flexDirection: 'row', alignItems: 'stretch', gap: 8 }}>
+          <SlotCard c={c} slot={slots[0]} label="Team 1" error={!!error && !slots[0].name.trim()} onPress={() => onPickSlot(0)} />
+          <View style={{ alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+            <Text style={{ fontSize: 15, fontWeight: '900', color: c.muted }}>VS</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel="Swap teams" onPress={onSwap} style={({ pressed }) => ({ width: 32, height: 32, borderRadius: 16, borderWidth: 1, borderColor: c.line, backgroundColor: pressed ? c.surface2 : c.surface, alignItems: 'center', justifyContent: 'center' })}>
+              <Ionicons name="swap-horizontal" size={16} color={c.text} />
+            </Pressable>
+          </View>
+          <SlotCard c={c} slot={slots[1]} label="Team 2" error={!!error && !slots[1].name.trim()} onPress={() => onPickSlot(1)} />
+        </View>
+        {error ? (
+          <Text style={{ color: c.danger, fontSize: 12.5, marginTop: 6 }}>{error}</Text>
+        ) : (
+          <Text style={{ color: c.muted, fontSize: 12, marginTop: 6 }}>Teams come from My Teams — or type a new name in the picker and it is saved there.</Text>
+        )}
+      </View>
+    </View>
+  );
+}
+
+/** One side of the VS row: the team's badge and name, or an invitation to pick. */
+function SlotCard({ c, slot, label, error, onPress }: { c: Colors; slot: Slot; label: string; error: boolean; onPress: () => void }) {
+  const picked = !!slot.name.trim();
+  const src = logoImageSource(slot.logoUrl);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={picked ? `${label}: ${slot.name}. Tap to change` : `Select ${label}`}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        flex: 1,
+        alignItems: 'center',
+        gap: 6,
+        paddingVertical: space(3),
+        paddingHorizontal: space(2),
+        borderRadius: radius.lg,
+        borderWidth: 1.5,
+        borderStyle: picked ? 'solid' : 'dashed',
+        borderColor: error ? c.danger : picked ? c.line : c.muted,
+        backgroundColor: pressed ? c.surface2 : c.surface,
+      })}
+    >
+      <View style={{ width: 54, height: 54, borderRadius: 27, overflow: 'hidden', backgroundColor: picked ? slot.colour : c.surface2, alignItems: 'center', justifyContent: 'center' }}>
+        {src ? (
+          <Image source={src} style={{ width: '100%', height: '100%' }} contentFit="cover" />
+        ) : picked ? (
+          <Text style={{ color: readableOn(slot.colour), fontWeight: '900', fontSize: 17 }}>{shortName(slot.name)}</Text>
+        ) : (
+          <Ionicons name="shield-outline" size={26} color={c.muted} />
+        )}
+      </View>
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ fontSize: 14, fontWeight: '800', color: picked ? c.text : c.muted, maxWidth: '100%' }}>
+        {picked ? slot.name : 'Select Team'}
+      </Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+        <Text style={{ fontSize: 11.5, color: c.muted }}>{picked ? (slot.players.length ? `${String(slot.players.length)} players` : 'New team') : label}</Text>
+        <Ionicons name="chevron-down" size={13} color={c.muted} />
+      </View>
+    </Pressable>
+  );
+}
+
+/** The team picker: saved teams from My Teams, a typed new name, or off to create one. */
+function TeamPickerSheet({
+  visible,
+  slotLabel,
+  teams,
+  selectedName,
+  otherName,
+  draftName,
+  onDraftName,
+  onClose,
+  onPick,
+  onUseTyped,
+  onCreateTeam,
+}: {
+  visible: boolean;
+  slotLabel: string;
+  teams: StoredTeam[];
+  selectedName: string;
+  otherName: string;
+  draftName: string;
+  onDraftName: (v: string) => void;
+  onClose: () => void;
+  onPick: (t: StoredTeam) => void;
+  onUseTyped: () => void;
+  onCreateTeam: () => void;
+}) {
+  const c = useColors();
+  const typed = draftName.trim();
+  const typedClash = !!typed && typed.toLowerCase() === otherName.trim().toLowerCase();
+  return (
+    <BottomSheet visible={visible} onClose={onClose}>
+      <View style={{ gap: space(3) }}>
+        <Text style={{ fontWeight: '800', fontSize: 18, color: c.text }}>{`Choose ${slotLabel}`}</Text>
+
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderColor: typedClash ? c.danger : c.line, backgroundColor: c.surface, borderRadius: radius.lg, paddingHorizontal: 12 }}>
+            <Ionicons name="pencil" size={15} color={c.muted} />
+            <TextInput placeholder="Or type a new team name..." placeholderTextColor={c.muted} value={draftName} onChangeText={onDraftName} maxLength={40} style={{ flex: 1, paddingVertical: 11, color: c.text, fontSize: 14.5 }} />
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Use typed team name"
+            disabled={!typed || typedClash}
+            onPress={onUseTyped}
+            style={({ pressed }) => ({ paddingHorizontal: 16, paddingVertical: 12, borderRadius: radius.lg, backgroundColor: c.primary, opacity: !typed || typedClash ? 0.4 : pressed ? 0.85 : 1 })}
+          >
+            <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 14 }}>Use</Text>
+          </Pressable>
+        </View>
+        {typedClash ? <Text style={{ color: c.danger, fontSize: 12.5 }}>{otherName} is already the other team.</Text> : null}
+
+        {teams.length ? (
+          <ScrollView style={{ maxHeight: 264 }} keyboardShouldPersistTaps="handled">
+            <View style={{ gap: 8 }}>
+              {teams.map((t) => {
+                const on = selectedName.trim().toLowerCase() === t.name.toLowerCase();
+                const clash = t.name.toLowerCase() === otherName.trim().toLowerCase() && otherName.trim() !== '';
+                const src = logoImageSource(t.logoUrl);
+                return (
+                  <Pressable
+                    key={t.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={clash ? `${t.name}, already the other team` : `Use saved team ${t.name}`}
+                    accessibilityState={{ selected: on, disabled: clash }}
+                    disabled={clash}
+                    onPress={() => onPick(t)}
+                    style={({ pressed }) => ({
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 10,
+                      paddingHorizontal: 12,
+                      paddingVertical: 9,
+                      borderRadius: radius.lg,
+                      borderWidth: 1,
+                      borderColor: on ? c.primary : c.line,
+                      backgroundColor: on ? c.primarySoft : pressed ? c.surface2 : c.surface,
+                      opacity: clash ? 0.45 : 1,
+                    })}
+                  >
+                    <View style={{ width: 36, height: 36, borderRadius: 18, overflow: 'hidden', backgroundColor: t.colour, alignItems: 'center', justifyContent: 'center' }}>
+                      {src ? (
+                        <Image source={src} style={{ width: '100%', height: '100%' }} contentFit="cover" />
+                      ) : (
+                        <Text style={{ color: readableOn(t.colour), fontWeight: '800', fontSize: 12 }}>{shortName(t.name)}</Text>
+                      )}
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: 14.5, fontWeight: '700', color: c.text }} numberOfLines={1}>
+                        {t.name}
+                      </Text>
+                      <Text style={{ fontSize: 12, color: c.muted }}>{clash ? 'Already the other team' : `${String(t.players.length)} players`}</Text>
+                    </View>
+                    {on ? <Ionicons name="checkmark-circle" size={20} color={c.primary} /> : null}
+                  </Pressable>
+                );
+              })}
+            </View>
+          </ScrollView>
+        ) : (
+          <Text style={{ color: c.muted, fontSize: 13 }}>No saved teams yet — type a name above, or create a team with its players and logo.</Text>
+        )}
+
+        <Pressable accessibilityRole="button" accessibilityLabel="Create a new team instead" onPress={onCreateTeam} style={{ alignSelf: 'center', padding: 6 }}>
+          <Text style={{ color: c.primary, fontWeight: '700', fontSize: 14 }}>+ Create a new team instead</Text>
+        </Pressable>
+      </View>
+    </BottomSheet>
+  );
+}
+
+/** Step 2 — Format: one tap picks the overs. Test is parked (FAISAL's ruling). */
+function StepFormat({ c, formatIdx, onFormat }: { c: Colors; formatIdx: number; onFormat: (i: number) => void }) {
+  return (
+    <View style={{ gap: space(3) }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <Ionicons name="baseball" size={26} color={NAVY} />
+        <View>
+          <Text style={{ fontSize: 17, fontWeight: '800', color: c.text }}>Match Format</Text>
+          <Text style={{ fontSize: 12.5, color: c.muted }}>How long is the match?</Text>
+        </View>
+      </View>
+      <View style={{ gap: 8 }}>
+        {FORMATS.map((f, i) => {
+          const on = i === formatIdx;
+          return (
+            <Pressable
+              key={f.key}
+              accessibilityRole="radio"
+              accessibilityLabel={`${f.label}, ${f.sub}`}
+              accessibilityState={{ selected: on }}
+              onPress={() => onFormat(i)}
+              style={({ pressed }) => ({
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 10,
+                backgroundColor: on ? c.primarySoft : c.surface,
+                borderWidth: 1,
+                borderColor: on ? c.primary : c.line,
+                borderRadius: radius.lg,
+                paddingHorizontal: 14,
+                paddingVertical: 12,
+                opacity: pressed ? 0.85 : 1,
+              })}
+            >
+              <View style={{ width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: on ? c.primary : c.line, alignItems: 'center', justifyContent: 'center' }}>
+                {on ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: c.primary }} /> : null}
+              </View>
+              <Text style={{ flex: 1, fontSize: 16, fontWeight: on ? '800' : '700', color: c.text }}>{f.label}</Text>
+              <Text style={{ fontSize: 13, color: c.muted }}>{f.sub}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      <Text style={{ color: c.muted, fontSize: 12.5, textAlign: 'center' }}>Test matches are not in the app yet — they will come as their own format.</Text>
+    </View>
+  );
+}
+
+/** Step 3 — Venue & Time: everything optional; a future date parks the match in Future Events. */
+function StepSchedule({
+  c,
+  venue,
+  onVenue,
+  day,
+  time,
+  onOpenDate,
+  onOpenTime,
+}: {
+  c: Colors;
+  venue: string;
+  onVenue: (v: string) => void;
+  day: number | null;
+  time: string | null;
+  onOpenDate: () => void;
+  onOpenTime: () => void;
+}) {
+  const row = (icon: keyof typeof Ionicons.glyphMap, label: string, value: string, set: boolean, onPress: () => void) => (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+        backgroundColor: pressed ? c.surface2 : c.surface,
+        borderWidth: 1,
+        borderColor: c.line,
+        borderRadius: radius.lg,
+        paddingHorizontal: 14,
+        paddingVertical: 13,
+      })}
+    >
+      <View style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: '#E8EEF7', alignItems: 'center', justifyContent: 'center' }}>
+        <Ionicons name={icon} size={19} color={NAVY} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={{ fontSize: 14.5, fontWeight: '700', color: c.text }}>{label}</Text>
+        <Text style={{ fontSize: 13, color: set ? c.text : c.muted }}>{value}</Text>
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={c.muted} />
+    </Pressable>
+  );
+
+  return (
+    <View style={{ gap: space(3) }}>
+      <View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, borderRadius: radius.lg, paddingHorizontal: 14, paddingVertical: 6 }}>
+          <View style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: '#E8EEF7', alignItems: 'center', justifyContent: 'center' }}>
+            <Ionicons name="location" size={19} color={NAVY} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontSize: 14.5, fontWeight: '700', color: c.text }}>Venue</Text>
+            <TextInput placeholder="Enter venue name..." placeholderTextColor={c.muted} value={venue} onChangeText={onVenue} maxLength={60} style={{ paddingVertical: 5, color: c.text, fontSize: 13.5 }} />
+          </View>
+        </View>
+      </View>
+
+      {row('calendar', 'Match Date', day != null ? dayText(day) : 'Select date', day != null, onOpenDate)}
+      {row('time', 'Match Time', time ? time12(time) : 'Select time', time != null, onOpenTime)}
+
+      <View style={{ flexDirection: 'row', gap: 10, backgroundColor: '#E8EEF7', borderRadius: radius.lg, padding: space(3) }}>
+        <Ionicons name="calendar-outline" size={22} color={NAVY} />
+        <Text style={{ flex: 1, fontSize: 12.5, color: c.text, lineHeight: 18 }}>
+          All optional. Leave them empty to play right away — or pick a future date and the match waits in Future Events until you start it. Starting it makes it live with that day&apos;s date.
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+
+/** A one-month calendar in a sheet: tap a day to pick it. Past days cannot be picked. */
+function DateSheet({
+  visible,
+  value,
+  view,
+  onMove,
+  onClose,
+  onPick,
+  onClear,
+}: {
+  visible: boolean;
+  value: number | null;
+  view: { y: number; m: number; today: number };
+  onMove: (delta: number) => void;
+  onClose: () => void;
+  onPick: (ms: number) => void;
+  onClear: () => void;
+}) {
+  const c = useColors();
+  const today = view.today;
+  const first = new Date(view.y, view.m, 1);
+  const offset = (first.getDay() + 6) % 7; // Monday-first
+  const daysInMonth = new Date(view.y, view.m + 1, 0).getDate();
+  const cells: (number | null)[] = [...Array<null>(offset).fill(null), ...Array.from({ length: daysInMonth }, (_, i) => i + 1)];
+  while (cells.length % 7 !== 0) cells.push(null);
+  const canPrev = view.y > new Date().getFullYear() || (view.y === new Date().getFullYear() && view.m > new Date().getMonth());
+  const move = onMove;
+
+  return (
+    <BottomSheet visible={visible} onClose={onClose}>
+      <View style={{ gap: space(3) }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Previous month" disabled={!canPrev} onPress={() => move(-1)} hitSlop={8} style={{ padding: 4, opacity: canPrev ? 1 : 0.3 }}>
+            <Ionicons name="chevron-back" size={22} color={c.text} />
+          </Pressable>
+          <Text style={{ flex: 1, textAlign: 'center', fontWeight: '800', fontSize: 16.5, color: c.text }}>{first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="Next month" onPress={() => move(1)} hitSlop={8} style={{ padding: 4 }}>
+            <Ionicons name="chevron-forward" size={22} color={c.text} />
+          </Pressable>
+        </View>
+
+        <View style={{ flexDirection: 'row' }}>
+          {WEEKDAYS.map((w, i) => (
+            <Text key={i} style={{ flex: 1, textAlign: 'center', fontSize: 11.5, fontWeight: '700', color: c.muted }}>
+              {w}
             </Text>
+          ))}
+        </View>
+        {Array.from({ length: cells.length / 7 }, (_, r) => (
+          <View key={r} style={{ flexDirection: 'row' }}>
+            {cells.slice(r * 7, r * 7 + 7).map((d, i) => {
+              if (d === null) return <View key={i} style={{ flex: 1, height: 40 }} />;
+              const ms = new Date(view.y, view.m, d).getTime();
+              const selected = value === ms;
+              const past = ms < today;
+              return (
+                <Pressable
+                  key={i}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${String(d)} ${first.toLocaleDateString(undefined, { month: 'long' })}`}
+                  accessibilityState={{ selected, disabled: past }}
+                  disabled={past}
+                  onPress={() => onPick(ms)}
+                  style={{ flex: 1, height: 40, alignItems: 'center', justifyContent: 'center' }}
+                >
+                  <View style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: selected ? c.primary : 'transparent', borderWidth: ms === today && !selected ? 1.5 : 0, borderColor: c.primary }}>
+                    <Text style={{ fontSize: 14, fontWeight: selected ? '800' : '600', color: selected ? '#FFF' : past ? c.line : c.text }}>{String(d)}</Text>
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
+        ))}
+
+        {value != null ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="Clear date" onPress={onClear} style={{ alignSelf: 'center', padding: 4 }}>
+            <Text style={{ color: c.danger, fontWeight: '700', fontSize: 13.5 }}>Clear date</Text>
           </Pressable>
         ) : null}
-        {/* The team as it will look: its badge in its colour. */}
-        <View style={{ alignItems: 'center', gap: 8, paddingVertical: space(2) }}>
-          <View style={{ width: 92, height: 92, borderRadius: 46, overflow: 'hidden', backgroundColor: colours[i], alignItems: 'center', justifyContent: 'center', borderWidth: 4, borderColor: c.surface, shadowColor: '#000', shadowOpacity: 0.16, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 4 }}>
-            {logo ? <Image source={{ uri: logo }} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : <Text style={{ color: readableOn(colours[i]), fontWeight: '900', fontSize: 28, letterSpacing: 1 }}>{shortName(shown)}</Text>}
+      </View>
+    </BottomSheet>
+  );
+}
+
+/** A simple time picker in a sheet: hour chips, quarter-hour minutes, AM/PM. */
+function TimeSheet({
+  visible,
+  hasValue,
+  hour,
+  minute,
+  pm,
+  onHour,
+  onMinute,
+  onPm,
+  onClose,
+  onPick,
+  onClear,
+}: {
+  visible: boolean;
+  hasValue: boolean;
+  hour: number;
+  minute: number;
+  pm: boolean;
+  onHour: (h: number) => void;
+  onMinute: (m: number) => void;
+  onPm: (pm: boolean) => void;
+  onClose: () => void;
+  onPick: (t: string) => void;
+  onClear: () => void;
+}) {
+  const c = useColors();
+  const setHour = onHour;
+  const setMinute = onMinute;
+  const setPm = onPm;
+
+  const chip = (label: string, on: boolean, onPress: () => void, flex = 1) => (
+    <Pressable
+      key={label}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected: on }}
+      onPress={onPress}
+      style={({ pressed }) => ({ flex, alignItems: 'center', paddingVertical: 9, borderRadius: radius.md, backgroundColor: on ? c.primary : pressed ? c.surface2 : c.surface, borderWidth: 1, borderColor: on ? c.primary : c.line })}
+    >
+      <Text style={{ fontSize: 14, fontWeight: '800', color: on ? '#FFF' : c.text }}>{label}</Text>
+    </Pressable>
+  );
+
+  const confirm = () => {
+    const h24 = pm ? (hour % 12) + 12 : hour % 12;
+    onPick(`${String(h24).padStart(2, '0')}:${String(minute).padStart(2, '0')}`);
+  };
+
+  return (
+    <BottomSheet visible={visible} onClose={onClose}>
+      <View style={{ gap: space(3) }}>
+        <Text style={{ fontWeight: '800', fontSize: 18, color: c.text, textAlign: 'center' }}>
+          {`${String(hour)}:${String(minute).padStart(2, '0')} ${pm ? 'PM' : 'AM'}`}
+        </Text>
+        <View style={{ gap: 8 }}>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            {[1, 2, 3, 4, 5, 6].map((h) => chip(String(h), hour === h, () => setHour(h)))}
           </View>
-          <Text style={{ fontWeight: '800', fontSize: 20 }} numberOfLines={1}>
-            {shown}
-          </Text>
-          {/* Logos come from the gallery only — there is no link field anywhere. */}
-          <Pressable accessibilityRole="button" accessibilityLabel={`Choose logo for ${shown} from gallery`} onPress={() => void pickLogo()} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: pressed ? c.surface2 : c.surface, borderWidth: 1, borderColor: c.line })}>
-            <Ionicons name="image-outline" size={16} color={c.primary} />
-            <Text style={{ fontWeight: '600', fontSize: 13 }}>{logo ? 'Change logo from gallery' : 'Choose logo from gallery'}</Text>
-          </Pressable>
-          {logo ? (
-            <Pressable accessibilityRole="button" accessibilityLabel={`Remove logo for ${shown}`} onPress={() => setLogos((all) => all.map((v, k) => (k === i ? '' : v)))} hitSlop={8}>
-              <Text style={{ color: c.danger, fontWeight: '700', fontSize: 13 }}>Remove logo</Text>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            {[7, 8, 9, 10, 11, 12].map((h) => chip(String(h), hour === h, () => setHour(h)))}
+          </View>
+        </View>
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          {[0, 15, 30, 45].map((m) => chip(`:${String(m).padStart(2, '0')}`, minute === m, () => setMinute(m)))}
+          <View style={{ flex: 2, flexDirection: 'row', gap: 8 }}>
+            {chip('AM', !pm, () => setPm(false))}
+            {chip('PM', pm, () => setPm(true))}
+          </View>
+        </View>
+        <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+          {hasValue ? (
+            <Pressable accessibilityRole="button" accessibilityLabel="Clear time" onPress={onClear} style={{ padding: 8 }}>
+              <Text style={{ color: c.danger, fontWeight: '700', fontSize: 13.5 }}>Clear</Text>
             </Pressable>
+          ) : null}
+          <WizardButton title="Set Time" primary onPress={confirm} style={{ flex: 1 }} />
+        </View>
+      </View>
+    </BottomSheet>
+  );
+}
+
+/**
+ * The success screen (FAISAL's design, at the app's 390dp width): green tick,
+ * both teams face to face, the format / venue / date / time, and the REAL match
+ * code with copy + QR. Buttons as he ruled: Create Another on the LEFT in white,
+ * Start Now on the RIGHT in red.
+ */
+function SuccessView({
+  c,
+  m,
+  formatLabel,
+  copied,
+  onCopy,
+  onCreateAnother,
+  onStartNow,
+}: {
+  c: Colors;
+  m: StoredMatch;
+  formatLabel: string;
+  copied: boolean;
+  onCopy: () => void;
+  onCreateAnother: () => void;
+  onStartNow: () => void;
+}) {
+  const teamBlock = (i: 0 | 1) => {
+    const t = m.setup.teams[i];
+    const colour = m.teamColours[i];
+    const src = logoImageSource(t.logoUrl);
+    return (
+      <View style={{ flex: 1, alignItems: 'center', gap: 6 }}>
+        <View style={{ width: 60, height: 60, borderRadius: 30, overflow: 'hidden', backgroundColor: colour, alignItems: 'center', justifyContent: 'center' }}>
+          {src ? (
+            <Image source={src} style={{ width: '100%', height: '100%' }} contentFit="cover" />
           ) : (
-            <Text style={{ color: c.muted, fontSize: 12 }}>Optional — shows on the score bar and the live stream.</Text>
+            <Text style={{ color: readableOn(colour), fontWeight: '900', fontSize: 18 }}>{t.short}</Text>
           )}
         </View>
-        <Card style={{ gap: space(1) }}>
-          {savedTeams.length ? (
-            <View style={{ marginBottom: space(2) }}>
-              <Label>Saved teams — tap one to use its players, or type a new team below</Label>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                {savedTeams.map((t) => {
-                  const on = (names[i] ?? '').trim().toLowerCase() === t.name.toLowerCase();
-                  return (
-                    <Pressable
-                      key={t.id}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Use saved team ${t.name}`}
-                      onPress={() => {
-                        const fill = prefillFromTeam(t);
-                        setNames((all) => all.map((v, k) => (k === i ? fill.name : v)));
-                        setPlayers((all) => all.map((v, k) => (k === i ? fill.playersText : v)));
-                        setLogos((all) => all.map((v, k) => (k === i ? fill.logoUrl : v)));
-                        setColours((cur) => (i === 0 ? [fill.colour, cur[1]] : [cur[0], fill.colour]));
-                      }}
-                      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.pill, borderWidth: 1, borderColor: on ? c.primary : c.line, backgroundColor: on ? c.primarySoft : pressed ? c.surface2 : c.surface })}
-                    >
-                      <View style={{ width: 22, height: 22, borderRadius: 11, overflow: 'hidden', backgroundColor: t.colour, alignItems: 'center', justifyContent: 'center' }}>
-                        {t.logoUrl ? (
-                          <Image source={{ uri: t.logoUrl }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
-                        ) : (
-                          <Text style={{ color: readableOn(t.colour), fontWeight: '800', fontSize: 9 }}>{t.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? '').join('')}</Text>
-                        )}
-                      </View>
-                      <Text style={{ fontWeight: on ? '800' : '600', fontSize: 13, color: on ? c.primary : c.text }}>{t.name}</Text>
-                      <Text style={{ color: c.muted, fontSize: 12 }}>{`${String(t.players.length)} players`}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-          ) : null}
-          <Field
-            label="Team name"
-            placeholder={i === 0 ? 'e.g. Gurmani Lions' : 'e.g. City Strikers'}
-            value={names[i]}
-            onChangeText={(t) => setNames((all) => all.map((v, k) => (k === i ? t : v)))}
-            error={tried && i === 1 ? errors.team : undefined}
-          />
-          <Label>Colour</Label>
-          <ColorPicker value={colours[i]} presets={TEAM_COLOURS} onChange={(col) => setColours((cur) => (i === 0 ? [col, cur[1]] : [cur[0], col]))} />
-        </Card>
-        <Card style={{ gap: space(2) }}>
-          <Pressable accessibilityRole="button" accessibilityLabel={`Players for team ${i + 1}`} onPress={() => setShowPlayers((s) => (i === 0 ? [!s[0], s[1]] : [s[0], !s[1]]))} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            <Ionicons name="people" size={20} color={c.primary} />
-            <View style={{ flex: 1 }}>
-              <Text style={{ fontWeight: '700' }}>Players</Text>
-              <Text style={{ color: c.muted, fontSize: 12 }}>{lineCount(i) ? `${String(lineCount(i))} added` : 'Optional: Player 1, 2… if left empty'}</Text>
-            </View>
-            <Ionicons name={showPlayers[i] ? 'chevron-up' : 'chevron-down'} size={20} color={c.muted} />
-          </Pressable>
-          {showPlayers[i] ? (
-            <Field
-              label="One name per line"
-              placeholder={'Moosa\nAli\nUsman'}
-              multiline
-              style={{ minHeight: 120, paddingTop: 12, textAlignVertical: 'top' }}
-              value={players[i]}
-              onChangeText={(t) => setPlayers((all) => all.map((v, k) => (k === i ? t : v)))}
-              error={tried ? errors.players[i] : undefined}
-            />
-          ) : null}
-        </Card>
+        <Text numberOfLines={2} style={{ fontSize: 13.5, fontWeight: '700', color: c.text, textAlign: 'center' }}>
+          {t.name}
+        </Text>
       </View>
     );
   };
 
-  const teamName = (i: 0 | 1) => names[i]?.trim() || (i === 0 ? 'Team A' : 'Team B');
-  const STEPS = ['Team 1', 'Team 2', 'Match', 'Play', 'Toss', 'Design'];
-  const LAST = STEPS.length - 1;
-  const next = () => {
-    if ((step === 0 && errors.players[0]) || (step === 1 && (errors.team || errors.players[1])) || (step === 2 && errors.overs) || (step === 4 && !tossDone)) {
-      setTried(true);
-      return;
-    }
-    setTried(false);
-    if (step < LAST) setStep(step + 1);
-    else void start();
-  };
-  const OVERS = ['5', '6', '8', '10', '12', '15', '20', '30', '40', '50'];
+  const infoRow = (icon: keyof typeof Ionicons.glyphMap, label: string, value: string) => (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+      <Ionicons name={icon} size={17} color="#D9A400" />
+      <Text style={{ width: 58, fontSize: 13.5, fontWeight: '700', color: c.text }}>{label}</Text>
+      <Text style={{ fontSize: 13.5, color: c.muted }}>:</Text>
+      <Text style={{ flex: 1, fontSize: 13.5, fontWeight: '600', color: c.text }} numberOfLines={1}>
+        {value}
+      </Text>
+    </View>
+  );
 
   return (
-    <View style={{ flex: 1 }}>
-      {/* A fresh page per step, so each one opens at its top. */}
-      <Screen key={step} scroll={step !== 5}>
-        <View style={{ flexDirection: 'row', gap: 6, marginBottom: space(2) }}>
-          {STEPS.map((label, k) => (
-            <Pressable key={label} accessibilityLabel={label} onPress={() => k < step && setStep(k)} style={{ flex: 1 }}>
-              <View style={{ height: 5, borderRadius: 3, backgroundColor: k <= step ? c.primary : c.line }} />
-            </Pressable>
-          ))}
+    <View style={{ flex: 1, marginTop: space(4) }}>
+      <View style={{ alignItems: 'center' }}>
+        <View style={{ width: 74, height: 74, borderRadius: 37, backgroundColor: '#22A447', alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 10, shadowOffset: { width: 0, height: 5 }, elevation: 5 }}>
+          <Ionicons name="checkmark" size={42} color="#FFF" />
         </View>
-        <Text style={{ color: c.muted, fontSize: 12, fontWeight: '700', marginBottom: space(4) }}>
-          STEP {step + 1} OF {STEPS.length} · {STEPS[step]?.toUpperCase()}
+        <Text style={{ marginTop: space(3), fontSize: 26, fontWeight: '900', color: NAVY, textAlign: 'center', lineHeight: 32 }}>
+          Match Created{'\n'}Successfully!
         </Text>
-
-        {step === 0 ? teamStep(0) : null}
-        {step === 1 ? teamStep(1) : null}
-
-        {step === 2 ? (
-          <View style={{ gap: space(2) }}>
-            <Group title="Overs">
-              <View style={{ padding: space(4), gap: space(3) }}>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                  {OVERS.map((o) => {
-                    const on = overs === o;
-                    return (
-                      <Pressable accessibilityRole="button" accessibilityLabel={`${o} overs`} key={o} onPress={() => setOvers(o)} style={{ width: 52, height: 46, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: on ? c.primary : c.surface2 }}>
-                        <Text style={{ color: on ? c.onPrimary : c.text, fontWeight: '800', fontSize: 16 }}>{o}</Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-                <Field label="Other" keyboardType="number-pad" value={OVERS.includes(overs) ? '' : overs} placeholder="Type overs" onChangeText={(t) => setOvers(t.replace(/[^\d]/g, ''))} error={tried ? errors.overs : undefined} />
-              </View>
-            </Group>
-          </View>
-        ) : null}
-
-        {step === 3 ? (
-          <View style={{ gap: space(2) }}>
-            <Group title="How will you play?" footer={phones !== 'one' ? 'You get a code. On the other phone: Home → Join → the code or the QR.' : undefined}>
-              {(
-                [
-                  ['one', 'phone-portrait-outline', 'One phone', 'Films and scores'],
-                  ['both', 'videocam-outline', 'Two phones: this one films', 'The other scores'],
-                  ['score', 'create-outline', 'Two phones: this one scores', 'The other films, on your account'],
-                ] as const
-              ).map(([v, icon, label, sub], k) => (
-                <Row key={v} first={k === 0} icon={icon} colour={phones === v ? c.primary : '#8A8A93'} title={label} sub={sub} onPress={() => setPhones(v)} right={<Ionicons name={phones === v ? 'radio-button-on' : 'radio-button-off'} size={22} color={phones === v ? c.primary : c.muted} />} />
-              ))}
-            </Group>
-            <Group title="Who can follow" footer={isPublic ? 'Every app user sees this match in Matches → Everyone: the live score, and the YouTube / Facebook link when you go live.' : 'Only people you send the link or code to.'}>
-              <Row first icon="globe-outline" colour="#1E7A4C" title="Show to everyone" right={<RowToggle value={isPublic} onChange={setIsPublic} />} />
-            </Group>
-          </View>
-        ) : null}
-
-        {step === 4 ? (
-          <View style={{ gap: space(4) }}>
-            {!tossDone ? (
-              <>
-                <Pressable accessibilityRole="button" accessibilityLabel="Toss the coin" onPress={() => setTossOpen(true)} style={({ pressed }) => ({ alignItems: 'center', gap: 10, paddingVertical: space(5), transform: [{ scale: pressed ? 0.97 : 1 }] })}>
-                  <LinearGradient colors={['#FFE08A', '#F2B705', '#B8860B']} start={{ x: 0.2, y: 0 }} end={{ x: 0.8, y: 1 }} style={{ width: 132, height: 132, borderRadius: 66, alignItems: 'center', justifyContent: 'center', borderWidth: 5, borderColor: '#FFF3C4', shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 10, shadowOffset: { width: 0, height: 6 }, elevation: 5 }}>
-                    <Text style={{ color: '#7A5A00', fontWeight: '900', fontSize: 30 }}>TOSS</Text>
-                  </LinearGradient>
-                  <Text style={{ fontWeight: '800', fontSize: 18 }}>Tap to toss</Text>
-                  <Text style={{ color: c.muted, fontSize: 13 }}>The winner then picks bat or bowl</Text>
-                </Pressable>
-                {manualToss === 'off' ? (
-                  <Pressable accessibilityRole="button" accessibilityLabel="Set toss manually" onPress={() => setManualToss('winner')} style={{ alignSelf: 'center', padding: 8 }}>
-                    <Text style={{ color: c.primary, fontWeight: '700' }}>Toss done on the ground? Set it</Text>
-                  </Pressable>
-                ) : (
-                  <Card style={{ gap: space(3) }}>
-                    <Label>{manualToss === 'winner' ? 'Who won the toss?' : `${teamName(tossWinner)} chose to`}</Label>
-                    <View style={{ flexDirection: 'row', gap: space(3) }}>
-                      {manualToss === 'winner'
-                        ? ([0, 1] as const).map((i) => (
-                            <Pressable accessibilityRole="button" accessibilityLabel={`Toss winner: ${teamName(i)}`} key={i} onPress={() => { setTossWinner(i); setManualToss('choice'); }} style={({ pressed }) => ({ flex: 1, alignItems: 'center', gap: 8, padding: space(4), borderRadius: radius.lg, borderWidth: 1, borderColor: c.line, backgroundColor: pressed ? c.surface2 : c.surface })}>
-                              <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: colours[i], alignItems: 'center', justifyContent: 'center' }}>
-                                <Text style={{ color: readableOn(colours[i]), fontWeight: '900' }}>{shortName(teamName(i))}</Text>
-                              </View>
-                              <Text style={{ fontWeight: '700' }} numberOfLines={1}>
-                                {teamName(i)}
-                              </Text>
-                            </Pressable>
-                          ))
-                        : (['bat', 'bowl'] as const).map((v) => (
-                            <Pressable accessibilityRole="button" accessibilityLabel={v === 'bat' ? 'Bat first' : 'Bowl first'} key={v} onPress={() => { setTossChose(v); setTossDone(true); setManualToss('off'); }} style={({ pressed }) => ({ flex: 1, alignItems: 'center', gap: 6, paddingVertical: space(4), borderRadius: radius.lg, borderWidth: 2, borderColor: colours[tossWinner], backgroundColor: pressed ? c.surface2 : c.surface })}>
-                              <Ionicons name={v === 'bat' ? 'baseball' : 'ellipse'} size={22} color={colours[tossWinner]} />
-                              <Text style={{ fontWeight: '800' }}>{v === 'bat' ? 'Bat' : 'Bowl'}</Text>
-                            </Pressable>
-                          ))}
-                    </View>
-                  </Card>
-                )}
-                {tried ? <Text style={{ color: c.danger, textAlign: 'center', fontWeight: '600' }}>Do the toss first.</Text> : null}
-              </>
-            ) : (
-              <>
-                <LinearGradient colors={[colours[tossWinner], colours[tossWinner]]} style={{ borderRadius: radius.lg, padding: space(5), alignItems: 'center', gap: 6 }}>
-                  <Text style={{ color: readableOn(colours[tossWinner]), opacity: 0.85, fontWeight: '800', fontSize: 12, letterSpacing: 2 }}>TOSS</Text>
-                  <Text style={{ color: readableOn(colours[tossWinner]), fontWeight: '900', fontSize: 22, textAlign: 'center' }}>
-                    {teamName(tossWinner)} won and chose to {tossChose === 'bat' ? 'bat' : 'bowl'}
-                  </Text>
-                </LinearGradient>
-                <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                  <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: colours[battingFirst] }} />
-                  <Text style={{ flex: 1, fontWeight: '700' }}>{teamName(battingFirst)} bat first</Text>
-                  <Pressable accessibilityRole="button" accessibilityLabel="Toss again" onPress={() => { setTossDone(false); setManualToss('off'); }} hitSlop={8}>
-                    <Text style={{ color: c.primary, fontWeight: '700' }}>Toss again</Text>
-                  </Pressable>
-                </Card>
-              </>
-            )}
-          </View>
-        ) : null}
-
-        {step === 5 ? (
-          <View style={{ flex: 1 }}>
-            <DesignPicker designId={designId} onChange={setDesignId} names={[teamName(0), teamName(1)]} shorts={[shortName(teamName(0)), shortName(teamName(1))]} colours={colours} />
-          </View>
-        ) : null}
-
-        {step === 5 ? null : <View style={{ height: 110 }} />}
-      </Screen>
-
-      {/* Sticky footer: back and next / start */}
-      <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: space(5), paddingTop: space(3), paddingBottom: space(6), backgroundColor: c.surface, borderTopWidth: 1, borderTopColor: c.line, flexDirection: 'row', gap: space(3) }}>
-        {step > 0 ? (
-          <View style={{ flex: 1 }}>
-            <Button title="Back" tone="secondary" onPress={() => setStep(step - 1)} />
-          </View>
-        ) : null}
-        <View style={{ flex: 2 }}>
-          <Button title={step < LAST ? 'Next' : 'Start match'} onPress={next} />
-        </View>
+        <Text style={{ marginTop: 4, fontSize: 13.5, color: c.muted }}>Your match is ready to start.</Text>
       </View>
 
-      <TossCoin
-        open={tossOpen}
-        names={[teamName(0), teamName(1)]}
-        colours={colours}
-        onClose={() => setTossOpen(false)}
-        onDone={(w, chose) => {
-          setTossWinner(w);
-          setTossChose(chose);
-          setTossDone(true);
-          setTossOpen(false);
-        }}
-      />
+      <View style={{ flexDirection: 'row', alignItems: 'flex-start', marginTop: space(4), paddingHorizontal: space(2) }}>
+        {teamBlock(0)}
+        <Text style={{ fontSize: 15, fontWeight: '900', color: c.muted, marginTop: 20 }}>VS</Text>
+        {teamBlock(1)}
+      </View>
+
+      <View style={{ gap: 9, marginTop: space(4), paddingHorizontal: space(2) }}>
+        {infoRow('trophy', 'Format', `${formatLabel} · ${String(m.setup.overs)} overs`)}
+        {infoRow('location', 'Venue', m.venue ?? 'Not set')}
+        {infoRow('calendar', 'Date', m.scheduledDay != null ? dayText(m.scheduledDay) : 'Today')}
+        {infoRow('time', 'Time', m.scheduledTime ? time12(m.scheduledTime) : 'Not set')}
+      </View>
+
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(3), marginTop: space(4), backgroundColor: c.surface2, borderRadius: radius.lg, padding: space(3) }}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontSize: 12, color: c.muted, fontWeight: '600' }}>Match Code</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Text style={{ fontSize: 23, fontWeight: '900', color: NAVY, letterSpacing: 2 }}>{m.liveCode}</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel={copied ? 'Code copied' : 'Copy match code'} onPress={onCopy} hitSlop={8} style={({ pressed }) => ({ width: 30, height: 30, borderRadius: 15, backgroundColor: pressed ? c.line : c.surface, alignItems: 'center', justifyContent: 'center' })}>
+              <Ionicons name={copied ? 'checkmark' : 'copy-outline'} size={16} color={copied ? '#22A447' : c.text} />
+            </Pressable>
+          </View>
+          <Text style={{ fontSize: 11.5, color: c.muted }}>{copied ? 'Copied — send it to your scorer.' : 'Share it, or let them scan the QR.'}</Text>
+        </View>
+        <QrCode value={liveUrl(m.liveCode)} size={92} />
+      </View>
+
+      <View style={{ flex: 1 }} />
+
+      {/* FAISAL's ruling: Start Now on the RIGHT, highlighted; Create Another on the LEFT, plain. */}
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        <WizardButton title="Create Another" onPress={onCreateAnother} style={{ flex: 1 }} />
+        <WizardButton title="Start Now" primary iconAfter={<Ionicons name="chevron-forward" size={18} color="#FFF" />} onPress={onStartNow} style={{ flex: 1 }} />
+      </View>
     </View>
   );
 }
