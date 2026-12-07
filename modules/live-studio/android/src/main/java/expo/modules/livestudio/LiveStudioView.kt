@@ -15,6 +15,9 @@ import android.view.SurfaceHolder
 import android.view.animation.LinearInterpolator
 import com.pedro.common.ConnectChecker
 import com.pedro.encoder.input.gl.render.filters.BrightnessFilterRender
+import com.pedro.encoder.input.gl.render.filters.ContrastFilterRender
+import com.pedro.encoder.input.gl.render.filters.ExposureFilterRender
+import com.pedro.encoder.input.gl.render.filters.TemperatureFilterRender
 import com.pedro.encoder.input.gl.render.filters.`object`.ImageObjectFilterRender
 import com.pedro.encoder.input.gl.render.filters.`object`.SurfaceFilterRender
 import com.pedro.encoder.input.video.CameraHelper
@@ -41,6 +44,7 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   private val onStatus by EventDispatcher<Map<String, Any?>>()
   private val onZoom by EventDispatcher<Map<String, Any?>>()
   private val onExposure by EventDispatcher<Map<String, Any?>>()
+  private val onFocusTap by EventDispatcher<Map<String, Any?>>()
   private val onRecord by EventDispatcher<Map<String, Any?>>()
 
   private val onReplay by EventDispatcher<Map<String, Any?>>()
@@ -81,6 +85,17 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     }
   }
 
+  /*
+   * The clean recording rides alongside the main one (see CleanRecorder): the camera's
+   * single record-controller slot holds a tee that feeds the main recording as before
+   * and the clean one beside it, and a tap filter at the bottom of the GL chain feeds
+   * the clean encoder the camera's own graded picture. Its events go to the app as
+   * onRecord with kind "clean", so its pieces are booked in parallel with the main ones.
+   */
+  private val cleanRecorder = CleanRecorder()
+  private val teeRecorder = TeeRecordController(cleanRecorder)
+  private var tapFilter: CleanTapFilter? = null
+
   private fun startRecording() {
     if (!recordOn || camera.isRecording || !camera.isOnPreview) return
     // After a piece closed while not live, the library had shut the encoders: prepare them again.
@@ -92,10 +107,23 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
       val dir = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir
       dir.mkdirs()
       val path = java.io.File(dir, "match-${System.currentTimeMillis()}.mp4").absolutePath
+      // The clean twin of this piece matches it: same size, frame rate and bitrate
+      // class as the recording the camera was actually prepared with (see
+      // prepareVideo) — the achieved rate, which may be a fallback below the ask.
+      cleanRecorder.configure(size.first, size.second, preparedFps, if (size.first >= 1920) 4_500_000 else 2_500_000, CameraHelper.getCameraOrientation(context))
       camera.startRecord(path, recordListener)
       recordPath = path
       recordStart = System.currentTimeMillis()
       onRecord(mapOf("state" to "started", "path" to path, "at" to recordStart.toDouble()))
+      // The tee started the clean piece inside startRecord; report it (or its
+      // failure) so the app books the clean piece alongside this one.
+      val cleanPath = cleanRecorder.currentPath()
+      if (cleanPath != null) {
+        onRecord(mapOf("state" to "started", "kind" to "clean", "path" to cleanPath, "at" to recordStart.toDouble()))
+      }
+      cleanRecorder.takeStartFailure()?.let { message ->
+        onRecord(mapOf("state" to "failed", "kind" to "clean", "path" to "", "at" to System.currentTimeMillis().toDouble(), "message" to message))
+      }
     } catch (e: Exception) {
       onRecord(mapOf("state" to "failed", "path" to "", "at" to System.currentTimeMillis().toDouble(), "message" to (e.message ?: "")))
     }
@@ -218,26 +246,36 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   }
   private var replayBusy = false
 
-  /** The replay window with every ad interval cut out. An interval still open when the replay
-   *  is cut counts as running to the end of the window. */
-  private fun withoutAds(start: Long, end: Long): List<Pair<Long, Long>> {
-    var out = listOf(Pair(start, end))
-    val intervals = synchronized(adIntervals) { adIntervals.toList() } +
-      (if (adIntervalStart > 0) listOf(Pair(adIntervalStart, end)) else emptyList())
-    for ((a, b) in intervals.sortedBy { it.first }) {
-      val next = ArrayList<Pair<Long, Long>>()
-      for ((s, e) in out) {
-        if (b <= s || a >= e) {
-          next.add(Pair(s, e))
-          continue
-        }
-        if (a > s) next.add(Pair(s, a))
-        if (b < e) next.add(Pair(b, e))
+  /**
+   * The replay window as cut ranges, chosen span by span: wherever a clean piece
+   * covers the window its file is used — the camera-only recording holds the action
+   * itself, even for the seconds an ad covered the live picture — and wherever it
+   * does not (no clean recording, or a span it failed on), the main piece covering
+   * that span is used, exactly as replays were cut before the clean recording
+   * existed. Returns (path, [from, to] offsets into that file) in window order.
+   */
+  private fun sourceParts(start: Long, end: Long, clean: List<Triple<String, Long, Long>>, mainPieces: List<Triple<String, Long, Long>>): List<Pair<String, List<Pair<Long, Long>>>> {
+    val starts = HashMap<String, Long>()
+    for (p in clean + mainPieces) starts.putIfAbsent(p.first, p.second)
+    val byPath = LinkedHashMap<String, MutableList<Pair<Long, Long>>>()
+    var t = start
+    while (t < end) {
+      val piece = clean.firstOrNull { t >= it.second && t < it.third }
+        ?: mainPieces.firstOrNull { t >= it.second && t < it.third }
+      if (piece == null) {
+        // A gap in both recordings: jump to the next piece that starts, or give up.
+        val next = (clean + mainPieces).map { it.second }.filter { it > t }.minOrNull() ?: break
+        t = next
+        continue
       }
-      out = next
-      if (out.isEmpty()) break
+      val to = minOf(end, piece.third)
+      if (to - t > 300) {
+        val base = starts[piece.first] ?: piece.second
+        byPath.getOrPut(piece.first) { ArrayList() }.add(Pair(t - base, to - base))
+      }
+      t = to
     }
-    return out.filter { it.second - it.first > 300 }
+    return byPath.map { (path, ranges) -> Pair(path, ranges.toList()) }
   }
 
   private fun cutAndPlay(seconds: Int, generation: Int) {
@@ -245,20 +283,9 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
       val piece = lastPiece ?: throw IllegalStateException("no recording")
       val end = if (replayEndAt in (piece.second - 60_000)..piece.third) replayEndAt - 400 else piece.third
       val start = end - seconds * 1000L
-      // An ad showing live is baked into the recording, so the replay is cut around it;
-      // if the whole moment was an ad, fail cleanly instead of showing one.
-      val clean = withoutAds(start, end)
-      if (clean.isEmpty()) throw IllegalStateException("That moment was covered by a sponsor ad")
-      val parts = ArrayList<Pair<String, List<Pair<Long, Long>>>>()
-      for (p in listOfNotNull(previousPiece, piece)) {
-        val ranges = ArrayList<Pair<Long, Long>>()
-        for ((cs, ce) in clean) {
-          val a = maxOf(cs, p.second)
-          val b = minOf(ce, p.third)
-          if (b - a > 300) ranges.add(Pair(a - p.second, b - p.second))
-        }
-        if (ranges.isNotEmpty()) parts.add(Pair(p.first, ranges))
-      }
+      // The clean pieces of the same span: the replay is cut from them wherever
+      // they reach, so a moment an ad covered live replays as the action itself.
+      val parts = sourceParts(start, end, cleanRecorder.closedPieces(2500), listOfNotNull(previousPiece, piece))
       if (parts.isEmpty()) throw IllegalStateException("nothing recorded for that moment")
       val out = java.io.File(context.cacheDir, "replay-${System.currentTimeMillis()}.mp4").absolutePath
       Highlights.makeMany(parts, out)
@@ -332,8 +359,11 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
         }
       })
       replayFilter = filter
-      // Under the scoreboard filter, so the score (and the REPLAY tag) stay on top.
-      camera.getGlInterface().addFilter(0, filter)
+      // Above the grade filters (a replay is a recording of the already-graded
+      // stream, so grading it again would double the effect) and under the
+      // scoreboard filter, so the score (and the REPLAY tag) stay on top.
+      // The +1 is the clean-recording tap at the bottom of the chain.
+      camera.getGlInterface().addFilter(GRADE_FILTERS + 1 + if (feedFilter != null) 1 else 0, filter)
       filter.setScale(100f, 100f)
       filter.setPosition(0f, 0f)
     } catch (e: Exception) {
@@ -364,6 +394,47 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   }
   private var brightnessFilter = BrightnessFilterRender()
   private var brightnessOffset = 0f
+
+  /*
+   * The rest of the camera grade (the app's Adjust panel), applied to the camera
+   * picture only: these filters sit in the chain right after brightness and well
+   * under the replay / sponsor-ad / scoreboard filters, so grading the picture
+   * never washes out the graphics laid over it. The stored values are the
+   * filters' own (already mapped from the panel's sliders by the app); they are
+   * re-applied every time attachOverlay() recreates the filters.
+   * The library defaults are NOT neutral (exposure starts at 0.5 stops, contrast
+   * at 0.5×), so every filter is always set explicitly — here and in setGrade().
+   */
+  private var exposureFilter = ExposureFilterRender()
+  private var contrastFilter = ContrastFilterRender()
+  private var saturationFilter = GradeSaturationFilter()
+  private var temperatureFilter = TemperatureFilterRender()
+  private var gradeExposure = 0f
+  private var gradeContrast = 1f
+  private var gradeSaturation = 1f
+  private var gradeTemperature = 0.5f
+
+  /**
+   * JSON of the native grade values {brightness, exposure, contrast, saturation,
+   * temperature} from the app's Adjust panel; brightness rides the same path as
+   * the old brightness prop. Applies live, while streaming too.
+   */
+  fun setGrade(json: String) {
+    val j = try {
+      JSONObject(json)
+    } catch (_: Exception) {
+      return
+    }
+    if (j.has("brightness")) setBrightness(j.optDouble("brightness", 1.0).toFloat())
+    gradeExposure = j.optDouble("exposure", 0.0).toFloat().coerceIn(-2f, 2f)
+    gradeContrast = j.optDouble("contrast", 1.0).toFloat().coerceIn(0f, 2f)
+    gradeSaturation = j.optDouble("saturation", 1.0).toFloat().coerceIn(0f, 2f)
+    gradeTemperature = j.optDouble("temperature", 0.5).toFloat().coerceIn(0f, 1f)
+    exposureFilter.setExposure(gradeExposure)
+    contrastFilter.setContrast(gradeContrast)
+    saturationFilter.setSaturation(gradeSaturation)
+    temperatureFilter.setTemperature(gradeTemperature)
+  }
   private val onAdVideo by EventDispatcher<Map<String, Any?>>()
   private var adVideoPlayer: MediaPlayer? = null
   private var adVideoFilter: SurfaceFilterRender? = null
@@ -372,11 +443,6 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   private var lastAdVideoId = ""
   /** A sponsor ad's or replay's own sound, decoded and fed into the stream (see FileAudioFeed). */
   private val fileAudio = FileAudioFeed()
-  /** Wall-clock intervals (ms) when an ad video was showing live; replays cut from the recording skip these. */
-  private val adIntervals = ArrayList<Pair<Long, Long>>()
-  /** Written on the main thread, read when a replay is cut on a worker thread. */
-  @Volatile
-  private var adIntervalStart = -1L
 
   /* ---- second camera angle ---------------------------------------------------------------
    * The second phone sends its camera to this phone over the LAN (CameraFeedReceiver);
@@ -489,7 +555,12 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     })
     feedFilter = filter
     try {
-      camera.getGlInterface().addFilter(0, filter)
+      // Index 1: above the clean-recording tap (index 0, whose input must stay the
+      // main camera's own picture), under the grade filters. If the chain is not
+      // built yet the tap is not there either; attachOverlay() rebuilds the chain
+      // in the right order when the preview starts.
+      val gl = camera.getGlInterface()
+      gl.addFilter(if (gl.filtersCount() > 0) 1 else 0, filter)
       filter.setScale(100f, 100f)
       filter.setPosition(0f, 0f)
       filter.alpha = 0f
@@ -553,15 +624,15 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     filter.alpha = 1f
   }
 
-  private fun attachAdFilters(video: SurfaceFilterRender) {
+  private fun attachAdFilters(video: SurfaceFilterRender, atIndex: Int) {
     // Pixels outside the fitted video should be black instead of showing the camera.
     val matte = ImageObjectFilterRender()
     matte.setScale(100f, 100f)
     matte.setPosition(0f, 0f)
     matte.setImage(Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.BLACK) })
     adBackdrop = matte
-    camera.getGlInterface().addFilter(1, matte)
-    camera.getGlInterface().addFilter(2, video)
+    camera.getGlInterface().addFilter(atIndex, matte)
+    camera.getGlInterface().addFilter(atIndex + 1, video)
   }
 
   private fun startAdVideo(uri: String) {
@@ -591,7 +662,6 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
                   player.start()
                   // The ad's own sound goes into the stream (not the phone speaker, which stays
                   // silent); a video-only ad simply has no sound, as before.
-                  adIntervalStart = System.currentTimeMillis()
                   if (fileAudio.start(path)) applyMic()
                   onAdVideo(mapOf("state" to "playing"))
                 }
@@ -616,7 +686,9 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
       })
       filter.alpha = 0f
       adVideoFilter = filter
-      attachAdFilters(filter)
+      // Just under the scoreboard (the last filter in the steady-state chain), so
+      // the ad covers the graded picture but never the graphics.
+      attachAdFilters(filter, (camera.getGlInterface().filtersCount() - 1).coerceAtLeast(0))
     } catch (e: Exception) {
       endAdVideo(notify = false)
       onAdVideo(mapOf("state" to "failed", "message" to (e.message ?: "")))
@@ -626,15 +698,6 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   private fun endAdVideo(notify: Boolean = true) {
     adVideoGeneration++
     fileAudio.stop()
-    if (adIntervalStart > 0) {
-      synchronized(adIntervals) {
-        adIntervals.add(Pair(adIntervalStart, System.currentTimeMillis()))
-        // Replays reach back at most ~90 s; drop older history.
-        val cutoff = System.currentTimeMillis() - 10 * 60 * 1000L
-        adIntervals.removeAll { it.second < cutoff }
-      }
-      adIntervalStart = -1L
-    }
     applyMic()
     try {
       adVideoPlayer?.release()
@@ -665,7 +728,6 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   }
 
   private var exposureCompensation = 0
-  private var exposureLocked = false
   private var focusAsk = ""
 
   fun setExposureCompensation(value: Int) {
@@ -673,21 +735,23 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     applyExposure()
   }
 
-  fun setExposureLock(locked: Boolean) {
-    exposureLocked = locked
-    applyExposure()
-  }
-
   private fun applyExposure() {
     if (!camera.isOnPreview) return
     val min = camera.minExposure
     val max = camera.maxExposure
-    if (!exposureLocked && camera.isExposureLockEnabled) camera.disableExposureLock()
-    if (min < max && !camera.isExposureLockEnabled) {
+    // The lock control is gone with the old brightness bar: never leave a lock on.
+    if (camera.isExposureLockEnabled) camera.disableExposureLock()
+    if (min < max) {
       camera.exposure = exposureCompensation.coerceIn(min, max)
     }
-    val locked = exposureLocked && (camera.isExposureLockEnabled || camera.enableExposureLock())
-    onExposure(mapOf("min" to min, "max" to max, "locked" to locked))
+    onExposure(
+      mapOf(
+        "min" to min,
+        "max" to max,
+        "value" to exposureCompensation.coerceIn(min, max),
+        "sliding" to slideActive,
+      ),
+    )
   }
 
   private fun applyCameraControls() {
@@ -706,6 +770,11 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     if (coords.size != 2) return
     val nx = coords[0].toFloatOrNull() ?: return
     val ny = coords[1].toFloatOrNull() ?: return
+    focusAtPoint(nx, ny)
+  }
+
+  /** Tap-to-focus at a point of the picture (0..1 across the view), however it was asked for. */
+  private fun focusAtPoint(nx: Float, ny: Float) {
     if (glView.width <= 0 || glView.height <= 0) return
     try {
       val now = android.os.SystemClock.uptimeMillis()
@@ -788,43 +857,133 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     keepScreenOn = true
     addView(glView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     camera = MultiCamera2(glView, arrayOf(checker(0), checker(1)), null, null, null)
+    // Every recording is written twice from here on: the main MP4 as before, and the
+    // clean camera-only MP4 beside it (see TeeRecordController / CleanRecorder).
+    camera.setRecordController(teeRecorder)
+    cleanRecorder.onPieceClosed = { path, end ->
+      main.post { onRecord(mapOf("state" to "stopped", "kind" to "clean", "path" to path, "at" to end.toDouble())) }
+    }
+    cleanRecorder.onFailed = { message ->
+      main.post { onRecord(mapOf("state" to "failed", "kind" to "clean", "path" to "", "at" to System.currentTimeMillis().toDouble(), "message" to message)) }
+    }
     // A file's own sound (ad video, replay) reaches the stream through the mic path — see FileAudioFeed.
     camera.setCustomAudioEffect(fileAudio.effect)
     glView.holder.addCallback(this)
-    // Two fingers on the picture zoom the camera (one finger is left to the app's buttons).
-    glView.setOnTouchListener { _, e ->
-      if (e.pointerCount > 1) {
-        try {
-          camera.setZoom(e)
-          reportZoom()
-        } catch (_: Exception) {
-          // camera not ready yet
-        }
-        true
-      } else {
-        false
+    // Every gesture on the picture is handled here, natively, so nothing waits on
+    // a round trip through the app: two fingers pinch-zoom (straight into the
+    // camera on every move event — no easing, no throttle), a vertical drag that
+    // starts on the right side of the picture slides the exposure (MX Player
+    // style), and a plain tap focuses. The app only draws the feedback (the
+    // focus ring, the exposure indicator) from the events these dispatch.
+    glView.setOnTouchListener { _, e -> onPictureTouch(e) }
+  }
+
+  // ---- picture gestures ----------------------------------------------------------------------
+
+  private var touchStartX = 0f
+  private var touchStartY = 0f
+  private var touchStartAt = 0L
+  private var touchStartExposure = 0
+  /** True once the current gesture became a pinch, so its last finger lifting is not read as a tap. */
+  private var pinched = false
+  /** True while a right-side vertical drag is sliding the exposure. */
+  private var slideActive = false
+
+  private fun onPictureTouch(e: android.view.MotionEvent): Boolean {
+    when (e.actionMasked) {
+      android.view.MotionEvent.ACTION_DOWN -> {
+        touchStartX = e.x
+        touchStartY = e.y
+        touchStartAt = android.os.SystemClock.uptimeMillis()
+        touchStartExposure = exposureCompensation
+        pinched = false
       }
+      android.view.MotionEvent.ACTION_POINTER_DOWN -> {
+        // A second finger means a pinch, never an exposure slide.
+        pinched = true
+        endSlide()
+        pinchZoom(e)
+      }
+      android.view.MotionEvent.ACTION_MOVE -> {
+        if (e.pointerCount > 1) {
+          pinched = true
+          pinchZoom(e)
+        } else if (slideActive) {
+          slideExposureTo(e.y)
+        } else if (isSlideStart(e)) {
+          slideActive = true
+          slideExposureTo(e.y)
+        }
+      }
+      android.view.MotionEvent.ACTION_UP -> {
+        if (slideActive) {
+          endSlide()
+        } else if (!pinched && e.pointerCount == 1 &&
+          android.os.SystemClock.uptimeMillis() - touchStartAt < TAP_MAX_MS &&
+          kotlin.math.hypot(e.x - touchStartX, e.y - touchStartY) < TAP_SLOP_PX
+        ) {
+          // A plain tap: focus there, and tell the app where to draw the ring.
+          if (glView.width > 0 && glView.height > 0) {
+            val nx = (e.x / glView.width).coerceIn(0f, 1f)
+            val ny = (e.y / glView.height).coerceIn(0f, 1f)
+            focusAtPoint(nx, ny)
+            onFocusTap(mapOf("x" to nx.toDouble(), "y" to ny.toDouble()))
+          }
+        }
+        slideActive = false
+      }
+      android.view.MotionEvent.ACTION_CANCEL -> endSlide()
     }
+    return true
+  }
+
+  /** Pinch zoom, applied to the camera on the gesture event itself — zero added lag. */
+  private fun pinchZoom(e: android.view.MotionEvent) {
+    try {
+      camera.setZoom(e)
+      reportZoom()
+    } catch (_: Exception) {
+      // camera not ready yet
+    }
+  }
+
+  /**
+   * A one-finger drag becomes the exposure slide when it starts on the right
+   * side of the picture and moves mostly up or down. (The rails with the buttons
+   * are separate views over the bands beside the picture, so a drag that starts
+   * on a button never reaches this view at all.)
+   */
+  private fun isSlideStart(e: android.view.MotionEvent): Boolean {
+    if (glView.width <= 0 || glView.height <= 0) return false
+    val dx = e.x - touchStartX
+    val dy = e.y - touchStartY
+    return touchStartX > glView.width * SLIDE_ZONE_START &&
+      kotlin.math.abs(dy) > SLIDE_SLOP_PX &&
+      kotlin.math.abs(dy) > kotlin.math.abs(dx) * 1.2f
+  }
+
+  /** The slide's position → an exposure step: a full-height drag spans the camera's whole range. */
+  private fun slideExposureTo(y: Float) {
+    if (!camera.isOnPreview || glView.height <= 0) return
+    val min = camera.minExposure
+    val max = camera.maxExposure
+    if (min >= max) return
+    val steps = ((touchStartY - y) / glView.height * (max - min)).toInt()
+    val next = (touchStartExposure + steps).coerceIn(min, max)
+    if (next != exposureCompensation) setExposureCompensation(next)
+    else if (slideActive) applyExposure() // keep the indicator's "sliding" flag fresh
+  }
+
+  private fun endSlide() {
+    if (!slideActive) return
+    slideActive = false
+    // One last report with sliding=false, so the app fades the indicator out.
+    applyExposure()
   }
 
   private fun reportZoom() {
     try {
       onZoom(mapOf("zoom" to camera.zoom.toDouble(), "max" to camera.zoomRange.upper.toDouble()))
-    } catch (_: Exception) {
-    }
-  }
-
-  private var zoomAsk = ""
-
-  /** "level|id" from the app's 1x / 2x / 3x buttons; a new id applies the level once. */
-  fun setZoomTo(value: String) {
-    if (value == zoomAsk) return
-    zoomAsk = value
-    val level = value.substringBefore('|').toFloatOrNull() ?: return
-    try {
-      val r = camera.zoomRange
-      camera.setZoom(level.coerceIn(r.lower, r.upper))
-      reportZoom()
     } catch (_: Exception) {
     }
   }
@@ -911,6 +1070,24 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   fun setQuality(value: Int) {
     if (value == quality) return
     quality = value
+    restartPreview()
+  }
+
+  private var fps = 30
+
+  /** The frame rate prepare() actually achieved — the asked rate, or the fallback
+   *  rung that worked. The clean recording is configured with this, never with the
+   *  asked rate: on a phone that fell back to 30, a clean encoder started at 60
+   *  would fail (or mislabel its frames) and the clean recording would be lost. */
+  private var preparedFps = 30
+
+  /** 30 or 60 frames per second (the app's Settings choice). Same rule as quality:
+   * applies now while only previewing, else at the next start. If the phone cannot
+   * sustain 60 at the chosen size, prepare() falls back to 30 rather than failing. */
+  fun setFps(value: Int) {
+    val next = if (value == 60) 60 else 30
+    if (next == fps) return
+    fps = next
     restartPreview()
   }
 
@@ -1116,11 +1293,22 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     frameUpright = upright
     // Full HD when asked and the phone's encoder takes it; otherwise HD.
     var hd = quality >= 1080
-    var video = if (hd) camera.prepareVideo(1920, 1080, 30, 4_500_000, rotation) else false
-    if (!video) {
-      hd = false
-      video = camera.prepareVideo(1280, 720, 30, 2_500_000, rotation)
+    // Frame rate: try what was asked first. A phone whose camera or encoder
+    // cannot sustain 60 fps at this size falls back to 30 at the SAME size
+    // instead of failing to start — the stream matters more than the frame
+    // rate — and only then to the smaller size, as before.
+    var rate = fps
+    var video = prepareVideo(hd, rate, rotation)
+    if (!video && rate != 30) {
+      rate = 30
+      video = prepareVideo(hd, rate, rotation)
     }
+    if (!video && hd) {
+      hd = false
+      rate = 30
+      video = prepareVideo(false, rate, rotation)
+    }
+    preparedFps = rate
     size = if (hd) Pair(1920, 1080) else Pair(1280, 720)
     val k = if (hd) 1.5f else 1f
     painters = if (upright) arrayOf(ScorePainter(720, 1280, k), ScorePainter(720, 1280, k)) else arrayOf(ScorePainter(1280, 720, k), ScorePainter(1280, 720, k))
@@ -1131,6 +1319,11 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     if (!prepared) emit("failed", 0, "This phone could not start the video encoder")
     return prepared
   }
+
+  /** One rung of prepare()'s ladder: the encoder at this size and frame rate, or false. */
+  private fun prepareVideo(hd: Boolean, rate: Int, rotation: Int): Boolean =
+    if (hd) camera.prepareVideo(1920, 1080, rate, 4_500_000, rotation)
+    else camera.prepareVideo(1280, 720, rate, 2_500_000, rotation)
 
   private fun startPreview() {
     if (!surfaceReady || camera.isOnPreview) return
@@ -1147,18 +1340,42 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     }
   }
 
-  /** Puts the brightness filter and score overlay on whatever the camera is drawing into now. */
+  /**
+   * Puts the grade filters and score overlay on whatever the camera is drawing into now.
+   * Chain order (first drawn = bottom): the clean-recording tap, the second camera's
+   * feed, the five grade filters (brightness, exposure, contrast, saturation,
+   * temperature), the replay, a sponsor ad (matte, then video), and the scoreboard
+   * last — on top, ungraded. The tap sits under everything so its input is always
+   * the main camera's own picture (see CleanTapFilter); the feed sits under the
+   * grades so both angles get the same look; a replay sits above them because it
+   * is a recording of the already-graded stream.
+   */
   private fun attachOverlay() {
     brightnessFilter = BrightnessFilterRender().apply { setBrightness(brightnessOffset) }
+    exposureFilter = ExposureFilterRender().apply { setExposure(gradeExposure) }
+    contrastFilter = ContrastFilterRender().apply { setContrast(gradeContrast) }
+    saturationFilter = GradeSaturationFilter().apply { setSaturation(gradeSaturation) }
+    temperatureFilter = TemperatureFilterRender().apply { setTemperature(gradeTemperature) }
     overlayFilter = ImageObjectFilterRender()
+    val tap = CleanTapFilter()
+    tap.recorder = cleanRecorder
+    tap.gradeFilters = listOf(brightnessFilter, exposureFilter, contrastFilter, saturationFilter, temperatureFilter)
+    tap.portraitFrame = frameUpright
+    tapFilter = tap
     // setFilter replaces every filter: re-attaching after a restart, a turn of the screen or a
     // screen-off/on used to add a second scoreboard (the old filter kept its old picture).
-    camera.getGlInterface().setFilter(brightnessFilter)
-    camera.getGlInterface().addFilter(overlayFilter)
-    adVideoFilter?.let { attachAdFilters(it) }
-    replayFilter?.let { camera.getGlInterface().addFilter(1, it) }
+    val gl = camera.getGlInterface()
+    gl.setFilter(tap)
+    gl.addFilter(brightnessFilter)
+    gl.addFilter(exposureFilter)
+    gl.addFilter(contrastFilter)
+    gl.addFilter(saturationFilter)
+    gl.addFilter(temperatureFilter)
+    gl.addFilter(overlayFilter)
+    adVideoFilter?.let { attachAdFilters(it, GRADE_FILTERS + 1) }
+    replayFilter?.let { gl.addFilter(GRADE_FILTERS + 1, it) }
     feedFilter?.let {
-      camera.getGlInterface().addFilter(0, it)
+      gl.addFilter(1, it)
       it.alpha = if (feedAngle == 2 && feedConnected) 1f else 0f
     }
     overlayFilter.setScale(100f, 100f)
@@ -1252,6 +1469,18 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     // into highlights. stopRecording() is a no-op when nothing is recording.
     stopRecording()
     if (camera.isOnPreview) camera.stopPreview()
+  }
+
+  companion object {
+    /** How many filters grade the camera picture (brightness … temperature), in chain order. */
+    const val GRADE_FILTERS = 5
+    /** The exposure slide starts in the right-hand part of the picture (fraction of its width). */
+    const val SLIDE_ZONE_START = 0.62f
+    /** A drag must move this far (px) before it counts as the exposure slide. */
+    const val SLIDE_SLOP_PX = 24f
+    /** A tap is a press shorter than this (ms) that barely moves (px). */
+    const val TAP_MAX_MS = 350L
+    const val TAP_SLOP_PX = 24f
   }
 }
 

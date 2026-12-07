@@ -1,6 +1,5 @@
 import { Image } from 'expo-image';
 import { View, type TextStyle } from 'react-native';
-import Animated, { FlipInYLeft } from 'react-native-reanimated';
 import { Text } from '@/ui/Text';
 import { readableOn } from '@/design/themes';
 import { CONDENSED, TABULAR } from '@/design/type';
@@ -20,7 +19,7 @@ const CARD = { ink: '#18243A', muted: '#66758B', line: '#E0E7F0', shade: '#F3F6F
  * - Extras & Total summary bar, Yet to Bat, and Fall of Wickets timeline chips
  * - Broadcast bowling table (O M R W ECON) with best-bowler highlight
  */
-export function InningsCard({ state, inn, colour, part = 'all', animate = true }: { state: MatchState; inn: InningsState; colour?: string; part?: 'all' | 'batting' | 'bowling'; animate?: boolean }) {
+export function InningsCard({ state, inn, colour, part = 'all' }: { state: MatchState; inn: InningsState; colour?: string; part?: 'all' | 'batting' | 'bowling'; animate?: boolean }) {
   const c = useColors();
   const band = colour ?? c.primary;
   const bandText = readableOn(band);
@@ -44,7 +43,7 @@ export function InningsCard({ state, inn, colour, part = 'all', animate = true }
   const chase = state.innings[1]?.batting === inn.batting ? state.target : null;
 
   return (
-    <Animated.View entering={animate ? FlipInYLeft.duration(650) : undefined}
+    <View
       style={{
         backgroundColor: '#FFFFFF',
         borderRadius: radius.lg,
@@ -52,11 +51,6 @@ export function InningsCard({ state, inn, colour, part = 'all', animate = true }
         borderColor: CARD.line,
         overflow: 'hidden',
         marginBottom: space(4),
-        shadowColor: '#000',
-        shadowOpacity: 0.06,
-        shadowRadius: 10,
-        shadowOffset: { width: 0, height: 4 },
-        elevation: 2,
       }}
     >
       {/* ICC-style top accent strip */}
@@ -261,6 +255,6 @@ export function InningsCard({ state, inn, colour, part = 'all', animate = true }
           </View>
         ) : null}
       </View>
-    </Animated.View>
+    </View>
   );
 }

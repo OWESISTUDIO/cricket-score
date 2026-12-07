@@ -1,4 +1,5 @@
 import type { MatchEvent } from '@/engine/types';
+import { dayText, formatLabel } from '@/engine/labels';
 import type { LiveSnapshot } from './sync';
 
 /**
@@ -13,10 +14,14 @@ export interface PreStartDetails {
   title: string;
   /** 'Aaj' / 'Kal' / 'Sun, Dec 20, 2026' — null when no day was planned. */
   dayLabel: string | null;
+  /** The day as the panel prints it: 'Kal · Tue, 8 Dec 2026', or the full date. Null when no day was planned. */
+  dayText: string | null;
   /** '5:30 PM' — null when no start time was planned. */
   timeText: string | null;
   /** The ground, or null when none was named. */
   venue: string | null;
+  /** 'T20 · 20 overs' — the wizard's format names, as on the poster. */
+  formatText: string;
 }
 
 /**
@@ -63,10 +68,18 @@ export function scheduledTimeText(t: string): string {
  */
 export function preStartDetails(snapshot: LiveSnapshot, nowMs: number): PreStartDetails | null {
   if (hasFirstBall(snapshot.events)) return null;
+  const dayLabel = snapshot.scheduledDay != null ? scheduleDayLabel(snapshot.scheduledDay, nowMs) : null;
   return {
     title: snapshot.setup.title.trim(),
-    dayLabel: snapshot.scheduledDay != null ? scheduleDayLabel(snapshot.scheduledDay, nowMs) : null,
+    dayLabel,
+    dayText:
+      snapshot.scheduledDay != null
+        ? dayLabel === 'Aaj' || dayLabel === 'Kal'
+          ? `${dayLabel} · ${dayText(snapshot.scheduledDay)}`
+          : dayText(snapshot.scheduledDay)
+        : null,
     timeText: snapshot.scheduledTime ? scheduledTimeText(snapshot.scheduledTime) : null,
     venue: snapshot.venue ? snapshot.venue : null,
+    formatText: `${formatLabel(snapshot.setup.overs)} · ${String(snapshot.setup.overs)} overs`,
   };
 }

@@ -1,3 +1,4 @@
+import { dayText, formatLabel } from '@/engine/labels';
 import { playerOfTheMatch } from '@/engine/potm';
 import { oversText } from '@/engine/replay';
 import { topBatters, topBowlers } from '@/engine/top';
@@ -78,27 +79,9 @@ const side = (m: StoredMatch, i: 0 | 1): PosterSide => ({
   ...(m.setup.teams[i].logoUrl ? { logoUrl: m.setup.teams[i].logoUrl } : {}),
 });
 
-/** The Create Match wizard's format names (src/app/new.tsx), keyed by overs per innings. */
-export function formatLabel(overs: number): string {
-  switch (overs) {
-    case 10:
-      return 'T10';
-    case 20:
-      return 'T20';
-    case 30:
-      return '30 Overs';
-    case 40:
-      return '40 Overs';
-    case 50:
-      return 'ODI';
-    default:
-      return `${String(overs)} Overs`;
-  }
-}
-
-/** 'Sat, 20 Dec 2026' — with the weekday, the way a poster announces a day. */
-export const posterDayText = (ms: number): string =>
-  new Date(ms).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+/** Format and day labels live in the engine now, shared with the live pre-start panel. */
+export { formatLabel } from '@/engine/labels';
+export { dayText as posterDayText } from '@/engine/labels';
 
 /** 'HH:MM' (24h, as stored) → '5:30 PM' for display. */
 export function posterTimeText(t: string): string {
@@ -116,7 +99,7 @@ export function upcomingPosterData(m: StoredMatch): UpcomingPosterData {
     kind: 'upcoming',
     title: m.setup.title,
     formatText: `${formatLabel(m.setup.overs)} · ${String(m.setup.overs)} overs`,
-    dateText: posterDayText(m.scheduledDay ?? m.createdAt),
+    dateText: dayText(m.scheduledDay ?? m.createdAt),
     timeText: m.scheduledTime ? posterTimeText(m.scheduledTime) : null,
     venue: m.venue ?? null,
     code: m.liveCode,
@@ -143,7 +126,7 @@ export function resultPosterData(m: StoredMatch, state: MatchState): ResultPoste
   return {
     kind: 'result',
     title: m.setup.title,
-    dateText: posterDayText(m.startedAt ?? m.createdAt),
+    dateText: dayText(m.startedAt ?? m.createdAt),
     venue: m.venue ?? null,
     outcome: r.kind,
     winner: r.kind === 'won' ? r.winner : null,

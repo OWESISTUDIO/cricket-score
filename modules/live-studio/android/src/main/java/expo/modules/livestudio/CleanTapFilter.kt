@@ -1,0 +1,271 @@
+package expo.modules.livestudio
+
+import android.content.Context
+import android.opengl.EGL14
+import android.opengl.EGLConfig
+import android.opengl.EGLContext
+import android.opengl.EGLDisplay
+import android.opengl.EGLExt
+import android.opengl.EGLSurface
+import android.opengl.GLES20
+import android.opengl.Matrix
+import android.view.Surface
+import com.pedro.encoder.input.gl.render.RenderMode
+import com.pedro.encoder.input.gl.render.ScreenRender
+import com.pedro.encoder.input.gl.render.filters.BaseFilterRender
+import com.pedro.encoder.utils.gl.GlUtil
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+/**
+ * The clean recording's eye on the camera picture.
+ *
+ * This filter sits FIRST in the GL chain — under the second camera's feed, the
+ * grade filters, the replay, the sponsor ads and the scoreboard — so its input is
+ * always the main camera's own texture, even while angle 2 is live on the stream.
+ * Its own output is a plain pass-through of that input, so the stream chain below
+ * it sees exactly the picture it saw before this filter existed.
+ *
+ * As a side channel, on every output-pass frame (RenderMode.OUTPUT keeps it out
+ * of the preview pass) it runs the app's grade filters over its input on their
+ * own — the same graded picture the stream gets, before any feed, ad or graphic
+ * is laid over it — and draws the result into the CleanRecorder's encoder through
+ * an EGL window surface on that encoder. The grade filters are borrowed and put
+ * back untouched: only the first one's input pointer is swapped for the draw,
+ * and the main chain re-draws all of them later in the same pass anyway.
+ *
+ * Everything here is guarded: any failure is reported to the CleanRecorder as a
+ * clean-recording failure and the tap goes quiet. It must never take the stream's
+ * GL thread down with it.
+ */
+class CleanTapFilter : BaseFilterRender() {
+  private val squareVertexDataFilter = floatArrayOf(
+    // X, Y, Z, U, V
+    -1f, -1f, 0f, 0f, 0f, // bottom left
+    1f, -1f, 0f, 1f, 0f, // bottom right
+    -1f, 1f, 0f, 0f, 1f, // top left
+    1f, 1f, 0f, 1f, 1f, // top right
+  )
+
+  private var program = -1
+  private var aPositionHandle = -1
+  private var aTextureHandle = -1
+  private var uMVPMatrixHandle = -1
+  private var uSTMatrixHandle = -1
+  private var uSamplerHandle = -1
+
+  /** Where the encoded clean picture goes; set by the view, shared with the tee controller. */
+  @Volatile
+  var recorder: CleanRecorder? = null
+
+  /** The view's grade filters, in chain order; re-pointed every time they are recreated. */
+  @Volatile
+  var gradeFilters: List<BaseFilterRender> = emptyList()
+
+  /** The stream frame's way round at prepare time (the encoder draw needs it). */
+  @Volatile
+  var portraitFrame = false
+
+  private var screenRender: ScreenRender? = null
+  private var eglConfig: EGLConfig? = null
+  private var windowSurface: EGLSurface? = null
+  private var boundSurface: Surface? = null
+  /** Consecutive frames the encoder draw could not run at all; a long run means the
+   *  clean piece is collecting sound with no picture, so it is failed honestly. */
+  private var missedFrames = 0
+
+  init {
+    squareVertex = ByteBuffer.allocateDirect(squareVertexDataFilter.size * FLOAT_SIZE_BYTES)
+      .order(ByteOrder.nativeOrder())
+      .asFloatBuffer()
+    squareVertex.put(squareVertexDataFilter).position(0)
+    Matrix.setIdentityM(MVPMatrix, 0)
+    Matrix.setIdentityM(STMatrix, 0)
+    // Output pass only: the preview never pays for the second encode.
+    setRenderMode(RenderMode.OUTPUT)
+  }
+
+  override fun initGlFilter(context: Context) {
+    program = GlUtil.createProgram(VERTEX_SHADER, FRAGMENT_SHADER)
+    aPositionHandle = GLES20.glGetAttribLocation(program, "aPosition")
+    aTextureHandle = GLES20.glGetAttribLocation(program, "aTextureCoord")
+    uMVPMatrixHandle = GLES20.glGetUniformLocation(program, "uMVPMatrix")
+    uSTMatrixHandle = GLES20.glGetUniformLocation(program, "uSTMatrix")
+    uSamplerHandle = GLES20.glGetUniformLocation(program, "uSampler")
+    if (screenRender == null) {
+      screenRender = ScreenRender().also { it.initGl(context) }
+    }
+  }
+
+  override fun drawFilter() {
+    // BaseFilterRender.draw() bound this filter's framebuffer just before calling
+    // this; remember it, because the encode detour leaves the default one bound
+    // (the grade filters unbind to it, and the encoder draw switches surfaces).
+    val binding = IntArray(1)
+    GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, binding, 0)
+    encodeClean()
+    GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, binding[0])
+    GLES20.glViewport(0, 0, getWidth(), getHeight())
+
+    GLES20.glUseProgram(program)
+
+    squareVertex.position(SQUARE_VERTEX_DATA_POS_OFFSET)
+    GLES20.glVertexAttribPointer(
+      aPositionHandle, 3, GLES20.GL_FLOAT, false,
+      SQUARE_VERTEX_DATA_STRIDE_BYTES, squareVertex,
+    )
+    GLES20.glEnableVertexAttribArray(aPositionHandle)
+
+    squareVertex.position(SQUARE_VERTEX_DATA_UV_OFFSET)
+    GLES20.glVertexAttribPointer(
+      aTextureHandle, 2, GLES20.GL_FLOAT, false,
+      SQUARE_VERTEX_DATA_STRIDE_BYTES, squareVertex,
+    )
+    GLES20.glEnableVertexAttribArray(aTextureHandle)
+
+    GLES20.glUniformMatrix4fv(uMVPMatrixHandle, 1, false, MVPMatrix, 0)
+    GLES20.glUniformMatrix4fv(uSTMatrixHandle, 1, false, STMatrix, 0)
+
+    GLES20.glUniform1i(uSamplerHandle, 0)
+    GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, previousTexId)
+  }
+
+  override fun disableResources() {
+    GlUtil.disableResources(aTextureHandle, aPositionHandle)
+  }
+
+  override fun release() {
+    try {
+      val display = EGL14.eglGetCurrentDisplay()
+      if (display != null && display !== EGL14.EGL_NO_DISPLAY) destroyWindowSurface(display)
+    } catch (_: Exception) {
+    }
+    try {
+      screenRender?.release()
+    } catch (_: Exception) {
+    }
+    screenRender = null
+    if (program != -1) {
+      GLES20.glDeleteProgram(program)
+      program = -1
+    }
+  }
+
+  /** One frame of the graded camera picture into the clean encoder, if it is running. */
+  private fun encodeClean() {
+    val rec = recorder ?: return
+    if (!rec.tapArmed) return
+    val encoder = rec.activeEncoder ?: return
+    val grades = gradeFilters
+    if (grades.isEmpty()) return
+    try {
+      val surface = encoder.inputSurface ?: return
+      // Grade the camera picture on its own. In the main chain the first grade
+      // filter reads the feed (or this filter's pass-through); here it must read
+      // the raw camera texture. The rest of the grade chain is already linked
+      // filter-to-filter, so only that one input pointer is swapped, then restored.
+      val first = grades[0]
+      val saved = first.previousTexId
+      first.previousTexId = previousTexId
+      for (g in grades) g.draw()
+      first.previousTexId = saved
+      if (drawIntoEncoder(surface, grades[grades.size - 1].texId, encoder.width, encoder.height)) {
+        missedFrames = 0
+      } else if (++missedFrames >= 90) {
+        missedFrames = 0
+        rec.failPiece("clean recording stopped: the second encoder could not be drawn to")
+      }
+    } catch (e: Exception) {
+      rec.failPiece("clean recording stopped: ${e.message ?: "gl tap failed"}")
+    } finally {
+      // The detour must not leak GL errors into the main chain's own checks.
+      try {
+        while (GLES20.glGetError() != GLES20.GL_NO_ERROR) {
+          // drained
+        }
+      } catch (_: Exception) {
+      }
+    }
+  }
+
+  /** Draws [texId] into the encoder's input surface, on this (the stream's) GL context.
+   *  False when the draw could not run at all (no context, no surface, no swap). */
+  private fun drawIntoEncoder(surface: Surface, texId: Int, width: Int, height: Int): Boolean {
+    val render = screenRender ?: return false
+    val display = EGL14.eglGetCurrentDisplay()
+    if (display == null || display === EGL14.EGL_NO_DISPLAY) return false
+    val context: EGLContext = EGL14.eglGetCurrentContext() ?: return false
+    if (context === EGL14.EGL_NO_CONTEXT) return false
+    if (boundSurface !== surface || windowSurface == null) {
+      destroyWindowSurface(display)
+      val config = configFor(display, context) ?: return false
+      val win = EGL14.eglCreateWindowSurface(display, config, surface, null, 0)
+      if (win == null || win === EGL14.EGL_NO_SURFACE) return false
+      windowSurface = win
+      boundSurface = surface
+    }
+    val win = windowSurface ?: return false
+    val prevDraw = EGL14.eglGetCurrentSurface(EGL14.EGL_DRAW)
+    val prevRead = EGL14.eglGetCurrentSurface(EGL14.EGL_READ)
+    if (!EGL14.eglMakeCurrent(display, win, win, context)) return false
+    try {
+      render.setTexId(texId)
+      render.drawEncoder(width, height, portraitFrame, 0, false, false, null)
+      EGLExt.eglPresentationTimeANDROID(display, win, System.nanoTime())
+      return EGL14.eglSwapBuffers(display, win)
+    } finally {
+      EGL14.eglMakeCurrent(display, prevDraw, prevRead, context)
+    }
+  }
+
+  /** The EGL config of the stream's own context, so the window surface can share it. */
+  private fun configFor(display: EGLDisplay, context: EGLContext): EGLConfig? {
+    eglConfig?.let { return it }
+    val id = IntArray(1)
+    if (!EGL14.eglQueryContext(display, context, EGL14.EGL_CONFIG_ID, id, 0)) return null
+    val attribs = intArrayOf(EGL14.EGL_CONFIG_ID, id[0], EGL14.EGL_NONE)
+    val num = IntArray(1)
+    if (!EGL14.eglChooseConfig(display, attribs, 0, null, 0, 0, num, 0) || num[0] == 0) return null
+    val configs = arrayOfNulls<EGLConfig>(num[0])
+    if (!EGL14.eglChooseConfig(display, attribs, 0, configs, 0, configs.size, num, 0)) return null
+    val config = configs[0]
+    eglConfig = config
+    return config
+  }
+
+  private fun destroyWindowSurface(display: EGLDisplay) {
+    windowSurface?.let {
+      try {
+        EGL14.eglDestroySurface(display, it)
+      } catch (_: Exception) {
+      }
+    }
+    windowSurface = null
+    boundSurface = null
+  }
+
+  companion object {
+    // The library's simple_vertex shader, verbatim — custom filters supply their own.
+    private const val VERTEX_SHADER = """
+attribute vec4 aPosition;
+attribute vec4 aTextureCoord;
+uniform mat4 uMVPMatrix;
+uniform mat4 uSTMatrix;
+varying vec2 vTextureCoord;
+void main() {
+  gl_Position = uMVPMatrix * aPosition;
+  vTextureCoord = (uSTMatrix * aTextureCoord).xy;
+}
+"""
+
+    private const val FRAGMENT_SHADER = """
+precision mediump float;
+uniform sampler2D uSampler;
+varying vec2 vTextureCoord;
+void main() {
+  gl_FragColor = texture2D(uSampler, vTextureCoord);
+}
+"""
+  }
+}

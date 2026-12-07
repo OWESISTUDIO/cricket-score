@@ -1,6 +1,4 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Stack, router } from 'expo-router';
 import { Pressable, View } from 'react-native';
 import { AppHeader } from '@/ui/AppHeader';
@@ -8,15 +6,13 @@ import { stateOf, useMatches } from '@/store/matches';
 import { resultLine } from '@/ui/MatchCards';
 import { Empty, Screen } from '@/ui/kit';
 import { Text } from '@/ui/Text';
-import { radius, space, useColors, useIsDark } from '@/ui/tokens';
+import { radius, space, useColors } from '@/ui/tokens';
 
 /** Sharp light-blue stadium photo behind the match list, like Home and My Teams. */
-const STADIUM = require('../../../assets/images/stadium-blue.jpg') as number;
 
 /** Highlights: first choose the match (only ones with at least one innings done). */
 export default function HighlightsMatches() {
   const c = useColors();
-  const dark = useIsDark();
   const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
   const matches = useMatches()
     .filter((m) => {
@@ -37,8 +33,6 @@ export default function HighlightsMatches() {
       </View>
       {/* Crisp stadium behind the match list, fading into the page near the bottom only. */}
       <View style={{ position: 'relative', marginHorizontal: -space(5), paddingHorizontal: space(5), paddingTop: space(1), paddingBottom: space(4) }}>
-        <Image source={STADIUM} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 560, opacity: dark ? 0.22 : 1 }} contentFit="cover" />
-        <LinearGradient colors={['transparent', c.bg]} style={{ position: 'absolute', top: 480, left: 0, right: 0, height: 80 }} />
         <View style={{ gap: space(3) }}>
       <Text style={{ color: c.muted }}>Choose a match</Text>
       {matches.length === 0 ? (

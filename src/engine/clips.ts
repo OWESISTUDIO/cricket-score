@@ -7,6 +7,15 @@ export interface Recording {
   path: string;
   start: number;
   end?: number;
+  /**
+   * Which recording this piece belongs to. Absent = the main recording (the composited
+   * stream picture: scoreboard, sponsor ads and all) — every piece recorded before the
+   * clean recording existed is one of these. 'clean' = the parallel camera-only recording
+   * written at the same time at the same quality: no scoreboard, no ads, no second-angle
+   * feed, so the action under an ad is in it. Highlights and reels cut from the clean
+   * pieces wherever they cover a moment, and from the main pieces everywhere else.
+   */
+  kind?: 'clean';
 }
 
 export type MomentKind = 'six' | 'four' | 'wicket';
@@ -77,16 +86,31 @@ export const AFTER_MS = 4000;
  * that recording's own time, overlapping pieces are joined, and recordings with nothing are left out.
  * A recording still being written (no `end`) is never in the plan: its file has no index until
  * the recorder stops, so the cutter would fail on it. Those moments wait for the piece to close.
+ *
+ * Each moment is cut from ONE piece: the clean piece covering it when there is one — the
+ * camera-only recording has no sponsor ad baked in, so the action is there even when an ad
+ * covered the live picture at that moment — and the main piece covering it otherwise. That
+ * fallback is the whole story for matches recorded before the clean recording existed, and
+ * for any span where the clean recording failed or never ran.
  */
 export function cutPlan(list: readonly Moment[], recordings: readonly Recording[], before = BEFORE_MS, after = AFTER_MS): { path: string; segments: [number, number][] }[] {
+  const closed = recordings.filter((r) => r.end != null);
+  const byPath = new Map<string, [number, number][]>();
+  for (const m of list) {
+    const clean = closed.find((r) => r.kind === 'clean' && m.at >= r.start && m.at <= (r.end as number));
+    const src = clean ?? closed.find((r) => r.kind !== 'clean' && m.at >= r.start && m.at <= (r.end as number));
+    if (!src) continue;
+    const end = src.end as number;
+    const seg: [number, number] = [Math.max(0, m.at - src.start - before), Math.min(m.at - src.start + after, end - src.start)];
+    const arr = byPath.get(src.path) ?? [];
+    arr.push(seg);
+    byPath.set(src.path, arr);
+  }
   const out: { path: string; segments: [number, number][] }[] = [];
   for (const r of recordings) {
-    if (r.end == null) continue;
-    const end = r.end;
-    const raw = list
-      .filter((m) => m.at >= r.start && m.at <= end)
-      .map((m) => [Math.max(0, m.at - r.start - before), Math.min(m.at - r.start + after, end - r.start)] as [number, number])
-      .sort((a, b) => a[0] - b[0]);
+    const raw = byPath.get(r.path);
+    if (!raw?.length) continue;
+    raw.sort((a, b) => a[0] - b[0]);
     const merged: [number, number][] = [];
     for (const s of raw) {
       const last = merged[merged.length - 1];

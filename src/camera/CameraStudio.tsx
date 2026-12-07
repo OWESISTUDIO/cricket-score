@@ -4,10 +4,10 @@ import { router } from 'expo-router';
 import * as MediaLibrary from 'expo-media-library';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AppState, Linking, Modal, PanResponder, PermissionsAndroid, Platform, Pressable, ScrollView, Share, useWindowDimensions, View } from 'react-native';
+import { AppState, Linking, Modal, PermissionsAndroid, Platform, Pressable, ScrollView, Share, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { noteProblem } from '@/accounts/errors';
-import { loadPlan, savePlan, type FbPrivacy, type LivePlan } from '@/accounts/plan';
+import { loadPlan, planFps, savePlan, type FbPrivacy, type LivePlan } from '@/accounts/plan';
 import { prepareLive, resumePrepared, serializeSessions } from '@/accounts/prepare';
 import type { LiveSession } from '@/accounts/youtubeApi';
 import { deliveries, momentFor, scoreModel } from '@/design/scoreModel';
@@ -30,7 +30,10 @@ import { useColors } from '@/ui/tokens';
 import { LiveStudioView, CameraFeedView, getLanAddress, makeHighlightsMany, sampleMotion, type LiveStatusEvent } from '../../modules/live-studio';
 import { FEED_PORT, TWO_CAMERAS_SHORT, feedQuality, feedQualityLabel, getCameraId, type CameraAngle, type FeedQuality } from '@/live/cameraAngles';
 import { failureText } from './failureText';
+import { AdjustPanel } from './AdjustPanel';
+import { DEFAULT_GRADE, gradeToNative, isNeutralGrade, loadGrade, saveGrade, type GradeValues } from './grade';
 import { LiveSetup } from './LiveSetup';
+import { ScoringSplit } from './ScoringSplit';
 import { graphicsFor } from './Graphics';
 import { OverlayCapture, type Graphic } from './OverlayCapture';
 
@@ -81,19 +84,27 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   const model = useMemo(() => scoreModel(state, match.designId, match.teamColours), [state, match.designId, match.teamColours]);
   const voice = useVoicePrefs();
   const adsState = useBroadcastAds();
-  const [brightness, setBrightness] = useState(1.0);
-  const [exposure, setExposure] = useState(0);
-  const [exposureRange, setExposureRange] = useState({ min: 0, max: 0 });
-  const [exposureLock, setExposureLock] = useState(false);
-  const [adjustExposure, setAdjustExposure] = useState(false);
-  const [brightBar, setBrightBar] = useState(false);
-  const [focusAt, setFocusAt] = useState('');
+  // Picture grading (the Adjust panel): five sliders, persisted, sent to the native
+  // GL filters as one JSON. While the panel is open it is the only control on screen.
+  const [grade, setGradeState] = useState<GradeValues>(DEFAULT_GRADE);
+  const [adjustOpen, setAdjustOpen] = useState(false);
+  const gradeJson = useMemo(() => JSON.stringify(gradeToNative(grade)), [grade]);
+  const changeGrade = useCallback((next: GradeValues) => {
+    setGradeState(next);
+    void saveGrade(next);
+  }, []);
+  // The exposure slide's indicator: shown while the operator drags on the picture's
+  // right side, then faded shortly after the drag ends.
+  const [slideHud, setSlideHud] = useState<{ value: number; min: number; max: number } | null>(null);
+  const slideHudTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [focusRing, setFocusRing] = useState<{ x: number; y: number } | null>(null);
   const focusTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const videoRef = useRef({ x: 0, y: 0, w: 0, h: 0 });
   const [resumeAsk, setResumeAsk] = useState(false);
   const [stopAsk, setStopAsk] = useState(false);
   const lastRemoteReplay = useRef(0);
+  /** The clean-recording failure banner is shown once per studio session, not per piece. */
+  const cleanNoteShown = useRef(false);
   const lastRemoteAd = useRef(0);
   const lastRemoteTransport = useRef('');
   const reportAds = remote?.reportAds;
@@ -101,6 +112,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   useEffect(() => {
     void loadBroadcastAds();
     void loadAutoSpeedSetting();
+    void loadGrade().then(setGradeState);
   }, []);
   useEffect(() => {
     if (!reportAds) return;
@@ -126,14 +138,14 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   const [plan, setPlan] = useState<LivePlan | null>(null);
   const [title, setTitle] = useState(`${match.setup.teams[0].name} vs ${match.setup.teams[1].name}`);
   const [settings, setSettings] = useState(false);
+  // The top status row is collapsed by default (FAISAL, 2026-12-07): only the
+  // first pill — the LIVE button — shows; tapping it opens the rest of the row.
+  const [statusOpen, setStatusOpen] = useState(false);
   const [whereOpen, setWhereOpen] = useState(false);
   // TV graphics on the live video: only when chosen, until removed (or for a few seconds).
   const [graphic, setGraphic] = useState<Graphic | null>(null);
   const [graphicsOpen, setGraphicsOpen] = useState(false);
   const [hideBar, setHideBar] = useState(false);
-  // Camera zoom: the native view reports it; the buttons ask for a level.
-  const [zoom, setZoom] = useState({ zoom: 1, max: 1 });
-  const [zoomTo, setZoomTo] = useState('');
   const [recording, setRecording] = useState(false);
   // Instant replay: the last seconds again, slow, over the picture (screen, live and recording).
   const [replayAsk, setReplayAsk] = useState('');
@@ -219,60 +231,27 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   useEffect(() => () => {
     if (focusTimer.current) clearTimeout(focusTimer.current);
   }, []);
-  // Two-finger pinch on the picture: any level between 1x and the camera's most (1.3x, 2.7x…).
-  const zoomNow = useRef(zoom);
-  // The pinch handler reads the latest zoom through this ref; sync it after render.
-  useEffect(() => {
-    zoomNow.current = zoom;
-  }, [zoom]);
-  const pinch = useRef<{ d0: number; z0: number } | null>(null);
-  const lastSent = useRef(0);
-  // The handlers below only run on touch (pinch / tap); the useMemo factory only creates them
-  // once. The ref reads and Date.now() calls inside are event-time, never render-time. The
-  // manual memoization is intentional — the responder must be created once — and the compiler
-  // cannot preserve it because the handlers legitimately close over refs.
-  /* eslint-disable react-hooks/refs, react-hooks/purity, react-hooks/preserve-manual-memoization */
-  const pinchResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => true,
-        onMoveShouldSetPanResponder: (e) => e.nativeEvent.touches.length >= 2,
-        onPanResponderMove: (e) => {
-          const [a, b] = e.nativeEvent.touches;
-          if (!a || !b) return;
-          const d = Math.hypot(a.pageX - b.pageX, a.pageY - b.pageY);
-          if (!pinch.current) {
-            pinch.current = { d0: d, z0: zoomNow.current.zoom };
-            return;
-          }
-          const z = Math.min(Math.max(1, (pinch.current.z0 * d) / Math.max(1, pinch.current.d0)), Math.max(1, zoomNow.current.max));
-          const now = Date.now();
-          if (now - lastSent.current < 40) return;
-          lastSent.current = now;
-          setZoomTo(`${z.toFixed(2)}|${String(now)}`);
-        },
-        onPanResponderRelease: (e, gs) => {
-          const wasPinch = !!pinch.current;
-          pinch.current = null;
-          const v = videoRef.current;
-          if (!wasPinch && Math.hypot(gs.dx, gs.dy) < 10 && v.w > 0 && v.h > 0) {
-            const lx = e.nativeEvent.locationX;
-            const ly = e.nativeEvent.locationY;
-            const nx = Math.min(1, Math.max(0, lx / v.w));
-            const ny = Math.min(1, Math.max(0, ly / v.h));
-            setFocusAt(`${nx.toFixed(3)},${ny.toFixed(3)}|${String(Date.now())}`);
-            setFocusRing({ x: v.x + lx, y: v.y + ly });
-            if (focusTimer.current) clearTimeout(focusTimer.current);
-            focusTimer.current = setTimeout(() => setFocusRing(null), 1100);
-          }
-        },
-        onPanResponderTerminate: () => {
-          pinch.current = null;
-        },
-      }),
-    [],
-  );
-  /* eslint-enable react-hooks/refs, react-hooks/purity, react-hooks/preserve-manual-memoization */
+  // All picture gestures are native now (pinch zoom, the right-side exposure
+  // slide, tap-to-focus — see LiveStudioView); the app only draws the feedback.
+  const showFocusRing = (nx: number, ny: number) => {
+    const v = videoRef.current;
+    if (v.w <= 0 || v.h <= 0) return;
+    setFocusRing({ x: v.x + nx * v.w, y: v.y + ny * v.h });
+    if (focusTimer.current) clearTimeout(focusTimer.current);
+    focusTimer.current = setTimeout(() => setFocusRing(null), 1100);
+  };
+  const onExposureEvent = (nativeEvent: { min: number; max: number; value: number; sliding: boolean }) => {
+    if (slideHudTimer.current) {
+      clearTimeout(slideHudTimer.current);
+      slideHudTimer.current = null;
+    }
+    if (nativeEvent.sliding) {
+      setSlideHud({ value: nativeEvent.value, min: nativeEvent.min, max: nativeEvent.max });
+    } else {
+      // The drag ended (or the camera just reported its range): fade the indicator.
+      slideHudTimer.current = setTimeout(() => setSlideHud(null), 700);
+    }
+  };
   const graphicTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const showGraphic = (g: Graphic | null, seconds?: number) => {
     if (graphicTimer.current) clearTimeout(graphicTimer.current);
@@ -440,6 +419,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   const way: Way = 'landscape';
   const mic = plan?.mic ?? true;
   const quality = plan?.quality ?? 1080;
+  const fps = planFps(plan);
 
   const changePlan = (patch: Partial<LivePlan>) => {
     if (!plan) return;
@@ -716,6 +696,15 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   const recordOnly = !remote && pro.active && !finished && (plan?.record ?? true);
   const on = (d: Dest) => (remote ? !!(camOrder?.urls[d === 'youtube' ? 0 : 1]) : !!plan && plan[d] !== 'off');
   const panelSide = !upright;
+  // The scoring split (FAISAL, 2026-12-07): in landscape the Score button opens a
+  // full-screen split — the live picture on the left, a compact scorecard and the
+  // scoring pad on the right. The native view below is only resized into the left
+  // pane (same key, same props, never remounted), so the stream, the recording,
+  // the replay and the second angle carry on untouched while it is open.
+  const splitOpen = scoring && !upright && !adjustOpen;
+  const videoStyle = splitOpen
+    ? { position: 'absolute', top: 0, left: 0, bottom: 0, width: '54%' } as const
+    : { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 } as const;
 
   // ---- status of each platform: one clear chip each, tap for the reason or to set it up ----
   type ChipState = { text: string; colour: string };
@@ -730,64 +719,96 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   const elapsed = liveSince ? Math.max(0, Math.floor((now - liveSince) / 1000)) : 0;
   const clock = `${String(Math.floor(elapsed / 60))}:${String(elapsed % 60).padStart(2, '0')}`;
 
-  const renderStatusBar = () => (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap', justifyContent: 'center' }}>
-      {streaming && anyLive ? (
+  // The status row (FAISAL, 2026-12-07): the pills are NOT always on screen.
+  // The first pill is a real button — the red LIVE pill while streaming, the
+  // stream-state pill before that, the Camera 2 pill on the second phone —
+  // and it carries a chevron so it is obvious there is more inside. Only it
+  // shows by default; tapping it opens the rest of the row (the platform
+  // indicators and the camera pill), tapping again closes it. There is no REC
+  // pill any more, and a platform that is live shows just its icon with a red
+  // dot — no "LIVE" text next to it.
+  const renderStatusBar = (align: 'center' | 'flex-start' = 'center') => {
+    const chevron = <Ionicons name={statusOpen ? 'chevron-up' : 'chevron-down'} size={13} color="#FFF" />;
+    const toggleStyle = ({ pressed }: { pressed: boolean }) => ({ opacity: pressed ? 0.7 : 1 });
+    const toggle = streaming && anyLive ? (
+      <Pressable accessibilityRole="button" accessibilityLabel={statusOpen ? 'Hide stream status' : 'Show stream status'} onPress={() => setStatusOpen((v) => !v)} style={toggleStyle}>
         <View style={[pill, { backgroundColor: RED }]}>
           <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#FFF' }} />
           <Text style={pillText}>LIVE {clock}</Text>
+          {chevron}
         </View>
-      ) : null}
-      {recording ? (
-        <View style={pill}>
-          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#FF5A5A' }} />
-          <Text style={pillText}>REC</Text>
-        </View>
-      ) : null}
-      {platforms.map((d) => {
-        const st = chipState(d);
-        return (
-          <Pressable
-            key={d}
-            accessibilityLabel={`${d === 'youtube' ? 'YouTube' : 'Facebook'}: ${st.text}`}
-            onPress={() => {
-              if (dest[d] === 'failed') setMessage(`${d === 'youtube' ? 'YouTube' : 'Facebook'}: the live stopped or could not start. Check the internet, then tap LIVE again.`);
-              else if (!streaming && !remote) setWhereOpen(true);
-            }}
-            style={({ pressed }) => [pill, { opacity: pressed ? 0.7 : 1 }]}
-          >
-            <Ionicons name={d === 'youtube' ? 'logo-youtube' : 'logo-facebook'} size={15} color="#FFF" />
-            <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: st.colour }} />
-            <Text style={pillText}>{st.text}</Text>
-          </Pressable>
-        );
-      })}
-      {!platforms.length && !remote ? (
-        <Pressable onPress={() => setWhereOpen(true)} style={({ pressed }) => [pill, { opacity: pressed ? 0.7 : 1 }]}>
-          <Ionicons name="add-circle-outline" size={15} color="#FFF" />
-          <Text style={pillText}>Choose YouTube / Facebook</Text>
-        </Pressable>
-      ) : null}
-      {hasSecondCamera && !isSecondCamera ? (
-        <Pressable
-          accessibilityLabel={`Live angle: Camera ${angle}. Tap to switch.`}
-          onPress={() => switchAngle(angle === 2 ? 1 : 2)}
-          style={({ pressed }) => [pill, { opacity: pressed ? 0.7 : 1 }]}
-        >
-          <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: feedState === 'connected' ? '#4CAF50' : feedState === 'lost' ? '#FF5A5A' : '#FFC93C' }} />
-          <Text style={pillText}>
-            {angle === 2 ? 'Cam 2' : 'Cam 1'}
-            {feedState === 'connected' ? ` · ${feedQualityLabel[feedQualityState]}${feedFps ? ` · ${String(feedFps)} fps` : ''}` : feedState === 'lost' ? ' · link lost' : ''}
-          </Text>
-        </Pressable>
-      ) : null}
-      {isSecondCamera ? (
+      </Pressable>
+    ) : isSecondCamera ? (
+      <Pressable accessibilityRole="button" accessibilityLabel={statusOpen ? 'Hide stream status' : 'Show stream status'} onPress={() => setStatusOpen((v) => !v)} style={toggleStyle}>
         <View style={pill}>
           <Text style={pillText}>Camera 2{feedStatus === 'sending' ? ' · sending' : feedStatus === 'failed' ? ' · no link' : ''}</Text>
+          {chevron}
         </View>
-      ) : null}
-    </View>
-  );
+      </Pressable>
+    ) : (
+      <Pressable accessibilityRole="button" accessibilityLabel={statusOpen ? 'Hide stream status' : 'Show stream status'} onPress={() => setStatusOpen((v) => !v)} style={toggleStyle}>
+        <View style={pill}>
+          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: streaming ? '#FFC93C' : 'rgba(255,255,255,0.45)' }} />
+          <Text style={pillText}>{streaming ? 'Connecting' : 'Not live'}</Text>
+          {chevron}
+        </View>
+      </Pressable>
+    );
+    return (
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap', justifyContent: align }}>
+        {toggle}
+        {statusOpen ? (
+          <>
+            {platforms.map((d) => {
+              const st = chipState(d);
+              const isLive = dest[d] === 'live';
+              return (
+                <Pressable
+                  key={d}
+                  accessibilityLabel={`${d === 'youtube' ? 'YouTube' : 'Facebook'}: ${st.text}`}
+                  onPress={() => {
+                    if (dest[d] === 'failed') setMessage(`${d === 'youtube' ? 'YouTube' : 'Facebook'}: the live stopped or could not start. Check the internet, then tap LIVE again.`);
+                    else if (!streaming && !remote) setWhereOpen(true);
+                  }}
+                  style={({ pressed }) => [pill, { opacity: pressed ? 0.7 : 1 }]}
+                >
+                  <View>
+                    <Ionicons name={d === 'youtube' ? 'logo-youtube' : 'logo-facebook'} size={15} color="#FFF" />
+                    {isLive ? <View style={{ position: 'absolute', top: -3, right: -4, width: 8, height: 8, borderRadius: 4, backgroundColor: '#FF3B30', borderWidth: 1.5, borderColor: 'rgba(11,18,38,0.9)' }} /> : null}
+                  </View>
+                  {isLive ? null : (
+                    <>
+                      <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: st.colour }} />
+                      <Text style={pillText}>{st.text}</Text>
+                    </>
+                  )}
+                </Pressable>
+              );
+            })}
+            {!platforms.length && !remote ? (
+              <Pressable onPress={() => setWhereOpen(true)} style={({ pressed }) => [pill, { opacity: pressed ? 0.7 : 1 }]}>
+                <Ionicons name="add-circle-outline" size={15} color="#FFF" />
+                <Text style={pillText}>Choose YouTube / Facebook</Text>
+              </Pressable>
+            ) : null}
+            {hasSecondCamera && !isSecondCamera ? (
+              <Pressable
+                accessibilityLabel={`Live angle: Camera ${angle}. Tap to switch.`}
+                onPress={() => switchAngle(angle === 2 ? 1 : 2)}
+                style={({ pressed }) => [pill, { opacity: pressed ? 0.7 : 1 }]}
+              >
+                <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: feedState === 'connected' ? '#4CAF50' : feedState === 'lost' ? '#FF5A5A' : '#FFC93C' }} />
+                <Text style={pillText}>
+                  {angle === 2 ? 'Cam 2' : 'Cam 1'}
+                  {feedState === 'connected' ? ` · ${feedQualityLabel[feedQualityState]}${feedFps ? ` · ${String(feedFps)} fps` : ''}` : feedState === 'lost' ? ' · link lost' : ''}
+                </Text>
+              </Pressable>
+            ) : null}
+          </>
+        ) : null}
+      </View>
+    );
+  };
 
   const renderLiveButton = () =>
     isSecondCamera ? (
@@ -821,27 +842,16 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
       </View>
     );
 
-  const renderZoomChip = () =>
-    zoom.max > 1.05 ? (
-      <Tool
-        text={`${Math.max(1, zoom.zoom).toFixed(1)}x`}
-        label="Zoom"
-        active={zoom.zoom > 1.05}
-        onPress={() => {
-          const steps = [1, 2, 3, 5].filter((z) => z <= zoom.max + 0.01);
-          const next = steps.find((z) => z > zoom.zoom + 0.05) ?? 1;
-          setZoomTo(`${String(next)}|${String(Date.now())}`);
-        }}
-      />
-    ) : null;
-
   const renderReplayTool = () => (recording ? <Tool icon="play-back" label="Replay" active={!!replayState} onPress={askReplay} /> : null);
-  const renderBrightnessTool = () => (
+  // The one picture-look control now: the Adjust panel (exposure, brightness,
+  // contrast, saturation, warmth). Zoom is pinch-only and exposure also slides
+  // on the picture's right side, so neither has a button any more.
+  const renderAdjustTool = () => (
     <Tool
-      icon={exposureLock ? 'lock-closed' : 'sunny'}
-      label={exposureLock ? 'Locked' : brightness === 1.0 ? 'Bright' : `${String(Math.round(brightness * 100))}%`}
-      active={brightBar || exposureLock || brightness !== 1.0}
-      onPress={() => setBrightBar((b) => !b)}
+      icon="options"
+      label="Adjust"
+      active={adjustOpen || !isNeutralGrade(grade)}
+      onPress={() => setAdjustOpen(true)}
     />
   );
   const renderMicTool = () => <Tool icon={mic ? 'mic' : 'mic-off'} label={mic ? 'Mic on' : 'Mic off'} tone={mic ? undefined : RED} onPress={() => changePlan({ mic: !mic })} />;
@@ -853,7 +863,19 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
       <Tool icon="videocam" label={angle === 2 ? 'Cam 2 live' : 'Cam 1 live'} active={angle === 2} onPress={() => switchAngle(angle === 2 ? 1 : 2)} />
     ) : null;
   const renderBackTool = () => <Tool icon="chevron-back" label="Back" onPress={() => router.back()} />;
-  const renderSettingsTool = () => <Tool icon="settings-sharp" label="Settings" onPress={() => setSettings(true)} />;
+  // Settings lives at the top now (FAISAL, 2026-12-07): a small gear button in
+  // the top pills' style, on the right where there is free space — no longer a
+  // tool in the right rail. It opens the same Live settings sheet as before.
+  const renderSettingsButton = () => (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Live settings"
+      onPress={() => setSettings(true)}
+      style={({ pressed }) => ({ width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(11,18,38,0.65)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)', opacity: pressed ? 0.7 : 1 })}
+    >
+      <Ionicons name="settings-sharp" size={18} color="#FFF" />
+    </Pressable>
+  );
   const renderGraphicsTool = () => <Tool icon="easel" label="Graphics" tone={graphic ? RED : undefined} onPress={() => setGraphicsOpen(true)} />;
   const renderScoreTool = () => <Tool icon="create" label="Score" onPress={() => setScoring(true)} />;
   /** Chat with the scorer: a dot (and count) when unread lines are waiting. */
@@ -928,7 +950,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
         isSecondCamera ? (
           <CameraFeedView
             key={camKey}
-            style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
+            style={videoStyle}
             host={feed?.to?.host ?? ''}
             port={feed?.to?.port ?? FEED_PORT}
             sending={!!feed?.to}
@@ -937,25 +959,16 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
         ) : (
       <LiveStudioView
         key={camKey}
-        style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
+        style={videoStyle}
         urls={liveUrls}
         resumeBreak={resumeBreak}
         streaming={streaming}
         facing={facing}
         overlay={overlayImage || fallbackBar ? JSON.stringify(model) : ''}
         overlayImage={overlayImage ?? ''}
-        brightness={brightness}
-        exposureCompensation={exposure}
-        exposureLock={exposureLock}
-        onExposure={({ nativeEvent }) => {
-          setExposureRange({ min: nativeEvent.min, max: nativeEvent.max });
-          setExposure((value) => Math.min(nativeEvent.max, Math.max(nativeEvent.min, value)));
-          if (exposureLock && !nativeEvent.locked) {
-            setExposureLock(false);
-            setMessage('Exposure lock is unavailable on this camera.');
-          }
-        }}
-        focusAt={focusAt}
+        grade={gradeJson}
+        onExposure={({ nativeEvent }) => onExposureEvent(nativeEvent)}
+        onFocusTap={({ nativeEvent }) => showFocusRing(nativeEvent.x, nativeEvent.y)}
         adVideo={activeAd?.kind === 'video' ? JSON.stringify({ id: activeAd.id, uri: activeAd.uri }) : ''}
         onAdVideo={(e) => {
           const st = e.nativeEvent.state;
@@ -969,10 +982,10 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
         angle={angleAsk}
         onFeed={onFeed}
         quality={quality}
+        fps={fps}
         orientation={upright ? 'portrait' : 'landscape'}
         mic={mic}
         celebration={celebration}
-        zoomTo={zoomTo}
         record={finished ? false : remote ? true : plan?.record ?? true}
         recordOnly={recordOnly}
         replayAsk={replayAsk}
@@ -986,11 +999,25 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
         }}
         onRecord={(e) => {
           const r = e.nativeEvent;
+          if (r.kind === 'clean') {
+            // The clean (camera-only) recording rides alongside the main one: it never
+            // drives the recording indicator, and its failure is not a recording failure —
+            // the match still records; replays and highlights just fall back to the main
+            // recording for the span the clean one missed. The operator is told once, so
+            // an ad-filled replay later is never a silent surprise.
+            if (r.state === 'failed') {
+              noteProblem(`clean recording: ${r.message ?? ''}`);
+              if (!cleanNoteShown.current) {
+                cleanNoteShown.current = true;
+                setMessage('Clean recording is off — replays may show ads. The match is still recording.');
+              }
+            } else void noteRecording(match.setup.id, r.path, r.at, r.state, 'clean');
+            return;
+          }
           setRecording(r.state === 'started');
           if (r.state === 'failed') noteProblem(`recording: ${r.message ?? ''}`);
           else void noteRecording(match.setup.id, r.path, r.at, r.state);
         }}
-        onZoom={(e) => setZoom(e.nativeEvent)}
         onStatus={(e) => {
           const s = e.nativeEvent;
           if (s.state === 'preview') {
@@ -1040,10 +1067,11 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
         {...(replayState === 'playing' ? { badge: 'REPLAY' } : {})}
       />
 
-      {/* The picture's own area (the stream keeps its shape); controls live in the bands around it. */}
-      <View {...pinchResponder.panHandlers} style={{ position: 'absolute', left: video.x, top: video.y, width: video.w, height: video.h }} />
+      {/* No gesture overlay any more: pinch zoom, the exposure slide and tap-to-focus
+          are all handled by the native view itself, so nothing sits between the
+          operator's fingers and the camera. */}
 
-      {focusRing ? (
+      {!adjustOpen && !splitOpen && focusRing ? (
         <View
           pointerEvents="none"
           style={{
@@ -1059,78 +1087,44 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
         />
       ) : null}
 
-      {brightBar ? (
+      {/* The exposure slide's indicator (MX Player style): while the operator
+          drags on the picture's right side, a sun and a level bar on the right of
+          the picture; it fades shortly after the drag ends. */}
+      {!adjustOpen && !splitOpen && slideHud ? (
         <View
+          pointerEvents="none"
           style={{
             position: 'absolute',
-            bottom: upright ? insets.bottom + 94 : insets.bottom + 14,
-            alignSelf: 'center',
-            maxWidth: W - insets.left - insets.right - 12,
-            flexDirection: 'row',
-            flexWrap: 'wrap',
-            justifyContent: 'center',
+            top: video.y + video.h / 2 - 90,
+            left: video.x + video.w - 58,
+            width: 44,
             alignItems: 'center',
             gap: 8,
-            backgroundColor: 'rgba(11,18,38,0.88)',
+            backgroundColor: 'rgba(11,18,38,0.82)',
             borderWidth: 1,
             borderColor: 'rgba(255,255,255,0.2)',
-            paddingHorizontal: 12,
-            paddingVertical: 8,
             borderRadius: 999,
+            paddingVertical: 12,
           }}
         >
-          <Pressable accessibilityRole="button" accessibilityLabel="Switch between brightness and exposure" onPress={() => setAdjustExposure((value) => !value)} hitSlop={6}>
-            <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 12 }}>
-              {adjustExposure ? 'Exposure ▾' : 'Brightness ▾'}
-            </Text>
-          </Pressable>
-          <Pressable
-            accessibilityLabel={adjustExposure ? 'Decrease exposure' : 'Decrease brightness'}
-            disabled={adjustExposure ? exposureLock || exposure <= exposureRange.min : brightness <= 0.5}
-            onPress={() => adjustExposure
-              ? setExposure((value) => Math.max(exposureRange.min, value - 1))
-              : setBrightness((value) => Math.max(0.5, Number((value - 0.05).toFixed(2))))}
-            style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center' }}
-          >
-            <Ionicons name="remove" size={18} color="#FFF" />
-          </Pressable>
-          <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 13, minWidth: 44, textAlign: 'center' }}>
-            {adjustExposure ? (exposure > 0 ? `+${String(exposure)}` : exposure) : `${String(Math.round(brightness * 100))}%`}
+          <Ionicons name="sunny" size={19} color="#FFC93C" />
+          <View style={{ width: 6, height: 110, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.25)', justifyContent: 'flex-end', overflow: 'hidden' }}>
+            <View
+              style={{
+                width: '100%',
+                height: `${String(slideHud.max > slideHud.min ? Math.min(100, Math.max(0, ((slideHud.value - slideHud.min) / (slideHud.max - slideHud.min)) * 100)) : 50)}%`,
+                backgroundColor: '#FFC93C',
+                borderRadius: 3,
+              }}
+            />
+          </View>
+          <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 11 }}>
+            {slideHud.value > 0 ? `+${String(slideHud.value)}` : String(slideHud.value)}
           </Text>
-          <Pressable
-            accessibilityLabel={adjustExposure ? 'Increase exposure' : 'Increase brightness'}
-            disabled={adjustExposure ? exposureLock || exposure >= exposureRange.max : brightness >= 1.5}
-            onPress={() => adjustExposure
-              ? setExposure((value) => Math.min(exposureRange.max, value + 1))
-              : setBrightness((value) => Math.min(1.5, Number((value + 0.05).toFixed(2))))}
-            style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center' }}
-          >
-            <Ionicons name="add" size={18} color="#FFF" />
-          </Pressable>
-          <Pressable
-            accessibilityLabel={exposureLock ? 'Unlock automatic exposure' : 'Lock automatic exposure'}
-            onPress={() => setExposureLock((l) => !l)}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, backgroundColor: exposureLock ? '#FFC93C' : 'rgba(255,255,255,0.16)' }}
-          >
-            <Ionicons name={exposureLock ? 'lock-closed' : 'lock-open'} size={14} color={exposureLock ? '#111' : '#FFF'} />
-            <Text style={{ color: exposureLock ? '#111' : '#FFF', fontWeight: '800', fontSize: 12 }}>
-              {exposureLock ? 'Locked' : 'Lock'}
-            </Text>
-          </Pressable>
-          <Pressable
-            onPress={() => {
-              setExposureLock(false);
-              setBrightness(1.0);
-              setExposure(0);
-            }}
-            style={{ paddingHorizontal: 8, paddingVertical: 6 }}
-          >
-            <Text style={{ color: 'rgba(255,255,255,0.75)', fontWeight: '700', fontSize: 12 }}>Reset</Text>
-          </Pressable>
         </View>
       ) : null}
 
-      {upright ? (
+      {!adjustOpen && !splitOpen ? (upright ? (
         <>
           {/* Top: one navy bar — back, what is live or ready, settings. */}
           <View style={{ position: 'absolute', top: insets.top + 6, left: insets.left + 10, right: insets.right + 10, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: NAVY_GLASS, borderWidth: 1, borderColor: NAVY_GLASS_BORDER, borderRadius: 16, paddingHorizontal: 8, paddingVertical: 6 }}>
@@ -1138,14 +1132,13 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
             <View pointerEvents="box-none" style={{ flex: 1, alignItems: 'center' }}>
               {renderStatusBar()}
             </View>
-            {renderSettingsTool()}
+            {renderSettingsButton()}
           </View>
           {/* Right edge: the camera itself, one grouped panel. */}
           <View style={{ position: 'absolute', right: insets.right + 10, top: insets.top + 110, gap: 10, alignItems: 'center', backgroundColor: NAVY_GLASS, borderWidth: 1, borderColor: NAVY_GLASS_BORDER, borderRadius: 20, paddingVertical: 10, paddingHorizontal: 6 }}>
             {renderFlipTool()}
             {renderMicTool()}
-            {renderBrightnessTool()}
-            {renderZoomChip()}
+            {renderAdjustTool()}
           </View>
           {!scoring ? (
             <View style={{ position: 'absolute', bottom: insets.bottom + 12, left: insets.left + 12, right: insets.right + 12, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', backgroundColor: NAVY_GLASS, borderWidth: 1, borderColor: NAVY_GLASS_BORDER, borderRadius: 24, paddingHorizontal: 14, paddingVertical: 10 }}>
@@ -1166,9 +1159,18 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
         </>
       ) : (
         <>
-          {/* Status over the top of the picture. */}
-          <View pointerEvents="box-none" style={{ position: 'absolute', top: video.y + 10, left: video.x + 10, width: video.w - 20, alignItems: 'center' }}>
-            {renderStatusBar()}
+          {/* One line across the top of the picture (FAISAL, 2026-12-07): the
+              status toggle in the picture's left corner, the settings gear in
+              its right corner, each a small gap from the picture's top and side
+              edges. Tapping the toggle opens the rest of the status row, which
+              grows rightward from it inside its own flex space and wraps before
+              it can reach the gear. (The 2px top margin centres the 30px pills
+              on the 34px gear, so the two read as one line.) */}
+          <View pointerEvents="box-none" style={{ position: 'absolute', top: video.y + 10, left: video.x + 10, width: video.w - 20, flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
+            <View pointerEvents="box-none" style={{ flex: 1, marginTop: 2 }}>
+              {renderStatusBar('flex-start')}
+            </View>
+            {renderSettingsButton()}
           </View>
           {/* Left rail: leaving, then the camera, then what goes on the live. */}
           <ScrollView style={{ position: 'absolute', left: insets.left + 6, top: insets.top + 6, bottom: insets.bottom + 6, width: Math.max(64, video.x - insets.left - 10), backgroundColor: NAVY_GLASS, borderWidth: 1, borderColor: NAVY_GLASS_BORDER, borderRadius: 18, overflow: 'hidden' }} contentContainerStyle={{ flexGrow: 1, gap: 8, alignItems: 'center', justifyContent: 'space-between', paddingVertical: 10 }} showsVerticalScrollIndicator={false}>
@@ -1178,17 +1180,15 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
             <View style={{ alignItems: 'center', gap: 8 }}>
               {renderFlipTool()}
               {renderMicTool()}
-              {renderBrightnessTool()}
-              {renderZoomChip()}
+              {renderAdjustTool()}
             </View>
             <RailDivider />
             {renderGraphicsTool()}
           </ScrollView>
-          {/* Right rail: settings, then the live, then scoring and the scorer. */}
+          {/* Right rail: the live, then scoring and the scorer. (Settings moved
+              to the top of the screen — see renderSettingsButton.) */}
           {!scoring ? (
             <ScrollView style={{ position: 'absolute', right: insets.right + 6, top: insets.top + 6, bottom: insets.bottom + 6, width: Math.max(72, W - video.x - video.w - insets.right - 10), backgroundColor: NAVY_GLASS, borderWidth: 1, borderColor: NAVY_GLASS_BORDER, borderRadius: 18, overflow: 'hidden' }} contentContainerStyle={{ flexGrow: 1, gap: 8, alignItems: 'center', justifyContent: 'space-between', paddingVertical: 10 }} showsVerticalScrollIndicator={false}>
-              {renderSettingsTool()}
-              <RailDivider />
               {/* Live controls. */}
               <View style={{ alignItems: 'center', gap: 8 }}>
                 {renderLiveButton()}
@@ -1204,9 +1204,18 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
             </ScrollView>
           ) : null}
         </>
-      )}
+      )) : null}
 
-      {scoring ? (
+      {/* The split's right pane: compact scorecard on top, the scoring pad below.
+          The native view has already been resized into the left pane above; closing
+          this restores it to full screen the same way. */}
+      {splitOpen ? (
+        <View style={{ position: 'absolute', top: 0, bottom: 0, right: 0, width: '46%' }}>
+          <ScoringSplit match={match} state={state} streaming={streaming} onClose={() => setScoring(false)} {...(remote ? { actions: remote.actions } : {})} />
+        </View>
+      ) : null}
+
+      {scoring && !adjustOpen && !splitOpen ? (
         <View
           style={[
             { position: 'absolute', backgroundColor: 'rgba(14,16,20,0.97)' },
@@ -1227,7 +1236,10 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
       ) : null}
 
       {/* One announcement stack under the top bar: live notices pile up here in
-          order instead of floating on magic-number positions that could overlap. */}
+          order instead of floating on magic-number positions that could overlap.
+          Hidden while the Adjust panel or the scoring split is open, like every
+          other control. */}
+      {!adjustOpen && !splitOpen ? (
       <View pointerEvents="box-none" style={{ position: 'absolute', top: upright ? insets.top + 66 : video.y + 48, left: upright ? insets.left + 10 : video.x + 10, right: upright ? insets.right + 10 : W - video.x - video.w + 10, alignItems: 'center', gap: 8 }}>
         {replayState === 'playing' ? (
           <Pressable onPress={stopReplay} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(11,18,38,0.85)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)', paddingHorizontal: 16, paddingVertical: 9, borderRadius: 999, opacity: pressed ? 0.8 : 1 })}>
@@ -1279,6 +1291,11 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
           </Pressable>
         ) : null}
       </View>
+      ) : null}
+
+      {/* The Adjust panel: while it is open, every other control above is hidden —
+          the clean picture and this panel are all that is on screen. */}
+      {adjustOpen ? <AdjustPanel grade={grade} onChange={changeGrade} onClose={() => setAdjustOpen(false)} /> : null}
 
       <Sheet visible={graphicsOpen} title="Graphics, Ads & Ticker" onClose={() => setGraphicsOpen(false)}>
         <Group title="Show on the live" footer="Takes the place of the score bar on the video.">
@@ -1597,10 +1614,12 @@ function Sheet({ visible, title, onClose, children }: { visible: boolean; title:
   );
 }
 
-/** After the camera closes: the whole match (every recorded piece) as one video in the gallery. */
+/** After the camera closes: the whole match (every main recording piece) as one video in the gallery. */
 async function saveFullVideo(matchId: string): Promise<void> {
   const m = getMatch(matchId);
-  const pieces = (m?.recordings ?? []).filter((r) => r.end && r.end > r.start);
+  // The main pieces only: the full match video is the composited recording (scoreboard
+  // and all), never the clean camera-only pieces that ride alongside for replays.
+  const pieces = (m?.recordings ?? []).filter((r) => r.kind !== 'clean' && r.end && r.end > r.start);
   if (!m || !pieces.length) return;
   const plan = pieces.map((r) => ({ path: r.path, segments: [[0, (r.end ?? r.start) - r.start]] as [number, number][] }));
   const first = pieces[0]?.path ?? '';

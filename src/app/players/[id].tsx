@@ -1,8 +1,6 @@
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Pressable, View } from 'react-native';
 import { AppHeader } from '@/ui/AppHeader';
 import { playClip, RecordButton } from '@/scoring/RecordButton';
@@ -10,16 +8,14 @@ import { nameKey, removeName, setName, useClips } from '@/store/voiceClips';
 import { Text, TextInput } from '@/ui/Text';
 import { updatePlayers, useMatch } from '@/store/matches';
 import { Button, Card, Empty, Screen, Segmented } from '@/ui/kit';
-import { radius, space, useColors, useIsDark } from '@/ui/tokens';
+import { radius, space, useColors } from '@/ui/tokens';
 
 /** Sharp light-blue stadium photo behind the player list, like Home and My Teams. */
-const STADIUM = require('../../../assets/images/stadium-blue.jpg') as number;
 
 /** Fix spellings or add a late arrival without disturbing a single recorded ball. */
 export default function Players() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const c = useColors();
-  const dark = useIsDark();
   const match = useMatch(id);
   const [team, setTeam] = useState<0 | 1>(0);
   const [rows, setRows] = useState<{ id: string | null; name: string }[] | null>(null);
@@ -47,8 +43,6 @@ export default function Players() {
       </View>
       {/* Crisp stadium behind the player list, fading into the page near the bottom only. */}
       <View style={{ position: 'relative', marginHorizontal: -space(5), paddingHorizontal: space(5), paddingTop: space(1), paddingBottom: space(4) }}>
-        <Image source={STADIUM} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 560, opacity: dark ? 0.22 : 1 }} contentFit="cover" />
-        <LinearGradient colors={['transparent', c.bg]} style={{ position: 'absolute', top: 480, left: 0, right: 0, height: 80 }} />
         <View style={{ gap: space(4) }}>
       <Segmented
         value={String(team)}

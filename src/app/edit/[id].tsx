@@ -1,6 +1,4 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, View } from 'react-native';
@@ -9,10 +7,9 @@ import type { DismissalKind, Extra, MatchEvent } from '@/engine/types';
 import { editEvent, setOvers, useMatch } from '@/store/matches';
 import { Button, Card, Choice, Empty, Label, Screen, Title } from '@/ui/kit';
 import { Text } from '@/ui/Text';
-import { radius, space, useColors, useIsDark } from '@/ui/tokens';
+import { radius, space, useColors } from '@/ui/tokens';
 
 /** Sharp light-blue stadium photo behind the edit cards, like Home and My Teams. */
-const STADIUM = require('../../../assets/images/stadium-blue.jpg') as number;
 
 type BallEvent = Extract<MatchEvent, { type: 'ball' }>;
 type ExtraChoice = 'none' | Extra;
@@ -24,7 +21,6 @@ type OutChoice = 'none' | Extract<DismissalKind, 'bowled' | 'caught' | 'lbw' | '
  */
 export default function EditMatch() {
   const c = useColors();
-  const dark = useIsDark();
   const { id } = useLocalSearchParams<{ id: string }>();
   const match = useMatch(id);
   const [overs, setOversText] = useState<number | null>(null);
@@ -49,8 +45,6 @@ export default function EditMatch() {
       <Title sub="Each change is checked against the whole match">Edit match</Title>
       {/* Crisp stadium behind the edit cards, fading into the page near the bottom only. */}
       <View style={{ position: 'relative', marginHorizontal: -space(5), paddingHorizontal: space(5), paddingTop: space(1), paddingBottom: space(4) }}>
-        <Image source={STADIUM} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 560, opacity: dark ? 0.22 : 1 }} contentFit="cover" />
-        <LinearGradient colors={['transparent', c.bg]} style={{ position: 'absolute', top: 480, left: 0, right: 0, height: 80 }} />
         <View style={{ gap: space(3) }}>
 
       <Card style={{ backgroundColor: c.surface, shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 3, gap: space(3) }}>

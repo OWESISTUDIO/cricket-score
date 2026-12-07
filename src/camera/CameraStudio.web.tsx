@@ -11,6 +11,7 @@ import { TeamChatPanel } from '@/team/TeamChatPanel';
 import { stateOf, type StoredMatch } from '@/store/matches';
 import { drawCelebration, drawScore, FRAME } from './drawScore';
 import { OverlayCapture } from './OverlayCapture';
+import { ScoringSplit } from './ScoringSplit';
 import { readRelay, saveRelay } from './relay';
 
 /** Full HD out; everything is drawn in FRAME (1280×720) units and scaled up, so it stays sharp. */
@@ -267,9 +268,11 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
   );
 
   const live = status.kind === 'live' || status.kind === 'connecting';
-  const panelStyle = landscape
-    ? { top: 0, bottom: 0, right: 0, width: '44%' as const, maxWidth: 460 }
-    : { left: 0, right: 0, bottom: 0, height: '58%' as const };
+  // The same full-screen split as the phone: in landscape the picture keeps the
+  // left and the scoring split takes the right (the canvas is only narrowed by
+  // CSS — the stream it paints carries on untouched).
+  const split = landscape && scoring;
+  const panelStyle = { left: 0, right: 0, bottom: 0, height: '58%' as const };
 
   return (
     <View style={{ flex: 1, backgroundColor: '#000' }}>
@@ -279,10 +282,15 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
         ref={canvas}
         width={OUT.w}
         height={OUT.h}
-        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain', background: '#000' }}
+        style={
+          split
+            ? { position: 'absolute', top: 0, left: 0, width: '56%', height: '100%', objectFit: 'contain', background: '#000' }
+            : { position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain', background: '#000' }
+        }
       />
 
-      {/* Top bar */}
+      {/* Top bar (hidden while the split is open, like the phone's chrome) */}
+      {!split ? (
       <View style={{ position: 'absolute', top: 10, left: 10, right: 10, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <Ctl label="←" onPress={() => router.back()} />
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(0,0,0,0.55)', paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999 }}>
@@ -296,6 +304,7 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
         <Ctl label="⟲ Camera" onPress={() => setFacing((f) => (f === 'environment' ? 'user' : 'environment'))} />
         {live ? <Ctl label="■ Stop live" tone="#FF3B30" onPress={stopLive} /> : <Ctl label="● Go live" tone="#1E7A4C" onPress={startLive} />}
       </View>
+      ) : null}
 
       {!landscape && !cameraError && status.kind !== 'error' ? (
         <View style={{ position: 'absolute', top: 64, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(0,0,0,0.6)', paddingVertical: 8, paddingHorizontal: 14, borderRadius: 999 }}>
@@ -303,7 +312,7 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
           <Text style={{ color: '#FFF', fontWeight: '600', fontSize: 13 }}>Turn the phone sideways for a better video</Text>
         </View>
       ) : null}
-      {cameraError || status.kind === 'error' ? (
+      {!split && (cameraError || status.kind === 'error') ? (
         <View style={{ position: 'absolute', top: 60, left: 10, right: 10, backgroundColor: 'rgba(194,65,45,0.92)', padding: 12, borderRadius: 12 }}>
           <Text style={{ color: '#FFF', fontWeight: '700' }}>{cameraError ?? (status.kind === 'error' ? status.message : '')}</Text>
         </View>
@@ -320,8 +329,12 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
         </View>
       ) : null}
 
-      {scoring ? (
-        <View style={{ position: 'absolute', ...panelStyle, backgroundColor: 'rgba(12,20,17,0.93)', borderTopLeftRadius: 20, borderTopRightRadius: landscape ? 0 : 20, borderBottomLeftRadius: landscape ? 20 : 0 }}>
+      {split ? (
+        <View style={{ position: 'absolute', top: 0, bottom: 0, right: 0, width: '44%' }}>
+          <ScoringSplit match={match} state={state} streaming={live} onClose={() => setScoring(false)} />
+        </View>
+      ) : scoring ? (
+        <View style={{ position: 'absolute', ...panelStyle, backgroundColor: 'rgba(12,20,17,0.93)', borderTopLeftRadius: 20, borderTopRightRadius: 20 }}>
           <ScrollView contentContainerStyle={{ padding: 14, gap: 10 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
               <Text style={{ color: '#ECF3EE', fontWeight: '900', fontSize: 18, flex: 1 }}>Scoring</Text>
