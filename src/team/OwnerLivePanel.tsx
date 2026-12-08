@@ -1,12 +1,13 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, View } from 'react-native';
-import { loadPlan, savePlan, type LivePlan } from '@/accounts/plan';
+import { loadPlan, type LivePlan } from '@/accounts/plan';
+import { saveLiveSetup } from '@/accounts/saveSetup';
 import { LiveSetup } from '@/camera/LiveSetup';
 import { endPoll, startPoll, usePoll } from '@/live/poll';
 import { usePro } from '@/pro/license';
 import { getMatch } from '@/store/matches';
-import { loadStreamKeys, saveStreamKeys, type StreamKeys } from '@/store/streamKeys';
+import { loadStreamKeys, type StreamKeys } from '@/store/streamKeys';
 import { Text } from '@/ui/Text';
 import { radius, space, useColors } from '@/ui/tokens';
 import { BroadcastControls } from './BroadcastControls';
@@ -24,6 +25,7 @@ export function OwnerLivePanel({ matchId }: { matchId: string }) {
   const [keys, setKeys] = useState<StreamKeys | null>(null);
   const [plan, setPlan] = useState<LivePlan | null>(null);
   const [edit, setEdit] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
   const m = getMatch(matchId);
 
   useEffect(() => {
@@ -46,6 +48,7 @@ export function OwnerLivePanel({ matchId }: { matchId: string }) {
       <Text style={{ color: c.muted, fontSize: 13 }}>Live aap ke account par jayega: {where}</Text>
       {cam.asked === 'request' && !cam.live ? <Text style={{ color: c.primary, fontWeight: '700' }}>The camera phone wants to go live…</Text> : null}
       {cam.problems?.length ? <Text style={{ color: c.danger }}>{cam.problems.join('\n')}</Text> : null}
+      {note ? <Text style={{ color: c.danger }}>{note}</Text> : null}
       <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
         <Pressable onPress={() => setEdit(true)} style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: radius.pill, backgroundColor: c.surface2 }}>
           <Text style={{ fontWeight: '700' }}>Go live to</Text>
@@ -100,11 +103,11 @@ export function OwnerLivePanel({ matchId }: { matchId: string }) {
             title={m ? `${m.setup.teams[0].name} vs ${m.setup.teams[1].name}` : ''}
             onClose={() => setEdit(false)}
             onSave={async (k, pl) => {
-              await saveStreamKeys(k);
-              await savePlan(pl);
+              const { keysWarning } = await saveLiveSetup(k, pl);
               setKeys(k);
               setPlan(pl);
               setEdit(false);
+              if (keysWarning) setNote(keysWarning);
             }}
           />
         ) : null}

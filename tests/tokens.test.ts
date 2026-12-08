@@ -16,10 +16,15 @@ const ratio = (a: string, b: string) => {
 };
 
 describe('app colours read in sunlight', () => {
-  it.each(['light', 'dark'] as const)('%s palette', async (name) => {
+  it('has no dark palette — dark mode was removed outright', async () => {
+    const { PALETTES } = await import('../src/ui/tokens');
+    expect(Object.keys(PALETTES)).toEqual(['light']);
+  });
+
+  it.each(['light'] as const)('%s palette', async (name) => {
     const { PALETTES } = await import('../src/ui/tokens');
     const c = PALETTES[name];
-    const pairs: Array<[keyof typeof c, keyof typeof c, number]> = [
+    const pairs: [keyof typeof c, keyof typeof c, number][] = [
       ['text', 'bg', 4.5],
       ['text', 'surface', 4.5],
       ['muted', 'bg', 4.5],

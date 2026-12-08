@@ -2,14 +2,14 @@
   "expo": {
     "name": "Cricket with Moosa",
     "slug": "cricket-with-moosa",
-    "version": "1.0.26",
+    "version": "1.0.28",
     "orientation": "default",
     "icon": "./assets/images/icon.png",
     "scheme": [
       "cricketwithmoosa",
       "fb1442839851358172"
     ],
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "light",
     "ios": {
       "icon": "./assets/expo.icon",
       "bundleIdentifier": "com.owesistudio.cricketwithmoosa",
@@ -28,7 +28,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.owesistudio.cricketwithmoosa",
-      "versionCode": 26,
+      "versionCode": 28,
       "permissions": [
         "android.permission.CAMERA",
         "android.permission.RECORD_AUDIO",

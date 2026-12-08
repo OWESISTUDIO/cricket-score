@@ -153,6 +153,8 @@ describe('item 71 — career identity links', () => {
     fours: 2,
     sixes: 1,
     outs: 1,
+    hundreds: 0,
+    fifties: 0,
     highest: runs,
     highestNotOut: false,
     wickets: 1,

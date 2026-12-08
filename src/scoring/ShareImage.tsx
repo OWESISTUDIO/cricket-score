@@ -19,36 +19,40 @@ const W = 360;
  * The scorecard as a picture for WhatsApp groups: brand band, both teams with their scores, the
  * result, top batters and bowlers, player of the match and the live link. Drawn at 360 wide and
  * captured at three times that, so it is sharp on any phone.
+ *
+ * `big` is the stream-graphic size (item 11): the same picture drawn at the
+ * Batsman Profile's natural width with its type scaled to match, for the
+ * 'summary' stream graphic. The WhatsApp pictures keep the 360 size.
  */
-export function ScoreImage({ state, colours, link }: { state: MatchState; colours: [string, string]; link?: string }) {
+export function ScoreImage({ state, colours, link, big = false }: { state: MatchState; colours: [string, string]; link?: string; big?: boolean }) {
   const c = useColors();
   const r = state.result;
   const potm = playerOfTheMatch(state, 1)[0];
 
   return (
-    <View style={{ width: W, backgroundColor: '#F7F5EF', borderRadius: 22, overflow: 'hidden' }}>
-      <LinearGradient colors={[c.primaryTop, c.primaryBottom]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ paddingHorizontal: 18, paddingVertical: 14, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <MaterialCommunityIcons name="cricket" size={20} color="#FFFFFF" />
-        <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 15, flex: 1 }}>Cricket with Moosa</Text>
-        <View style={{ backgroundColor: 'rgba(255,255,255,0.22)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 }}>
-          <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 11, letterSpacing: 1 }}>{r ? 'RESULT' : 'LIVE'}</Text>
+    <View style={{ width: big ? 1150 : W, backgroundColor: '#F7F5EF', borderRadius: 22, overflow: 'hidden' }}>
+      <LinearGradient colors={[c.primaryTop, c.primaryBottom]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ paddingHorizontal: big ? 30 : 18, paddingVertical: big ? 15 : 14, flexDirection: 'row', alignItems: 'center', gap: big ? 12 : 8 }}>
+        <MaterialCommunityIcons name="cricket" size={big ? 30 : 20} color="#FFFFFF" />
+        <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: big ? 24 : 15, flex: 1 }}>Cricket with Moosa</Text>
+        <View style={{ backgroundColor: 'rgba(255,255,255,0.22)', borderRadius: 999, paddingHorizontal: big ? 16 : 10, paddingVertical: big ? 6 : 3 }}>
+          <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: big ? 16 : 11, letterSpacing: 1 }}>{r ? 'RESULT' : 'LIVE'}</Text>
         </View>
       </LinearGradient>
 
-      <View style={{ padding: 18, gap: 12 }}>
-        <MatchSummaryPanel state={state} colours={colours} style={{ marginTop: 0 }} />
+      <View style={{ padding: big ? 24 : 18, gap: big ? 16 : 12 }}>
+        <MatchSummaryPanel state={state} colours={colours} style={{ marginTop: 0 }} big={big} />
 
         {potm ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: c.accentSoft, borderRadius: 16, padding: 12 }}>
-            <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center' }}>
-              <Ionicons name="medal" size={20} color={readableOn(c.accent)} />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: big ? 14 : 10, backgroundColor: c.accentSoft, borderRadius: 16, padding: big ? 16 : 12 }}>
+            <View style={{ width: big ? 52 : 36, height: big ? 52 : 36, borderRadius: big ? 26 : 18, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center' }}>
+              <Ionicons name="medal" size={big ? 28 : 20} color={readableOn(c.accent)} />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={{ color: c.accent, fontWeight: '700', fontSize: 10, letterSpacing: 1 }}>PLAYER OF THE MATCH</Text>
-              <Text style={{ fontWeight: '800', fontSize: 15 }} numberOfLines={1}>
+              <Text style={{ color: c.accent, fontWeight: '700', fontSize: big ? 14 : 10, letterSpacing: 1 }}>PLAYER OF THE MATCH</Text>
+              <Text style={{ fontWeight: '800', fontSize: big ? 24 : 15 }} numberOfLines={1}>
                 {potm.name}
               </Text>
-              <Text style={{ color: c.muted, fontSize: 12 }} numberOfLines={1}>
+              <Text style={{ color: c.muted, fontSize: big ? 18 : 12 }} numberOfLines={1}>
                 {potm.reason}
               </Text>
             </View>
@@ -56,7 +60,7 @@ export function ScoreImage({ state, colours, link }: { state: MatchState; colour
         ) : null}
 
         {link ? (
-          <Text style={{ color: c.muted, fontSize: 11, textAlign: 'center' }} numberOfLines={1}>
+          <Text style={{ color: c.muted, fontSize: big ? 16 : 11, textAlign: 'center' }} numberOfLines={1}>
             Live score: {link}
           </Text>
         ) : null}
