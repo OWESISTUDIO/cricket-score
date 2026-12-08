@@ -22,7 +22,7 @@ import { startTeamHosts } from '@/team/host';
 import { loadTournaments } from '@/store/tournaments';
 import { loadRole, loadViewerPrefs } from '@/store/role';
 import { loadScoreboardSize } from '@/design/scoreboardSize';
-import { loadThemePref, useColors, useIsDark } from '@/ui/tokens';
+import { useColors } from '@/ui/tokens';
 import { CreateSheet } from '@/ui/CreateSheet';
 import { LaunchIntro } from '@/ui/LaunchIntro';
 import { startProConfig } from '@/pro/config';
@@ -30,7 +30,6 @@ import { refreshPro } from '@/pro/license';
 
 export default function RootLayout() {
   const c = useColors();
-  const isDark = useIsDark();
   // The app's face. If loading fails the system font is used rather than a blank screen.
   const [fontsLoaded, fontError] = useFonts({
     Poppins_400Regular,
@@ -68,7 +67,6 @@ export default function RootLayout() {
     // Pro: this phone's licence, and the owner's latest prices.
     refreshPro().catch(() => undefined);
     startProConfig().catch(() => undefined);
-    loadThemePref().catch(() => undefined);
     const subscription = AppState.addEventListener('change', (state) => {
       if (state === 'active') refreshPro().catch(() => undefined);
     });
@@ -81,7 +79,8 @@ export default function RootLayout() {
 
   return (
     <SafeAreaProvider>
-      <StatusBar style={isDark ? 'light' : 'dark'} />
+      {/* The app is light only (no dark mode), so the bar always takes dark icons. */}
+      <StatusBar style="dark" />
       {ready ? (
       <Stack
         screenOptions={{

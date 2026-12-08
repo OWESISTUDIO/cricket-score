@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react';
 import { applyCut } from '@/engine/dls';
 import { editedEvents, sequenceProblem } from '@/engine/editBall';
 import { oversText, problemWith, replay } from '@/engine/replay';
-import { rosterChangeProblem } from '@/engine/roster';
+import { backfillPlan, inheritedPlayers, rosterChangeProblem } from '@/engine/roster';
 import { battingFirstAfter } from '@/engine/summary';
 import type { MatchEvent, MatchSetup, MatchState, Toss } from '@/engine/types';
 import { LivePublisher, newLiveCode, type LiveSnapshot, type PollSnapshot, type PublicCard } from '@/live/sync';
@@ -11,6 +11,7 @@ import { applyVote as applyPollVote, clearPoll, getPollSnapshot, PollVoteListene
 import { getLiveAngle } from '@/live/cameraAngles';
 import { newUid } from '@/live/random';
 import { helperRoleFor, type OwnerRole } from '@/team/protocol';
+import { allTeams, teamKey } from '@/team/teams';
 import { sanitizeSetupLogos, sanitizedSetup } from '@/team/teamLogo';
 import type { Recording } from '@/engine/clips';
 import { recordingPaths } from '@/engine/storage';
@@ -392,6 +393,31 @@ async function save(m: StoredMatch): Promise<void> {
   }
 }
 
+/** The saved team (My Teams) a match side belongs to — teams are keyed by name there. */
+function savedTeamFor(name: string) {
+  return allTeams().find((t) => teamKey(t.name) === teamKey(name));
+}
+
+/**
+ * Roster inheritance at creation: a side that arrives carrying no players of its
+ * own — a tournament fixture's generated "Player 1..N", a wizard side whose team
+ * was typed but never picked from My Teams — takes the saved team's players when
+ * My Teams holds a team of that name with players. A side carrying real names
+ * keeps them untouched (see inheritedPlayers in engine/roster). Every creation
+ * path goes through createMatch, so the inheritance lives here, once.
+ */
+function withInheritedRosters(setup: MatchSetup): MatchSetup {
+  if (allTeams().length === 0) return setup;
+  let changed = false;
+  const teams = setup.teams.map((t) => {
+    const inherited = inheritedPlayers(t.players, savedTeamFor(t.name));
+    if (!inherited) return t;
+    changed = true;
+    return { ...t, players: inherited.map((name) => ({ id: newUid(), name })) };
+  }) as MatchSetup['teams'];
+  return changed ? { ...setup, teams } : setup;
+}
+
 export async function createMatch(
   setup: MatchSetup,
   look: { designId: string; teamColours: [string, string]; public?: boolean; venue?: string; scheduledDay?: number; scheduledTime?: string; tournament?: { id: string; name: string } },
@@ -402,7 +428,7 @@ export async function createMatch(
     // but nothing else may smuggle a remote URL into a stored match either.
     const { venue, scheduledDay, scheduledTime, tournament, ...rest } = look;
     const m: StoredMatch = {
-      setup: sanitizedSetup(setup),
+      setup: sanitizedSetup(withInheritedRosters(setup)),
       events: [],
       liveCode: newLiveCode(),
       ...rest,
@@ -761,5 +787,34 @@ export async function updatePlayers(id: string, team: 0 | 1, players: { id: stri
     teams[team] = { ...teams[team], players: next };
     await save({ ...m, setup: { ...m.setup, teams }, updatedAt: Math.max(Date.now(), m.updatedAt + 1) });
     return null;
+  });
+}
+
+/**
+ * Heals a side that still shows only the generated "Player 1..N" placeholders —
+ * a match made before roster inheritance, typically from a tournament fixture —
+ * by pulling in the saved team's players. Eligibility is decided fresh inside
+ * the queue (see backfillPlan in engine/roster): only an untouched placeholder
+ * side with a same-named saved team that has players is filled in, and a name
+ * anyone typed is never overwritten. With no balls recorded the list is swapped
+ * outright; with balls recorded the ids stay and only names change, under the
+ * same roster-change guard as a manual edit. Returns whether anything changed.
+ */
+export async function backfillPlayers(id: string, team: 0 | 1): Promise<boolean> {
+  return enqueue(async () => {
+    const m = matches.get(id);
+    if (!m) return false;
+    const plan = backfillPlan(m.setup.teams[team].players, m.events.length > 0, savedTeamFor(m.setup.teams[team].name));
+    if (!plan) return false;
+    const teams = [...m.setup.teams] as MatchSetup['teams'];
+    if (plan.kind === 'replace') {
+      teams[team] = { ...teams[team], players: plan.players.map((name) => ({ id: newUid(), name })) };
+    } else {
+      const next = plan.players.map((p) => ({ id: p.id ?? newUid(), name: p.name }));
+      if (rosterChangeProblem(m.setup, m.events, team, next)) return false;
+      teams[team] = { ...teams[team], players: next };
+    }
+    await save({ ...m, setup: { ...m.setup, teams }, updatedAt: Math.max(Date.now(), m.updatedAt + 1) });
+    return true;
   });
 }

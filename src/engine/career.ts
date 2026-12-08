@@ -72,6 +72,8 @@ export function mergeLinkedStats(rows: readonly PlayerStats[], links: readonly C
       fours: g.reduce((n, r) => n + r.fours, 0),
       sixes: g.reduce((n, r) => n + r.sixes, 0),
       outs: g.reduce((n, r) => n + r.outs, 0),
+      hundreds: g.reduce((n, r) => n + r.hundreds, 0),
+      fifties: g.reduce((n, r) => n + r.fifties, 0),
       wickets: g.reduce((n, r) => n + r.wickets, 0),
       ballsBowled: g.reduce((n, r) => n + r.ballsBowled, 0),
       runsConceded: g.reduce((n, r) => n + r.runsConceded, 0),

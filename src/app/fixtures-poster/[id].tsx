@@ -16,7 +16,7 @@ import { space, useColors } from '@/ui/tokens';
 /**
  * The month's fixtures poster (item 59): the whole current month for this
  * tournament — or for every match on the phone, via the scope switch. A
- * dense month paginates (12 fixtures a page) instead of shrinking; the
+ * dense month paginates (6 fixtures a page) instead of shrinking; the
  * arrows switch the page being shown and shared.
  */
 export default function FixturesPosterScreen() {

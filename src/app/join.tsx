@@ -9,7 +9,7 @@ import { useRecentJoins } from '@/team/recent';
 import { QrScanner } from '@/team/QrScanner';
 import { Screen } from '@/ui/kit';
 import { Text } from '@/ui/Text';
-import { radius, space, useColors, useIsDark } from '@/ui/tokens';
+import { radius, space, useColors } from '@/ui/tokens';
 
 /**
  * Codes are minted from this alphabet only (no 0/1/I/L/O to misread): a 6-letter live
@@ -51,7 +51,6 @@ function TopBar({ title, onBack }: { title: string; onBack: () => void }) {
  */
 export default function Join() {
   const c = useColors();
-  const dark = useIsDark();
   const [code, setCode] = useState('');
   const [scan, setScan] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -123,8 +122,8 @@ export default function Join() {
       <TopBar title="Enter Match Code" onBack={() => router.back()} />
 
       <View style={{ alignItems: 'center', paddingTop: space(7), gap: space(4) }}>
-        <View style={{ width: 92, height: 92, borderRadius: 46, backgroundColor: dark ? c.surface2 : '#E9EDF7', alignItems: 'center', justifyContent: 'center' }}>
-          <Ionicons name="qr-code" size={42} color={dark ? '#FFFFFF' : TILE_NAVY} />
+        <View style={{ width: 92, height: 92, borderRadius: 46, backgroundColor: '#E9EDF7', alignItems: 'center', justifyContent: 'center' }}>
+          <Ionicons name="qr-code" size={42} color={TILE_NAVY} />
         </View>
         <Text style={{ textAlign: 'center', fontWeight: '700', fontSize: 17, lineHeight: 24, color: c.text }}>
           Enter the match code{'\n'}to join the match

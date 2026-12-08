@@ -12,12 +12,12 @@ import { openCreateSheet } from '@/ui/CreateSheet';
 import { Rise, Squish } from '@/ui/Motion';
 import { installUpdate, useUpdate } from '@/update/useUpdate';
 import { Text } from '@/ui/Text';
-import { space, useColors, useIsDark } from '@/ui/tokens';
+import { space, useColors } from '@/ui/tokens';
 import { useRole } from '@/store/role';
 import { ViewerHome } from '@/viewer/ViewerHome';
 import RoleChoice from './role';
 
-/** Tile icons are fixed navy like the Gemini design, in both light and dark mode. */
+/** Tile icons are fixed navy like the Gemini design. */
 const TILE_NAVY = '#1B2A5E';
 /** Sharp light-blue stadium photo behind the home content (the old pale watercolour
     wash is what made the screen read milky and low-resolution). */
@@ -50,7 +50,6 @@ export default function Home() {
  */
 function OrganizerHome() {
   const c = useColors();
-  const dark = useIsDark();
   // Home only listens: the banner appears when the website genuinely lists a newer
   // build, and nothing stands here otherwise (FAISAL: a permanent "Check for update"
   // row sat on Home at all times — the manual check now lives quietly in Settings).
@@ -121,7 +120,7 @@ function OrganizerHome() {
           stays sharp behind all the content — the old 200dp veil washed the whole lower
           half milky. */}
       <View style={{ position: 'relative', marginHorizontal: -space(5), paddingHorizontal: space(5), paddingTop: space(4), paddingBottom: space(4) }}>
-        <Image source={STADIUM} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 560, opacity: dark ? 0.22 : 1 }} contentFit="cover" />
+        <Image source={STADIUM} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 560 }} contentFit="cover" />
         <LinearGradient colors={['transparent', c.bg]} style={{ position: 'absolute', top: 480, left: 0, right: 0, height: 80 }} />
         <View style={{ gap: space(4) }}>
           <Rise i={0}>

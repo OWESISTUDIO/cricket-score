@@ -8,6 +8,7 @@ import { RedBallMark } from '@/ui/BrandMark';
 import { QrCode } from '@/ui/QrCode';
 import { Text } from '@/ui/Text';
 import type { MonthlyFixturesPage, PlayerCardData, PosterSide, ResultPosterData, TeamSheetData, TournamentPosterData, UpcomingPosterData } from './posterData';
+import { splitTeamSheetColumns, teamSheetLayout } from './teamSheetLayout';
 
 /**
  * The match posters, drawn at 360×640 and captured at three times that — a
@@ -180,42 +181,52 @@ export function UpcomingPoster({ data }: { data: UpcomingPosterData }) {
 /**
  * The team sheet as a shareable card: both sides' playing squads for the day,
  * each under its own colour. However many names the captains picked is how
- * many are printed — there is no XI rule on this card, ever.
+ * many are printed — there is no XI rule on this card, ever, and no silent
+ * cap either: the layout (columns, type size, row numbers) is computed from
+ * the squads by `teamSheetLayout`, so both full squads always fit the one
+ * poster. The two cards share the poster's remaining height equally; inside
+ * a card the rows spread to fill it, so a short squad never leaves a gap at
+ * the bottom and a long one never runs off it.
  */
 export function TeamSheetPoster({ data }: { data: TeamSheetData }) {
+  const layout = teamSheetLayout(data.sides);
   return (
     <Canvas>
       <BrandHeader pill="TEAM SHEET" />
-      <Text style={{ color: '#FFFFFF', fontWeight: '900', fontSize: 21, textAlign: 'center', marginTop: 14 }} numberOfLines={2}>
+      <Text style={{ color: '#FFFFFF', fontWeight: '900', fontSize: 20, lineHeight: 25, textAlign: 'center', marginTop: 12 }} numberOfLines={2}>
         {data.title}
       </Text>
-      <Text style={{ color: 'rgba(255,255,255,0.75)', fontWeight: '700', fontSize: 12.5, textAlign: 'center', marginTop: 4 }}>{data.formatText}</Text>
-      {data.sides.map((s) => (
-        <View key={s.short} style={{ backgroundColor: '#FFFFFF', borderRadius: 16, overflow: 'hidden', marginTop: 14 }}>
-          <View style={{ backgroundColor: s.colour, paddingHorizontal: 16, paddingVertical: 9, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            <Text style={{ color: '#FFFFFF', fontWeight: '900', fontSize: 15, flex: 1 }} numberOfLines={1}>
-              {s.name}
-            </Text>
-            <Text style={{ color: 'rgba(255,255,255,0.85)', fontWeight: '800', fontSize: 11.5 }}>
-              {s.picked ? `${String(s.players.length)} PLAYERS` : 'FULL SQUAD'}
-            </Text>
+      <Text style={{ color: 'rgba(255,255,255,0.75)', fontWeight: '700', fontSize: 12.5, lineHeight: 16, textAlign: 'center', marginTop: 4 }}>{data.formatText}</Text>
+      <View style={{ flex: 1, marginTop: 12 }}>
+        {data.sides.map((s, si) => (
+          <View key={s.short} style={{ flex: 1, backgroundColor: '#FFFFFF', borderRadius: 16, overflow: 'hidden', marginTop: si === 0 ? 0 : 12 }}>
+            <View style={{ backgroundColor: s.colour, paddingHorizontal: 16, paddingVertical: 9, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <Text style={{ color: '#FFFFFF', fontWeight: '900', fontSize: 15, flex: 1 }} numberOfLines={1}>
+                {s.name}
+              </Text>
+              <Text style={{ color: 'rgba(255,255,255,0.85)', fontWeight: '800', fontSize: 11.5 }}>
+                {s.picked ? `${String(s.players.length)} PLAYERS` : 'FULL SQUAD'}
+              </Text>
+            </View>
+            <View style={{ flex: 1, paddingHorizontal: 16, paddingVertical: 10, flexDirection: 'row', gap: 10 }}>
+              {splitTeamSheetColumns(s.players, layout.columns).map((column, ci) => (
+                <View key={ci} style={{ flex: 1, justifyContent: 'space-between' }}>
+                  {column.map((row) => (
+                    <View key={`${row.name}-${String(row.number)}`} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingVertical: layout.rowPaddingV }}>
+                      {layout.showNumbers ? (
+                        <Text style={{ width: layout.numberWidth, color: '#8A8A90', fontWeight: '800', fontSize: layout.fontSize, lineHeight: layout.lineHeight }}>
+                          {row.number}.
+                        </Text>
+                      ) : null}
+                      <Text style={{ flex: 1, color: '#141414', fontWeight: '600', fontSize: layout.fontSize, lineHeight: layout.lineHeight }}>{row.name}</Text>
+                    </View>
+                  ))}
+                </View>
+              ))}
+            </View>
           </View>
-          <View style={{ paddingHorizontal: 16, paddingVertical: 10 }}>
-            {s.players.slice(0, 15).map((name, i) => (
-              <View key={`${name}-${String(i)}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 3.5 }}>
-                <Text style={{ width: 20, color: '#8A8A90', fontWeight: '800', fontSize: 12.5 }}>{i + 1}.</Text>
-                <Text style={{ flex: 1, color: '#141414', fontWeight: '600', fontSize: 13.5 }} numberOfLines={1}>
-                  {name}
-                </Text>
-              </View>
-            ))}
-            {s.players.length > 15 ? (
-              <Text style={{ color: '#8A8A90', fontSize: 12, marginTop: 4 }}>+ {String(s.players.length - 15)} more</Text>
-            ) : null}
-          </View>
-        </View>
-      ))}
-      <View style={{ flex: 1 }} />
+        ))}
+      </View>
       <BrandFooter />
     </Canvas>
   );
@@ -267,7 +278,7 @@ export function PlayerCard({ data }: { data: PlayerCardData }) {
 
 /**
  * One page of the month's fixtures (item 59): dated fixtures in date order,
- * 12 to a page — a dense month simply gets a second poster (the screen
+ * 6 to a page — a dense month simply gets a second poster (the screen
  * switches pages), never smaller text.
  */
 export function MonthlyFixturesPoster({ data }: { data: MonthlyFixturesPage }) {

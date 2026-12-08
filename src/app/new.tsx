@@ -217,13 +217,16 @@ export default function NewMatchWizard() {
       // A typed ground is remembered, so the next match can pick it from the list.
       if (venue.trim()) void rememberGround(venue);
       // Both teams live in My Teams afterwards, as the old setup did: a typed team
-      // is added, a saved one keeps the players it was picked with.
+      // is added, a saved one keeps the players it was picked with. The CREATED
+      // match's rosters are what is saved back — createMatch may have inherited
+      // them from My Teams (a typed name matching a saved team), and the local
+      // build's generated padding must never leak into a saved team.
       for (const i of [0, 1] as const) {
         await upsertTeam({
           name: teams[i].name,
           colour: slots[i].colour,
           logoUrl: slots[i].logoUrl || undefined,
-          players: teams[i].players.map((p) => p.name),
+          players: m.setup.teams[i].players.map((p) => p.name),
         }).catch(() => undefined);
       }
       setDone(m);

@@ -107,6 +107,7 @@ export default function TeamSheetScreen() {
 
       <View style={{ alignItems: 'center', marginTop: space(5) }}>
         <View
+          testID="poster-canvas"
           ref={(v) => {
             shot.current = v;
           }}
