@@ -1,10 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
-import { createTournament } from '@/store/tournaments';
+import { Image, Pressable, View } from 'react-native';
+import { pickTeamLogo } from '@/team/logoPicker';
+import { createSeries, createTournament, setTournamentLogo } from '@/store/tournaments';
 import { useTeams } from '@/team/teams';
-import { Button, Card, Field, Screen, TeamDot } from '@/ui/kit';
+import { Button, Card, Field, Screen, Segmented, TeamDot } from '@/ui/kit';
 import { Text } from '@/ui/Text';
 import { radius, space, useColors } from '@/ui/tokens';
 
@@ -18,7 +19,11 @@ export default function NewTournament() {
   const c = useColors();
   const savedTeams = useTeams();
   const [name, setName] = useState('');
+  const [logo, setLogo] = useState<string | null>(null);
   const [overs, setOvers] = useState('10');
+  const [mode, setMode] = useState<'tournament' | 'series'>('tournament');
+  const [format, setFormat] = useState<'league' | 'double' | 'groups'>('league');
+  const [matchCount, setMatchCount] = useState('3');
   const [teams, setTeams] = useState('');
   const [picked, setPicked] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -43,7 +48,12 @@ export default function NewTournament() {
           all.push(n);
         }
       }
-      const t = await createTournament(name, Number(overs), all);
+      if (mode === 'series' && all.length !== 2) throw new Error('A series is exactly two teams — pick or type two.');
+      const t =
+        mode === 'series'
+          ? await createSeries(name, Number(overs), all[0] ?? '', all[1] ?? '', Number(matchCount))
+          : await createTournament(name, Number(overs), all, format);
+      if (logo) await setTournamentLogo(t.id, logo);
       router.replace(`/tournaments/${t.id}` as never);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not create the tournament.');
@@ -61,12 +71,70 @@ export default function NewTournament() {
         <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} onPress={goBack} style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}>
           <Ionicons name="arrow-back" size={24} color={c.text} />
         </Pressable>
-        <Text style={{ color: c.text, fontSize: 26, fontWeight: '800', letterSpacing: -0.4 }}>New tournament</Text>
+        <Text style={{ color: c.text, fontSize: 26, fontWeight: '800', letterSpacing: -0.4 }}>{mode === 'series' ? 'New series' : 'New tournament'}</Text>
       </View>
-      <Text style={{ color: c.muted, fontSize: 15, marginBottom: space(5), marginLeft: 50 }}>Leagues and cups with fixtures and a points table</Text>
+      <Text style={{ color: c.muted, fontSize: 15, marginBottom: space(5), marginLeft: 50 }}>{mode === 'series' ? 'Two teams, a run of matches, one winner' : 'Leagues and cups with fixtures and a points table'}</Text>
       <View style={{ gap: space(3) }}>
+        <Segmented
+          value={mode}
+          onChange={setMode}
+          options={[
+            { value: 'tournament', label: 'Tournament' },
+            { value: 'series', label: 'Series (2 teams)' },
+          ]}
+        />
         <Card style={card}>
-          <Field label="Tournament name" placeholder="e.g. Ramadan Cup" value={name} onChangeText={(t) => setName(t)} />
+          <Field label={mode === 'series' ? 'Series name' : 'Tournament name'} placeholder={mode === 'series' ? 'e.g. Friendship Series' : 'e.g. Ramadan Cup'} value={name} onChangeText={(t) => setName(t)} />
+        </Card>
+        {mode === 'series' ? (
+          <Card style={card}>
+            <Field label="Matches in the series" placeholder="3" keyboardType="number-pad" value={matchCount} onChangeText={(t) => setMatchCount(t.replace(/[^\d]/g, ''))} />
+            <Text style={{ color: c.muted, fontSize: 12 }}>3 or 5 is usual — any number from 1 to 15. The two teams meet that many times; the series score is tracked on the series page.</Text>
+          </Card>
+        ) : (
+          <Card style={card}>
+            <Text style={{ color: c.muted, fontSize: 12.5, fontWeight: '700', letterSpacing: 0.4 }}>FORMAT</Text>
+            <Segmented
+              value={format}
+              onChange={setFormat}
+              options={[
+                { value: 'league', label: 'League' },
+                { value: 'double', label: 'Home & away' },
+                { value: 'groups', label: 'Groups' },
+              ]}
+            />
+            <Text style={{ color: c.muted, fontSize: 12 }}>
+              {format === 'double'
+                ? 'Every pair meets twice — once at home, once away.'
+                : format === 'groups'
+                  ? 'Groups of about four; a league inside each group, then the top two of each group go to the semi-finals.'
+                  : 'Every pair meets once; the top four go to the semi-finals.'}
+            </Text>
+          </Card>
+        )}
+        <Card style={card}>
+          <Text style={{ color: c.text, fontSize: 13, fontWeight: '700' }}>Tournament logo (optional)</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: space(2) }}>
+            {logo ? (
+              <Image source={{ uri: logo }} style={{ width: 52, height: 52, borderRadius: 12 }} />
+            ) : (
+              <View style={{ width: 52, height: 52, borderRadius: 12, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}>
+                <Ionicons name="trophy-outline" size={24} color={c.muted} />
+              </View>
+            )}
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: c.muted, fontSize: 12.5 }}>Shown on the posters of this tournament and on the stream graphics of its matches, next to the Cricket with Moosa brand.</Text>
+            </View>
+            <Button
+              title={logo ? 'Change' : 'Pick'}
+              tone="secondary"
+              onPress={async () => {
+                const res = await pickTeamLogo();
+                if (res.ok) setLogo(res.uri);
+              }}
+            />
+            {logo ? <Button title="Remove" tone="ghost" onPress={() => setLogo(null)} /> : null}
+          </View>
         </Card>
         <Card style={card}>
           <Field label="Overs per match" placeholder="10" keyboardType="number-pad" value={overs} onChangeText={(t) => setOvers(t.replace(/[^\d]/g, ''))} />
@@ -112,12 +180,12 @@ export default function NewTournament() {
         ) : null}
         <Card style={card}>
           <Field label="Teams — one name per line" placeholder={'Gurmani Lions\nCity Strikers\nYoung Stars'} multiline style={{ minHeight: 120, paddingTop: 12, textAlignVertical: 'top' }} value={teams} onChangeText={(t) => setTeams(t)} />
-          <Text style={{ color: c.muted, fontSize: 12 }}>At least two teams. Fixtures are drawn round-robin.</Text>
+          <Text style={{ color: c.muted, fontSize: 12 }}>{mode === 'series' ? 'Exactly two teams for a series.' : 'At least two teams. Fixtures are drawn round-robin.'}</Text>
         </Card>
         {error ? (
           <Text style={{ color: c.danger, fontWeight: '600', textAlign: 'center' }}>{error}</Text>
         ) : null}
-        <Button title={busy ? 'Creating…' : 'Create tournament'} onPress={() => void create()} disabled={busy} />
+        <Button title={busy ? 'Creating…' : mode === 'series' ? 'Create series' : 'Create tournament'} onPress={() => void create()} disabled={busy} />
       </View>
     </Screen>
   );

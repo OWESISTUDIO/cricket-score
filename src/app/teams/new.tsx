@@ -5,6 +5,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Alert, FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { allTeams, createTeam, getTeam, teamKey, updateTeam } from '@/team/teams';
+import { recordPlayerMove } from '@/team/playerLinks';
 import { pickTeamLogo } from '@/team/logoPicker';
 import { DEFAULT_LOGO_KEYS, defaultLogoKey, defaultLogoValue, sanitizeLogoUrl, type DefaultLogoKey } from '@/team/teamLogo';
 import { logoImageSource } from '@/team/defaultLogos';
@@ -63,6 +64,29 @@ export default function TeamWizard() {
     }
     setNameError(null);
     setStep(1);
+  };
+
+  /**
+   * Move a player to another saved team (item 71): he leaves this team's
+   * list, joins the other team's, and the move is recorded as an identity
+   * link so his career (rankings, stats card) follows him. Only in edit
+   * mode — a team that does not exist yet has nowhere to move from.
+   */
+  const movePlayer = async (playerName: string, targetId: string) => {
+    if (!existing) return;
+    const target = getTeam(targetId);
+    if (!target) return;
+    setPlayers((prev) => prev.filter((p) => p !== playerName));
+    if (captain === playerName) setCaptain('');
+    await updateTeam(target.id, {
+      name: target.name,
+      colour: target.colour,
+      logoUrl: target.logoUrl,
+      players: target.players.some((p) => p.toLowerCase() === playerName.toLowerCase()) ? target.players : [...target.players, playerName],
+      captain: target.captain,
+      wicketKeeper: target.wicketKeeper,
+    });
+    await recordPlayerMove(playerName, existing.name, target.name);
   };
 
   const save = async () => {
@@ -131,6 +155,8 @@ export default function TeamWizard() {
               c={c}
               colour={colour}
               players={players}
+              moveTargets={existing ? allTeams().filter((t) => t.id !== existing.id).map((t) => ({ id: t.id, name: t.name })) : []}
+              onMove={(playerName, targetId) => void movePlayer(playerName, targetId)}
               onPlayers={(next, removedName) => {
                 setPlayers(next);
                 if (removedName && captain === removedName) setCaptain('');
@@ -437,16 +463,22 @@ function StepPlayers({
   players,
   onPlayers,
   onRename,
+  moveTargets,
+  onMove,
 }: {
   c: Colors;
   colour: string;
   players: string[];
   onPlayers: (next: string[], removedName?: string) => void;
   onRename: (oldName: string, newName: string) => void;
+  /** Other saved teams a player can be moved to (edit mode only). */
+  moveTargets: { id: string; name: string }[];
+  onMove: (playerName: string, targetId: string) => void;
 }) {
   const [draft, setDraft] = useState('');
   const [editing, setEditing] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [moving, setMoving] = useState<string | null>(null);
 
   const commit = () => {
     const n = draft.trim();
@@ -540,6 +572,33 @@ function StepPlayers({
         <Text style={{ fontSize: 14.5, fontWeight: '800', color: c.text }}>{`Team Players (${String(players.length)})`}</Text>
       </View>
 
+      {moving ? (
+        <View style={{ backgroundColor: c.surface2, borderRadius: radius.lg, padding: 10, marginBottom: space(2), gap: 8 }}>
+          <Text style={{ fontSize: 12.5, fontWeight: '700', color: c.text }}>
+            {`Move ${moving} to… (his career follows him — rankings and stats stay joined)`}
+          </Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {moveTargets.map((t) => (
+              <Pressable
+                key={t.id}
+                accessibilityRole="button"
+                accessibilityLabel={`Move ${moving} to ${t.name}`}
+                onPress={() => {
+                  onMove(moving, t.id);
+                  setMoving(null);
+                }}
+                style={{ backgroundColor: NAVY, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 }}
+              >
+                <Text style={{ color: '#FFF', fontSize: 12.5, fontWeight: '700' }}>{t.name}</Text>
+              </Pressable>
+            ))}
+            <Pressable accessibilityRole="button" accessibilityLabel="Cancel move" onPress={() => setMoving(null)} style={{ borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7, borderWidth: 1, borderColor: c.line }}>
+              <Text style={{ color: c.text, fontSize: 12.5, fontWeight: '700' }}>Cancel</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
+
       {players.length ? (
         <FlatList
           data={players}
@@ -554,6 +613,11 @@ function StepPlayers({
               <Text style={{ flex: 1, fontSize: 14.5, fontWeight: '600', color: c.text }} numberOfLines={1}>
                 {item}
               </Text>
+              {moveTargets.length ? (
+                <Pressable accessibilityRole="button" accessibilityLabel={`Move ${item} to another team`} onPress={() => setMoving(moving === item ? null : item)} style={({ pressed }) => ({ width: 34, height: 34, borderRadius: 17, borderWidth: 1, borderColor: c.line, backgroundColor: pressed ? c.surface2 : c.surface, alignItems: 'center', justifyContent: 'center' })}>
+                  <Ionicons name="swap-horizontal" size={15} color={c.text} />
+                </Pressable>
+              ) : null}
               <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${item}`} onPress={() => startEdit(index)} style={({ pressed }) => ({ width: 34, height: 34, borderRadius: 17, borderWidth: 1, borderColor: c.line, backgroundColor: pressed ? c.surface2 : c.surface, alignItems: 'center', justifyContent: 'center' })}>
                 <Ionicons name="pencil" size={15} color={c.text} />
               </Pressable>

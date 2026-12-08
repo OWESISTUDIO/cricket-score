@@ -23,12 +23,27 @@ export function overlaySignature(input: {
   badge?: string;
   tickerText?: string;
   tickerPos?: 'top' | 'bottom';
+  /** The dragged ticker anchor (fractions of the frame), when the host parked it. */
+  tickerSpot?: { x: number; y: number } | null;
+  /** The ticker loop's phase: each phase is a different still of the animation, so
+   * a phase change must re-capture or the stream ticker would sit frozen. */
+  tickerPhase?: number;
   adImageUri?: string | null;
   adLoaded: boolean;
   breakTitle?: string;
   breakScore?: string;
   /** The viewer poll as the overlay shows it (id, counts, status), or null. */
   pollSig?: string | null;
+  /** The corner sponsor logo as the overlay shows it (image uri + corner), or null. */
+  bugSig?: string | null;
+  /** The tournament logo shown on the scorecard/summary graphics, or null. */
+  tLogo?: string | null;
+  /** The striker's form line shown by the 'form' graphic, or null. */
+  formSig?: string | null;
+  /** The points table shown by the 'table' graphic, or null. */
+  tableSig?: string | null;
+  /** The scoreboard size factor (item 85): a size change must recapture. */
+  barScale?: number;
 }): string {
   return JSON.stringify([
     input.state,
@@ -43,11 +58,18 @@ export function overlaySignature(input: {
     input.badge ?? null,
     input.tickerText ?? null,
     input.tickerPos ?? null,
+    input.tickerSpot ?? null,
+    input.tickerPhase ?? null,
     input.adImageUri ?? null,
     input.adLoaded,
     input.breakTitle ?? null,
     input.breakScore ?? null,
     input.pollSig ?? null,
+    input.bugSig ?? null,
+    input.tLogo ?? null,
+    input.formSig ?? null,
+    input.tableSig ?? null,
+    input.barScale ?? 1,
   ]);
 }
 

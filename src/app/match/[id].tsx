@@ -11,7 +11,10 @@ import { ScoreHeader } from '@/scoring/ScoreHeader';
 import { ScoringPanel } from '@/scoring/ScoringPanel';
 import { ShareImages } from '@/scoring/ShareImage';
 import { TeamSheet } from '@/team/TeamSheet';
-import { record, stateOf, useMatch } from '@/store/matches';
+import { record, setLiveSession, stateOf, useMatch } from '@/store/matches';
+import { youTubeToken } from '@/accounts/auth';
+import { serializeSessions } from '@/accounts/prepare';
+import { scheduleYouTube, streamTitle } from '@/accounts/youtubeApi';
 import { MatchCentre } from '@/scoring/MatchCentre';
 import { MatchPlayers } from '@/scoring/MatchPlayers';
 import { setVoicePrefs, useVoiceCommentary, useVoicePrefs } from '@/scoring/Voice';
@@ -30,6 +33,7 @@ export default function Scoring() {
   const match = useMatch(id);
   const state = useMemo(() => (match ? stateOf(match) : null), [match]);
   const [note, setNote] = useState<string | null>(null);
+  const [scheduling, setScheduling] = useState(false);
   // No Balls/commentary tab here (FAISAL, 2026-12-07: alongside scoring and
   // the scorecard it earned nothing) — commentary still lives on the live
   // viewer page, where the audience reads it.
@@ -81,6 +85,38 @@ export default function Scoring() {
     }
   };
 
+  // Schedule the YouTube stream ahead of time (item 66): the broadcast is
+  // created now with the planned start, viewers can set a reminder on the
+  // watch link, and going live later resumes THIS broadcast (the camera's
+  // existing resume path reads the saved session). Needs the planned day —
+  // without it there is no honest start time to give YouTube.
+  const scheduleStream = async () => {
+    if (scheduling) return;
+    if (match.scheduledDay == null) {
+      setNote('Pehle is match ka din aur time set karen (Edit match) — phir stream schedule hoga.');
+      setMoreOpen(false);
+      return;
+    }
+    setScheduling(true);
+    try {
+      const day = new Date(match.scheduledDay);
+      const [hh, mm] = (match.scheduledTime ?? '15:00').split(':').map((x) => parseInt(x, 10) || 0);
+      day.setHours(hh, mm, 0, 0);
+      const session = await scheduleYouTube(await youTubeToken(), {
+        title: streamTitle(match.setup),
+        privacy: 'public',
+        startTime: day.toISOString(),
+      });
+      await setLiveSession(match.setup.id, serializeSessions([session]));
+      setNote(`YouTube stream schedule ho gaya ✓ Watch link: ${session.watchUrl} — viewers reminder set kar sakte hain.`);
+    } catch {
+      setNote('YouTube stream schedule nahi ho saka — YouTube account connected hai? Live streaming enabled hai? Phir try karen.');
+    } finally {
+      setScheduling(false);
+      setMoreOpen(false);
+    }
+  };
+
   const endMatch = () => {
     if (state.result) return;
     const go = () => void record(match.setup.id, { type: 'end-innings', reason: 'abandoned' });
@@ -94,6 +130,27 @@ export default function Scoring() {
   const sheetRows: { key: string; icon: keyof typeof Ionicons.glyphMap; colour: string; label: string; sub: string; onPress: () => void }[] = [
     { key: 'link', icon: 'link', colour: '#2F6FE4', label: 'Live score link', sub: 'Anyone can follow the score', onPress: () => void share() },
     { key: 'qr', icon: 'qr-code', colour: '#101B3A', label: 'QR code', sub: 'Scan to follow the score', onPress: () => setQrOpen(true) },
+    ...(match.events.every((e) => e.type !== 'ball') && !state.result
+      ? [
+          match.liveSession?.yt
+            ? {
+                key: 'ytsched',
+                icon: 'logo-youtube' as const,
+                colour: '#FF0000',
+                label: 'YouTube stream scheduled ✓',
+                sub: 'Tap to share the watch link — viewers can set a reminder',
+                onPress: () => void Share.share({ message: `Watch live: ${match.liveSession?.yt?.watchUrl ?? ''}` }).catch(() => undefined),
+              }
+            : {
+                key: 'ytsched',
+                icon: 'logo-youtube' as const,
+                colour: '#FF0000',
+                label: 'Schedule YouTube stream',
+                sub: 'Create the broadcast now — viewers set reminders, you go live on it later',
+                onPress: () => void scheduleStream(),
+              },
+        ]
+      : []),
     { key: 'obs', icon: 'desktop', colour: '#6C4BD8', label: 'OBS / Streamlabs', sub: 'Score overlay for a computer stream', onPress: () => setObsOpen(true) },
     { key: 'images', icon: 'images', colour: '#E08A1E', label: 'Scorecard images', sub: 'Summary and both innings', onPress: () => setImagesOpen(true) },
     { key: 'text', icon: 'logo-whatsapp', colour: '#1E7A4C', label: 'Text summary', sub: 'Score and key moments as text', onPress: () => void Share.share({ message: summaryText(state, liveUrl(match.liveCode), match.events) }).catch(() => undefined) },

@@ -15,12 +15,13 @@ const PLAIN = { ink: '#18243A', muted: '#66758B', line: '#E0E7F0', shade: '#F3F6
 const cond: TextStyle = { fontFamily: CONDENSED };
 
 /**
- * One innings as a TV broadcast graphic, the Champions Trophy way: a chrome-framed panel
- * floating over the picture, filled with the batting team's own chosen colour (the bowling
- * card takes the fielding team's colour). The team badge sits in a disc overlapping the
- * panel's top-left corner; batters run down the panel in alternating shades of the team
- * colour with the not-out pair on a solid red band; a silver footer carries
- * EXTRAS · OVERS · TOTAL. Fall of wickets and the chase line stay under the panel.
+ * One innings as a TV broadcast graphic: a chrome-framed panel floating over the
+ * picture, the team's own colour carried ONLY by the header band (FAISAL, 2026-12-07,
+ * from the Australia/NZ summary: the colour must not drench the whole card) over a
+ * white body — batters run down in white and pale grey rows with the not-out pair on
+ * a solid red band; a silver footer carries EXTRAS · OVERS · TOTAL. The team badge
+ * sits in a disc overlapping the panel's top-left corner. Fall of wickets and the
+ * chase line stay under the panel. The arrangement and content are unchanged.
  */
 export function InningsCard({
   state,
@@ -47,7 +48,7 @@ export function InningsCard({
   const waiting = yetToBat(inn, state.setup);
   const extras = inn.extras.wide + inn.extras.noball + inn.extras.bye + inn.extras.legbye;
   const chase = state.innings[1]?.batting === inn.batting ? state.target : null;
-  const title = state.setup.title.toUpperCase();
+  const title = `${state.setup.title.toUpperCase()}${inn.superOver ? ' · SUPER OVER' : ''}`;
 
   const head: TextStyle = { ...cond, color: PLAIN.muted, fontSize: 11, fontWeight: '800', letterSpacing: 1 };
 
@@ -61,8 +62,8 @@ export function InningsCard({
           </SubBand>
           {inn.batters.map((b, idx) => {
             const notOut = !b.out;
-            const bg = notOut ? NOT_OUT_RED : idx % 2 === 0 ? shadeHex(batColour, 0.05) : shadeHex(batColour, -0.06);
-            const ink = notOut ? '#FFFFFF' : readableOn(bg);
+            const bg = notOut ? NOT_OUT_RED : idx % 2 === 0 ? '#FFFFFF' : '#F1F4F8';
+            const ink = notOut ? '#FFFFFF' : PLAIN.ink;
             return (
               <View
                 key={b.player}
@@ -71,9 +72,9 @@ export function InningsCard({
                   alignItems: 'center',
                   backgroundColor: bg,
                   paddingHorizontal: 12,
-                  paddingVertical: 7,
+                  paddingVertical: 6,
                   borderBottomWidth: StyleSheet.hairlineWidth,
-                  borderBottomColor: `${ink}2E`,
+                  borderBottomColor: notOut ? 'rgba(255,255,255,0.25)' : PLAIN.line,
                 }}
               >
                 <View style={{ flex: 1, paddingRight: 8 }}>
@@ -92,19 +93,16 @@ export function InningsCard({
           })}
           {inn.order.length > 0 && waiting.length > 0
             ? [
-                <View key="ytb-head" style={{ backgroundColor: shadeHex(batColour, 0.13), paddingHorizontal: 12, paddingTop: 8, paddingBottom: 1 }}>
-                  <Text style={[cond, { color: readableOn(shadeHex(batColour, 0.13)), opacity: 0.62, fontWeight: '800', fontSize: 10, letterSpacing: 1.8 }]}>YET TO BAT</Text>
+                <View key="ytb-head" style={{ backgroundColor: '#E8EDF3', paddingHorizontal: 12, paddingTop: 7, paddingBottom: 1 }}>
+                  <Text style={[cond, { color: PLAIN.muted, fontWeight: '800', fontSize: 10, letterSpacing: 1.8 }]}>YET TO BAT</Text>
                 </View>,
-                ...waiting.map((id, i) => {
-                  const bg = shadeHex(batColour, 0.13);
-                  return (
-                    <View key={id} style={{ backgroundColor: bg, paddingHorizontal: 12, paddingTop: 4, paddingBottom: i === waiting.length - 1 ? 9 : 4 }}>
-                      <Text style={[cond, { color: readableOn(bg), opacity: 0.88, fontWeight: '700', fontSize: 13.5, letterSpacing: 0.4 }]} numberOfLines={1}>
-                        {name(id).toUpperCase()}
-                      </Text>
-                    </View>
-                  );
-                }),
+                ...waiting.map((id, i) => (
+                  <View key={id} style={{ backgroundColor: '#E8EDF3', paddingHorizontal: 12, paddingTop: 3.5, paddingBottom: i === waiting.length - 1 ? 8 : 3.5 }}>
+                    <Text style={[cond, { color: PLAIN.ink, opacity: 0.85, fontWeight: '700', fontSize: 13.5, letterSpacing: 0.4 }]} numberOfLines={1}>
+                      {name(id).toUpperCase()}
+                    </Text>
+                  </View>
+                )),
               ]
             : null}
           <TotalsFooter inn={inn} extras={extras} bpo={bpo} />
@@ -151,8 +149,8 @@ export function InningsCard({
             ))}
           </SubBand>
           {inn.bowlers.map((b, idx) => {
-            const bg = idx % 2 === 0 ? shadeHex(bowlColour, 0.05) : shadeHex(bowlColour, -0.06);
-            const ink = readableOn(bg);
+            const bg = idx % 2 === 0 ? '#FFFFFF' : '#F1F4F8';
+            const ink = PLAIN.ink;
             const num: TextStyle = { ...cond, ...TABULAR, textAlign: 'right', color: ink, fontWeight: '600', fontSize: 13.5, opacity: 0.9 };
             return (
               <View
@@ -162,9 +160,9 @@ export function InningsCard({
                   alignItems: 'center',
                   backgroundColor: bg,
                   paddingHorizontal: 12,
-                  paddingVertical: 7,
+                  paddingVertical: 6,
                   borderBottomWidth: StyleSheet.hairlineWidth,
-                  borderBottomColor: `${ink}2E`,
+                  borderBottomColor: PLAIN.line,
                 }}
               >
                 <Text style={[cond, { flex: 1, paddingRight: 8, color: ink, fontWeight: '800', fontSize: 14.5, letterSpacing: 0.4 }]} numberOfLines={1}>
@@ -192,7 +190,7 @@ function TvPanel({ team, colour, children }: { team: TeamSetup; colour: string; 
     <View style={{ position: 'relative', marginTop: 18 }}>
       <ChromePanel>
         <SilverCap />
-        <View style={{ backgroundColor: headBg, paddingLeft: 94, paddingRight: 14, paddingVertical: 13 }}>
+        <View style={{ backgroundColor: headBg, paddingLeft: 94, paddingRight: 14, paddingVertical: 10 }}>
           <Text style={[cond, { color: readableOn(headBg), fontWeight: '900', fontSize: 20, letterSpacing: 0.3 }]} numberOfLines={1}>
             {team.name.toUpperCase()}
           </Text>
@@ -206,23 +204,23 @@ function TvPanel({ team, colour, children }: { team: TeamSetup; colour: string; 
   );
 }
 
-/** The darker strip under the header: the match title, then the table's column heads. */
+/** The strip under the header: white like the body, the match title and the table's
+ * column heads in dark ink, closed by a rule in the team's colour — the colour as an
+ * accent line, not a fill. */
 function SubBand({ colour, title, children }: { colour: string; title: string; children: ReactNode }) {
-  const bg = shadeHex(colour, -0.05);
-  const ink = readableOn(bg);
   return (
     <View
       style={{
         flexDirection: 'row',
         alignItems: 'center',
-        backgroundColor: bg,
+        backgroundColor: '#FFFFFF',
         paddingHorizontal: 12,
-        paddingVertical: 6,
-        borderBottomWidth: StyleSheet.hairlineWidth,
-        borderBottomColor: shadeHex(colour, -0.2),
+        paddingVertical: 5,
+        borderBottomWidth: 2.5,
+        borderBottomColor: colour,
       }}
     >
-      <Text style={[cond, { flex: 1, paddingRight: 8, color: ink, opacity: 0.85, fontWeight: '700', fontSize: 11, letterSpacing: 1.2 }]} numberOfLines={1}>
+      <Text style={[cond, { flex: 1, paddingRight: 8, color: PLAIN.muted, fontWeight: '700', fontSize: 11, letterSpacing: 1.2 }]} numberOfLines={1}>
         {title}
       </Text>
       {children}
@@ -230,12 +228,11 @@ function SubBand({ colour, title, children }: { colour: string; title: string; c
   );
 }
 
-const colHead = (colour: string, width: number): TextStyle => ({
+const colHead = (_colour: string, width: number): TextStyle => ({
   ...cond,
   width,
   textAlign: 'right',
-  color: readableOn(shadeHex(colour, -0.05)),
-  opacity: 0.85,
+  color: PLAIN.muted,
   fontWeight: '800',
   fontSize: 10.5,
   letterSpacing: 1,

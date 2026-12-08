@@ -8,6 +8,7 @@ import { Text } from '@/ui/Text';
 import { GraphicView, type Graphic } from './Graphics';
 import { overlaySignature, sizeChanged } from './overlaySignature';
 import { PollOverlayCard, pollOverlayVisible } from './PollOverlayCard';
+import { scaledBarLayoutWidth } from '@/design/scoreboardSize';
 
 /** A TV graphic shown on the live video, only when the scorer chooses. */
 export type { Graphic } from './Graphics';
@@ -35,6 +36,11 @@ export function OverlayCapture({
   onAdImageError,
   breakSlate,
   poll = null,
+  sponsorBug = null,
+  tournamentLogo = null,
+  batterForm = null,
+  pointsTable = null,
+  barScale = 1,
 }: {
   state: MatchState;
   designId: string;
@@ -50,8 +56,9 @@ export function OverlayCapture({
   hideBar?: boolean;
   /** A tag at the top corner, e.g. REPLAY while a replay plays. */
   badge?: string;
-  /** Optional broadcast ticker patti (top or bottom). */
-  ticker?: { text: string; pos: 'top' | 'bottom' } | null;
+  /** Optional broadcast ticker patti: at the top or bottom edge, or parked where the
+   * host dragged it (`spot`, fractions of the frame to its top-left corner). */
+  ticker?: { text: string; pos: 'top' | 'bottom'; spot?: { x: number; y: number } | null } | null;
   /** Optional full-frame sponsor image ad URI. */
   adImageUri?: string | null;
   onAdImageError?: () => void;
@@ -63,6 +70,29 @@ export function OverlayCapture({
    * a sponsor ad or the break slate, which take the whole frame.
    */
   poll?: PollSnapshot | null;
+  /**
+   * The persistent sponsor logo (a TV channel-style bug): an image shown at a
+   * fixed, tasteful size in one top corner of the picture, over everything
+   * except a full-frame sponsor ad or the break slate (which own the frame).
+   */
+  sponsorBug?: { uri: string; corner: 'tl' | 'tr' } | null;
+  /**
+   * The tournament's own logo, when this match belongs to a branded
+   * tournament: drawn small in the corner of the scorecard and summary
+   * graphics only, alongside the app's own branding on those panels.
+   */
+  tournamentLogo?: string | null;
+  /** The striker's last-5-innings form (item 28), for the 'form' graphic; null when he has no history on this phone. */
+  batterForm?: { name: string; innings: { runs: number; balls: number; out: boolean }[] } | null;
+  /** The tournament points table (item 42), for the 'table' graphic; null when this match has no tournament. */
+  pointsTable?: { name: string; rows: { name: string; played: number; won: number; lost: number; points: number; nrr: number }[] } | null;
+  /**
+   * The scoreboard size factor (item 85): 1 is Normal. The bar is laid out
+   * narrower/wider by the inverse and scaled about its bottom edge, so
+   * Chhota and Bara change the bar itself — never the frame, the ticker or
+   * the graphics, which keep the capture's own geometry.
+   */
+  barScale?: number;
 }) {
   const frame = useRef<ComponentRef<typeof View>>(null);
   const turn = useRef(0);
@@ -104,6 +134,24 @@ export function OverlayCapture({
   // eslint-disable-next-line react-hooks/purity -- wall-clock grace check, like OwnerLivePanel's freshness flag.
   const pollVisible = !breakSlate && !adShown ? pollOverlayVisible(poll, Date.now()) : false;
   const pollSig = pollVisible && poll ? JSON.stringify(poll) : null;
+  const bugShown = !breakSlate && !adShown ? sponsorBug : null;
+  const bugSig = bugShown ? `${bugShown.uri}|${bugShown.corner}` : null;
+  const tLogoShown = tournamentLogo && (graphic === 'card' || graphic === 'summary') ? tournamentLogo : null;
+  const formSig = graphic === 'form' && batterForm ? JSON.stringify(batterForm) : null;
+  const tableSig = graphic === 'table' && pointsTable ? JSON.stringify(pointsTable) : null;
+
+  // The ticker loop (FAISAL, 2026-12-07: the patti must move, not sit still): four
+  // stills — slide in, hold, hold, slide out — a fresh capture each, so the stream
+  // sees the strip glide in, rest, and glide away again every few seconds. The
+  // captures ride the same signature gate as a score change; nothing is captured
+  // while the ticker is off.
+  const [tickerPhase, setTickerPhase] = useState(0);
+  const tickerText = ticker?.text;
+  useEffect(() => {
+    if (!tickerText) return;
+    const t = setInterval(() => setTickerPhase((p) => (p + 1) % 4), 1200);
+    return () => clearInterval(t);
+  }, [tickerText]);
 
   useEffect(() => {
     if (graphic && !natural) return; // wait until the graphic has been measured
@@ -121,11 +169,18 @@ export function OverlayCapture({
       badge,
       tickerText: ticker?.text,
       tickerPos: ticker?.pos,
+      tickerSpot: ticker?.spot ?? null,
+      tickerPhase: ticker?.text ? tickerPhase : undefined,
       adImageUri: adShown,
       adLoaded: !adShown || loadedImage === adShown,
       breakTitle: breakSlate?.title,
       breakScore: breakSlate?.score,
       pollSig,
+      bugSig,
+      tLogo: tLogoShown,
+      formSig,
+      tableSig,
+      barScale,
     });
     // Nothing the frame shows actually changed: skip the snapshot. The signature is
     // only marked captured when a snapshot is delivered below, never when one is
@@ -151,8 +206,16 @@ export function OverlayCapture({
       turn.current += 1;
       clearTimeout(t);
     };
-  }, [state, designId, teamColours, upright, w, h, scale, graphic, natural, hideBar, badge, ticker?.text, ticker?.pos, adShown, loadedImage, breakSlate?.title, breakSlate?.score, pollSig]);
+  }, [state, designId, teamColours, upright, w, h, scale, graphic, natural, hideBar, badge, ticker?.text, ticker?.pos, ticker?.spot, tickerPhase, adShown, loadedImage, breakSlate?.title, breakSlate?.score, pollSig, bugSig, tLogoShown, formSig, tableSig, barScale]);
 
+  // The loop's still for this phase: entering slides from the left and fades in,
+  // leaving slides to the right and fades out; the two middle phases hold it still.
+  const tickerAnim =
+    tickerPhase === 0
+      ? { opacity: 0, transform: [{ translateX: -26 }] }
+      : tickerPhase === 3
+        ? { opacity: 0, transform: [{ translateX: 26 }] }
+        : { opacity: 1, transform: [{ translateX: 0 }] };
   const tickerNode = ticker?.text ? (
     <View
       style={{
@@ -166,12 +229,13 @@ export function OverlayCapture({
         paddingVertical: 7,
         gap: 10,
         marginVertical: 4,
+        ...tickerAnim,
       }}
     >
       <View style={{ backgroundColor: '#D10F25', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 }}>
         <Text style={{ color: '#FFFFFF', fontWeight: '900', fontSize: 12, letterSpacing: 1 }}>LIVE</Text>
       </View>
-      <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 16, flex: 1 }} numberOfLines={1}>
+      <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 16, flex: ticker?.spot ? 0 : 1 }} numberOfLines={1}>
         {ticker.text}
       </Text>
     </View>
@@ -218,7 +282,9 @@ export function OverlayCapture({
             </View>
           </View>
         ) : null}
-        {tickerNode && ticker?.pos === 'top' ? (
+        {tickerNode && ticker?.spot ? (
+          <View style={{ position: 'absolute', left: Math.max(0, ticker.spot.x * w), top: Math.max(0, ticker.spot.y * h), maxWidth: w - 36 }}>{tickerNode}</View>
+        ) : tickerNode && ticker?.pos === 'top' ? (
           <View style={{ position: 'absolute', top: 16, left: 18, right: 18 }}>{tickerNode}</View>
         ) : null}
         {badge ? (
@@ -228,6 +294,24 @@ export function OverlayCapture({
             </View>
             <Text style={{ color: '#FFFFFF', fontWeight: '900', fontSize: 22, letterSpacing: 4, paddingHorizontal: 16, paddingVertical: 9 }}>{badge}</Text>
           </View>
+        ) : null}
+        {bugShown ? (
+          <View
+            style={{
+              position: 'absolute',
+              top: 20,
+              ...(bugShown.corner === 'tl' ? { left: 20 } : { right: 20 }),
+              width: 168,
+              height: 54,
+              alignItems: bugShown.corner === 'tl' ? 'flex-start' : 'flex-end',
+              justifyContent: 'center',
+            }}
+          >
+            <Image source={{ uri: bugShown.uri }} style={{ width: 168, height: 54 }} resizeMode="contain" />
+          </View>
+        ) : null}
+        {tLogoShown ? (
+          <Image source={{ uri: tLogoShown }} style={{ position: 'absolute', top: 64, right: 22, width: 46, height: 46, borderRadius: 10 }} resizeMode="contain" />
         ) : null}
         {pollVisible && poll && !graphic ? (
           <View style={{ alignSelf: 'flex-start', marginBottom: 12 }}>
@@ -250,12 +334,23 @@ export function OverlayCapture({
           >
             {/* This view is snapshotted as a single PNG for the native live stream. Keep it stable;
                 an entrance flip would be frozen halfway through inside that PNG. */}
-            <GraphicView state={state} graphic={graphic} colours={teamColours} designId={designId} animateScorecard={false} />
+            <GraphicView state={state} graphic={graphic} colours={teamColours} designId={designId} animateScorecard={false} form={batterForm} table={pointsTable} />
           </View>
         ) : hideBar || breakSlate || adShown ? null : (
-          <ScoreBar state={state} designId={designId} teamColours={teamColours} still />
+          // The bar at the chosen size (item 85): laid out at the inverse
+          // width and scaled about its bottom edge, so it grows/shrinks in
+          // place. At factor 1 the wrap is neutral — the bar as before.
+          <View
+            style={{
+              width: scaledBarLayoutWidth(w - 36, barScale),
+              alignSelf: 'center',
+              ...(barScale !== 1 ? { transform: [{ scale: barScale }], transformOrigin: 'bottom' } : null),
+            }}
+          >
+            <ScoreBar state={state} designId={designId} teamColours={teamColours} still />
+          </View>
         )}
-        {tickerNode && ticker?.pos === 'bottom' ? tickerNode : null}
+        {tickerNode && !ticker?.spot && ticker?.pos === 'bottom' ? tickerNode : null}
       </View>
     </View>
   );

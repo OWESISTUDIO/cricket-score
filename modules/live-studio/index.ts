@@ -22,6 +22,28 @@ export interface LiveStudioViewProps extends ViewProps {
    * stream frame with a transparent background. When set it is laid over the picture as is.
    */
   overlayImage?: string;
+  /**
+   * The manual graphic on the stream now (a Graphic id from src/camera/Graphics, or
+   * '' when none). Only a change matters: a graphic arriving plays the in-whoosh in
+   * the stream and it leaving plays the out-whoosh, through the same file-audio
+   * feed as the truck's horn — the phone itself stays silent.
+   */
+  graphic?: string;
+  /** Graphic show/hide whooshes in the stream (default on). */
+  graphicSounds?: boolean;
+  /**
+   * The scoreboard size factor (item 85): 1 is Normal, 0.85 Chhota, 1.2 Bara.
+   * Scales the bar the NATIVE fallback painter draws (about its bottom edge);
+   * the app-drawn overlay image already carries the same factor inside it.
+   */
+  barScale?: number;
+  /**
+   * JSON {uri, corner: 'tl' | 'tr'} of the persistent sponsor logo (a TV
+   * channel-style bug) the native painter draws in a top corner when it paints
+   * the fallback bar itself, or "" for none. When the app-drawn overlay image
+   * is in use the bug already rides inside that picture.
+   */
+  sponsorBug?: string;
   /** Stream height: 1080 (Full HD, default) or 720. Read when the camera is prepared. */
   quality?: 720 | 1080;
   /** Stream frame rate: 30 (default) or 60. If the phone cannot sustain 60 at the chosen

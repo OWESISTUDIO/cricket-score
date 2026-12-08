@@ -17,6 +17,8 @@ import {
   totalVideoBytes,
 } from '@/engine/storage';
 import { highlightsFailureText } from '@/camera/failureText';
+import { recordingBytesPerHour, recordingMinutesLeft, recordingTimeText } from '@/engine/storageGuard';
+import { freeDiskBytes } from '@/store/freeSpace';
 import { VideoPlayerModal } from '@/scoring/VideoPlayer';
 import { clearMatchRecordings, stateOf, useMatches, type StoredMatch } from '@/store/matches';
 import { playableMatchVideo } from '@/store/matchVideo';
@@ -173,6 +175,16 @@ export default function VideosScreen() {
       <Text style={{ color: c.muted, fontSize: 14, marginBottom: space(4) }}>
         {ranked.length ? `${formatBytes(total)} in ${String(ranked.length)} match${ranked.length === 1 ? '' : 'es'}` : 'Match recordings on this phone'}
       </Text>
+      {(() => {
+        const free = freeDiskBytes();
+        if (free == null) return null;
+        const mins = recordingMinutesLeft(free, recordingBytesPerHour(1080));
+        return (
+          <Text style={{ color: c.muted, fontSize: 13, marginBottom: space(4) }}>
+            {formatBytes(free)} free on this phone — {recordingTimeText(mins)} of recording at 1080p.
+          </Text>
+        );
+      })()}
       {note ? (
         <Text style={{ color: c.primary, fontWeight: '600', marginBottom: space(4) }}>{note}</Text>
       ) : null}

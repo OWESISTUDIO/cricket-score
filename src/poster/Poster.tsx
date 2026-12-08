@@ -7,7 +7,7 @@ import { logoImageSource } from '@/team/defaultLogos';
 import { RedBallMark } from '@/ui/BrandMark';
 import { QrCode } from '@/ui/QrCode';
 import { Text } from '@/ui/Text';
-import type { PosterSide, ResultPosterData, UpcomingPosterData } from './posterData';
+import type { MonthlyFixturesPage, PlayerCardData, PosterSide, ResultPosterData, TeamSheetData, TournamentPosterData, UpcomingPosterData } from './posterData';
 
 /**
  * The match posters, drawn at 360×640 and captured at three times that — a
@@ -51,19 +51,34 @@ function PosterLogo({ side, size, ring }: { side: PosterSide; size: number; ring
 }
 
 /** The brand at the top of every poster: the ball mark, the wordmark, and what this poster is. */
-function BrandHeader({ pill, gold }: { pill: string; gold?: boolean }) {
+function BrandHeader({ pill, gold, tournamentLogo, tournamentName }: { pill: string; gold?: boolean; tournamentLogo?: string | null; tournamentName?: string | null }) {
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-      <RedBallMark width={58} height={34} />
-      <View style={{ flex: 1 }}>
-        <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 16, lineHeight: 18, letterSpacing: 0.4 }}>CRICKET</Text>
-        <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 14, lineHeight: 17 }}>
-          with <Text style={{ color: GOLD, fontWeight: '800' }}>MOOSA</Text>
-        </Text>
+    <View>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <RedBallMark width={58} height={34} />
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 16, lineHeight: 18, letterSpacing: 0.4 }}>CRICKET</Text>
+          <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 14, lineHeight: 17 }}>
+            with <Text style={{ color: GOLD, fontWeight: '800' }}>MOOSA</Text>
+          </Text>
+        </View>
+        <View style={{ backgroundColor: gold ? GOLD : '#E5383B', borderRadius: 999, paddingHorizontal: 11, paddingVertical: 5 }}>
+          <Text style={{ color: gold ? NAVY : '#FFFFFF', fontWeight: '800', fontSize: 10.5, letterSpacing: 1.2 }}>{pill}</Text>
+        </View>
       </View>
-      <View style={{ backgroundColor: gold ? GOLD : '#E5383B', borderRadius: 999, paddingHorizontal: 11, paddingVertical: 5 }}>
-        <Text style={{ color: gold ? NAVY : '#FFFFFF', fontWeight: '800', fontSize: 10.5, letterSpacing: 1.2 }}>{pill}</Text>
-      </View>
+      {/* A tournament's own branding rides UNDER the brand row — its logo and name in gold,
+          alongside the Cricket with Moosa brand, never instead of it. A second row, not a
+          squeeze of the first: the wordmark and pill keep their full room. */}
+      {tournamentLogo ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10 }}>
+          <Image source={{ uri: tournamentLogo }} style={{ width: 22, height: 22, borderRadius: 6 }} />
+          {tournamentName ? (
+            <Text style={{ color: GOLD, fontWeight: '800', fontSize: 11, letterSpacing: 1.6 }} numberOfLines={1}>
+              {tournamentName.toUpperCase()}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -124,7 +139,7 @@ export function UpcomingPoster({ data }: { data: UpcomingPosterData }) {
   );
   return (
     <Canvas>
-      <BrandHeader pill="UPCOMING MATCH" />
+      <BrandHeader pill="UPCOMING MATCH" tournamentLogo={data.tournamentLogo} tournamentName={data.tournamentName} />
       <ColourStrip teams={data.teams} />
       <Text style={{ color: '#FFFFFF', fontWeight: '900', fontSize: 21, lineHeight: 27, textAlign: 'center', marginTop: 16 }} numberOfLines={2}>
         {data.title}
@@ -162,6 +177,143 @@ export function UpcomingPoster({ data }: { data: UpcomingPosterData }) {
   );
 }
 
+/**
+ * The team sheet as a shareable card: both sides' playing squads for the day,
+ * each under its own colour. However many names the captains picked is how
+ * many are printed — there is no XI rule on this card, ever.
+ */
+export function TeamSheetPoster({ data }: { data: TeamSheetData }) {
+  return (
+    <Canvas>
+      <BrandHeader pill="TEAM SHEET" />
+      <Text style={{ color: '#FFFFFF', fontWeight: '900', fontSize: 21, textAlign: 'center', marginTop: 14 }} numberOfLines={2}>
+        {data.title}
+      </Text>
+      <Text style={{ color: 'rgba(255,255,255,0.75)', fontWeight: '700', fontSize: 12.5, textAlign: 'center', marginTop: 4 }}>{data.formatText}</Text>
+      {data.sides.map((s) => (
+        <View key={s.short} style={{ backgroundColor: '#FFFFFF', borderRadius: 16, overflow: 'hidden', marginTop: 14 }}>
+          <View style={{ backgroundColor: s.colour, paddingHorizontal: 16, paddingVertical: 9, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <Text style={{ color: '#FFFFFF', fontWeight: '900', fontSize: 15, flex: 1 }} numberOfLines={1}>
+              {s.name}
+            </Text>
+            <Text style={{ color: 'rgba(255,255,255,0.85)', fontWeight: '800', fontSize: 11.5 }}>
+              {s.picked ? `${String(s.players.length)} PLAYERS` : 'FULL SQUAD'}
+            </Text>
+          </View>
+          <View style={{ paddingHorizontal: 16, paddingVertical: 10 }}>
+            {s.players.slice(0, 15).map((name, i) => (
+              <View key={`${name}-${String(i)}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 3.5 }}>
+                <Text style={{ width: 20, color: '#8A8A90', fontWeight: '800', fontSize: 12.5 }}>{i + 1}.</Text>
+                <Text style={{ flex: 1, color: '#141414', fontWeight: '600', fontSize: 13.5 }} numberOfLines={1}>
+                  {name}
+                </Text>
+              </View>
+            ))}
+            {s.players.length > 15 ? (
+              <Text style={{ color: '#8A8A90', fontSize: 12, marginTop: 4 }}>+ {String(s.players.length - 15)} more</Text>
+            ) : null}
+          </View>
+        </View>
+      ))}
+      <View style={{ flex: 1 }} />
+      <BrandFooter />
+    </Canvas>
+  );
+}
+
+/**
+ * A player's career stats card (item 58): name, his teams, and the career
+ * numbers from every match stored on this phone — photo-less by design.
+ */
+export function PlayerCard({ data }: { data: PlayerCardData }) {
+  const cell = (label: string, value: string) => (
+    <View style={{ flex: 1, alignItems: 'center', backgroundColor: '#F0EFEA', borderRadius: 12, paddingVertical: 12 }}>
+      <Text style={{ color: NAVY, fontWeight: '900', fontSize: 21 }}>{value}</Text>
+      <Text style={{ color: '#5C5C58', fontWeight: '800', fontSize: 9.5, letterSpacing: 0.8, marginTop: 2 }}>{label}</Text>
+    </View>
+  );
+  return (
+    <Canvas>
+      <BrandHeader pill="PLAYER STATS" />
+      <Text style={{ color: '#FFFFFF', fontWeight: '900', fontSize: 26, textAlign: 'center', marginTop: 16 }} numberOfLines={2}>
+        {data.name}
+      </Text>
+      <Text style={{ color: 'rgba(255,255,255,0.75)', fontWeight: '700', fontSize: 12.5, textAlign: 'center', marginTop: 4 }} numberOfLines={2}>
+        {data.teams.join(' · ')}
+      </Text>
+      <View style={{ backgroundColor: '#FFFFFF', borderRadius: 18, padding: 14, marginTop: 16, gap: 10 }}>
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          {cell('MATCHES', String(data.matches))}
+          {cell('RUNS', String(data.runs))}
+          {cell('WICKETS', String(data.wickets))}
+        </View>
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          {cell('HIGHEST', data.highest)}
+          {cell('BEST BOWLING', data.bestBowling ?? '—')}
+        </View>
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          {cell('FOURS', String(data.fours))}
+          {cell('SIXES', String(data.sixes))}
+        </View>
+      </View>
+      <Text style={{ color: 'rgba(255,255,255,0.6)', fontWeight: '600', fontSize: 11, textAlign: 'center', marginTop: 12 }}>
+        Career in this app — every match scored on this phone.
+      </Text>
+      <View style={{ flex: 1 }} />
+      <BrandFooter />
+    </Canvas>
+  );
+}
+
+/**
+ * One page of the month's fixtures (item 59): dated fixtures in date order,
+ * 12 to a page — a dense month simply gets a second poster (the screen
+ * switches pages), never smaller text.
+ */
+export function MonthlyFixturesPoster({ data }: { data: MonthlyFixturesPage }) {
+  return (
+    <Canvas>
+      <BrandHeader pill="FIXTURES" />
+      <Text style={{ color: '#FFFFFF', fontWeight: '900', fontSize: 23, textAlign: 'center', marginTop: 14 }} numberOfLines={2}>
+        {data.title}
+      </Text>
+      <Text style={{ color: '#FFC93C', fontWeight: '800', fontSize: 13.5, textAlign: 'center', marginTop: 4, letterSpacing: 1.5 }}>
+        {data.monthText.toUpperCase()}
+      </Text>
+      <View style={{ backgroundColor: '#FFFFFF', borderRadius: 18, padding: 14, marginTop: 14 }}>
+        {data.lines.length ? (
+          data.lines.map((l, i) => (
+            <View key={i} style={{ paddingVertical: 7, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: '#ECEAE2', gap: 2 }}>
+              <Text style={{ color: '#141414', fontWeight: '700', fontSize: 13.5 }} numberOfLines={1}>
+                {l.teams}
+              </Text>
+              <Text style={{ color: '#5C5C58', fontWeight: '600', fontSize: 11.5 }}>
+                {l.dateText} · {l.label}
+              </Text>
+            </View>
+          ))
+        ) : (
+          <Text style={{ color: '#5C5C58', fontWeight: '600', fontSize: 13, textAlign: 'center', paddingVertical: 10 }}>
+            No fixtures this month yet.
+          </Text>
+        )}
+      </View>
+      {data.undated ? (
+        <Text style={{ color: 'rgba(255,255,255,0.6)', fontWeight: '600', fontSize: 11, textAlign: 'center', marginTop: 10 }}>
+          {String(data.undated)} fixture{data.undated === 1 ? '' : 's'} not scheduled yet — not on this poster.
+        </Text>
+      ) : null}
+      {data.pages > 1 ? (
+        <Text style={{ color: 'rgba(255,255,255,0.6)', fontWeight: '700', fontSize: 11, textAlign: 'center', marginTop: 6 }}>
+          Page {String(data.page)} of {String(data.pages)}
+        </Text>
+      ) : null}
+      <View style={{ flex: 1 }} />
+      <BrandFooter />
+    </Canvas>
+  );
+}
+
 /** The result poster: the winner lit up, the scores, and the match's own top performers. */
 export function ResultPoster({ data }: { data: ResultPosterData }) {
   const winnerSide = data.winner !== null ? data.teams[data.winner] : null;
@@ -180,7 +332,7 @@ export function ResultPoster({ data }: { data: ResultPosterData }) {
   );
   return (
     <Canvas>
-      <BrandHeader pill="MATCH RESULT" gold />
+      <BrandHeader pill="MATCH RESULT" gold tournamentLogo={data.tournamentLogo} tournamentName={data.tournamentName} />
       <ColourStrip teams={data.teams} />
 
       {winnerSide ? (
@@ -263,6 +415,75 @@ export function ResultPoster({ data }: { data: ResultPosterData }) {
       <Text style={{ color: 'rgba(255,255,255,0.8)', fontSize: 12, fontWeight: '600', textAlign: 'center', marginTop: 9 }}>
         {[data.dateText, data.venue].filter(Boolean).join('  ·  ')}
       </Text>
+
+      <View style={{ flex: 1 }} />
+      <BrandFooter />
+    </Canvas>
+  );
+}
+
+/** The tournament poster: every team, then what comes next — the fixtures still to play, or the top of the table once there are none. */
+export function TournamentPoster({ data }: { data: TournamentPosterData }) {
+  const showFixtures = data.fixtures.length > 0;
+  return (
+    <Canvas>
+      <BrandHeader pill="TOURNAMENT" gold tournamentLogo={data.logoUrl} tournamentName={data.name} />
+      <View style={{ height: 3, borderRadius: 2, marginTop: 14, backgroundColor: GOLD }} />
+      <Text style={{ color: '#FFFFFF', fontWeight: '900', fontSize: 25, lineHeight: 31, textAlign: 'center', marginTop: 16 }} numberOfLines={2}>
+        {data.name}
+      </Text>
+      <Text style={{ color: 'rgba(255,255,255,0.85)', fontWeight: '700', fontSize: 13, textAlign: 'center', marginTop: 4 }}>
+        {data.formatText} · {data.progressText}
+      </Text>
+
+      {data.champion ? (
+        <View style={{ alignItems: 'center', marginTop: 14 }}>
+          <View style={{ backgroundColor: GOLD, borderRadius: 999, paddingHorizontal: 18, paddingVertical: 9, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Ionicons name="trophy" size={17} color={NAVY} />
+            <Text style={{ color: NAVY, fontWeight: '900', fontSize: 16 }} numberOfLines={1}>
+              {data.champion}
+            </Text>
+          </View>
+          <Text style={{ color: GOLD, fontWeight: '800', fontSize: 10.5, letterSpacing: 3, marginTop: 6 }}>{data.series ? 'SERIES WINNERS' : 'CHAMPIONS'}</Text>
+        </View>
+      ) : null}
+
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 12, marginTop: 16 }}>
+        {data.teams.slice(0, 8).map((s) => (
+          <View key={s.name} style={{ width: 68, alignItems: 'center', gap: 5 }}>
+            <PosterLogo side={s} size={52} />
+            <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 10.5, textAlign: 'center', lineHeight: 13 }} numberOfLines={2}>
+              {s.name}
+            </Text>
+          </View>
+        ))}
+      </View>
+
+      <View style={{ marginTop: 16, backgroundColor: '#FFFFFF', borderRadius: 18, padding: 14, gap: 10 }}>
+        <Text style={{ color: '#D10F25', fontWeight: '800', fontSize: 11, letterSpacing: 1.2 }}>{showFixtures ? 'UP NEXT' : 'POINTS TABLE · TOP 4'}</Text>
+        {showFixtures
+          ? data.fixtures.map((f, i) => (
+              <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <View style={{ backgroundColor: '#F0EFEA', borderRadius: 6, paddingHorizontal: 7, paddingVertical: 3 }}>
+                  <Text style={{ color: '#5C5C58', fontWeight: '800', fontSize: 9.5, letterSpacing: 0.6 }}>{f.label.toUpperCase()}</Text>
+                </View>
+                <Text style={{ flex: 1, fontSize: 14, fontWeight: '700', color: '#141414' }} numberOfLines={1}>
+                  {f.home} <Text style={{ color: '#8A8A90', fontWeight: '600' }}>vs</Text> {f.away}
+                </Text>
+              </View>
+            ))
+          : data.table.map((r, i) => (
+              <View key={r.name} style={{ flexDirection: 'row', alignItems: 'center', gap: 9 }}>
+                <Text style={{ width: 16, fontWeight: '900', fontSize: 14, color: i === 0 ? GOLD_DEEP : '#8A8A90' }}>{i + 1}</Text>
+                <View style={{ width: 4, height: 18, borderRadius: 2, backgroundColor: r.colour }} />
+                <Text style={{ flex: 1, fontSize: 14, fontWeight: i === 0 ? '800' : '600', color: '#141414' }} numberOfLines={1}>
+                  {r.name}
+                </Text>
+                <Text style={{ color: '#8A8A90', fontSize: 12, fontWeight: '600' }}>{r.played} played</Text>
+                <Text style={{ fontWeight: '900', fontSize: 16, color: NAVY }}>{r.points} pts</Text>
+              </View>
+            ))}
+      </View>
 
       <View style={{ flex: 1 }} />
       <BrandFooter />

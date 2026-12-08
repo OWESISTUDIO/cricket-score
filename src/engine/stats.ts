@@ -14,6 +14,10 @@ import type { MatchState } from './types';
  */
 export interface PlayerStats {
   name: string;
+  /** The team these numbers were earned FOR. Identity across teams is a
+   * separate, explicit link (engine/career + the player-links registry):
+   * per-team stats stay per-team, career totals merge only linked rows. */
+  team: string;
   matches: number;
   innings: number;
   runs: number;
@@ -40,7 +44,7 @@ export function playerStats(states: readonly MatchState[]): PlayerStats[] {
     const k = playerKey(teamName, name);
     let s = all.get(k);
     if (!s) {
-      s = { name: name.trim(), matches: 0, innings: 0, runs: 0, balls: 0, fours: 0, sixes: 0, outs: 0, highest: 0, highestNotOut: false, wickets: 0, ballsBowled: 0, runsConceded: 0, bestWickets: 0, bestRuns: -1 };
+      s = { name: name.trim(), team: teamName.trim(), matches: 0, innings: 0, runs: 0, balls: 0, fours: 0, sixes: 0, outs: 0, highest: 0, highestNotOut: false, wickets: 0, ballsBowled: 0, runsConceded: 0, bestWickets: 0, bestRuns: -1 };
       all.set(k, s);
     }
     return s;

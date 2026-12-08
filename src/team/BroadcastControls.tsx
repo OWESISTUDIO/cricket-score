@@ -4,7 +4,7 @@ import { graphicsFor } from '@/camera/Graphics';
 import { feedQualityLabel, TWO_CAMERAS_SHORT, type CameraAngle } from '@/live/cameraAngles';
 import { PollHostControls } from '@/live/PollControls';
 import type { PollSnapshot } from '@/live/sync';
-import { loadBroadcastAds, useBroadcastAds } from '@/store/broadcastAds';
+import { loadBroadcastAds, setGraphicSoundsOn, useBroadcastAds } from '@/store/broadcastAds';
 import { stateOf, type StoredMatch } from '@/store/matches';
 import { Text, TextInput } from '@/ui/Text';
 import { radius, space, useColors } from '@/ui/tokens';
@@ -42,7 +42,17 @@ export function BroadcastControls({ match: m, catalog, send, refreshCatalog, con
 }) {
   const c = useColors();
   const [graphic, setGraphic] = useState<string | null>(null);
+  const [bugId, setBugId] = useState<string | null>(null);
+  const [bugCorner, setBugCorner] = useState<'tl' | 'tr'>('tr');
   const [breakSlate, setBreakSlate] = useState(false);
+  // The end-of-over graphic's auto-show switch (the camera phone's persisted
+  // setting is the truth; this chip is this phone's last ask, like breakSlate).
+  const [overGraphic, setOverGraphic] = useState(true);
+  // Break highlights (item 33): while the slate is up, the break cycles into
+  // the finished innings' highlights reel. Default off, like the setting.
+  const [breakHl, setBreakHl] = useState(false);
+  // Tournament scores in the ticker (item 51). Default off, like the setting.
+  const [tickerScoresOn, setTickerScoresOn] = useState(false);
   const [tickerOn, setTickerOn] = useState(false);
   const ads = useBroadcastAds();
   const [tickerDraft, setTickerDraft] = useState<string | null>(null);
@@ -137,6 +147,53 @@ export function BroadcastControls({ match: m, catalog, send, refreshCatalog, con
           {tickerOn ? 'Ticker ON' : 'Ticker OFF'}
         </Text>
       </Pressable>
+      {/* Graphic whooshes are a setting of this phone's broadcast store: the
+          camera phone reads it and its native side plays (or skips) the sounds
+          in the stream. The phone's own speaker never makes them. */}
+      <Pressable
+        onPress={() => setGraphicSoundsOn(!ads.graphicSoundsOn)}
+        style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: ads.graphicSoundsOn ? c.good : c.surface2 }}
+      >
+        <Text style={{ color: ads.graphicSoundsOn ? '#FFF' : c.text, fontWeight: '700', fontSize: 12 }}>
+          {ads.graphicSoundsOn ? 'Graphic sounds ON' : 'Graphic sounds OFF'}
+        </Text>
+      </Pressable>
+      <Pressable
+        onPress={() => {
+          const next = !overGraphic;
+          setOverGraphic(next);
+          send({ endOfOver: next });
+        }}
+        style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: overGraphic ? '#101B3A' : c.surface2 }}
+      >
+        <Text style={{ color: overGraphic ? '#FFC93C' : c.text, fontWeight: '700', fontSize: 12 }}>
+          {overGraphic ? 'End-of-over graphic ON' : 'End-of-over graphic OFF'}
+        </Text>
+      </Pressable>
+      <Pressable
+        onPress={() => {
+          const next = !breakHl;
+          setBreakHl(next);
+          send({ breakHighlights: next });
+        }}
+        style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: breakHl ? '#101B3A' : c.surface2 }}
+      >
+        <Text style={{ color: breakHl ? '#FFC93C' : c.text, fontWeight: '700', fontSize: 12 }}>
+          {breakHl ? 'Break highlights ON' : 'Break highlights OFF'}
+        </Text>
+      </Pressable>
+      <Pressable
+        onPress={() => {
+          const next = !tickerScoresOn;
+          setTickerScoresOn(next);
+          send({ tickerScores: next });
+        }}
+        style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: tickerScoresOn ? '#101B3A' : c.surface2 }}
+      >
+        <Text style={{ color: tickerScoresOn ? '#FFC93C' : c.text, fontWeight: '700', fontSize: 12 }}>
+          {tickerScoresOn ? 'Tournament scores in ticker ON' : 'Tournament scores in ticker OFF'}
+        </Text>
+      </Pressable>
     </View>
     {tickerOn ? (
       <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
@@ -193,6 +250,49 @@ export function BroadcastControls({ match: m, catalog, send, refreshCatalog, con
     ) : (
       <Text style={{ color: c.muted, fontSize: 12 }}>Add an image or video under Graphics on the camera phone. It will appear here.</Text>
     )}
+    {catalog?.ads.some((ad) => ad.kind === 'image') ? (
+      <View style={{ gap: 6 }}>
+        <Text style={{ fontWeight: '800' }}>Sponsor logo (corner)</Text>
+        <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
+          <Pressable
+            onPress={() => {
+              setBugId(null);
+              send({ sponsorBug: { id: null, corner: bugCorner } });
+            }}
+            style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: bugId === null ? c.primary : c.surface2 }}
+          >
+            <Text style={{ color: bugId === null ? '#FFF' : c.text, fontWeight: '700', fontSize: 12 }}>Off</Text>
+          </Pressable>
+          {catalog.ads
+            .filter((ad) => ad.kind === 'image')
+            .map((ad) => {
+              const on = bugId === ad.id;
+              return (
+                <Pressable
+                  key={ad.id}
+                  onPress={() => {
+                    setBugId(ad.id);
+                    send({ sponsorBug: { id: ad.id, corner: bugCorner } });
+                  }}
+                  style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: on ? c.primary : c.surface2 }}
+                >
+                  <Text style={{ color: on ? '#FFF' : c.text, fontWeight: '700', fontSize: 12 }}>{ad.name}</Text>
+                </Pressable>
+              );
+            })}
+          <Pressable
+            onPress={() => {
+              const corner = bugCorner === 'tl' ? 'tr' : 'tl';
+              setBugCorner(corner);
+              send({ sponsorBug: { id: bugId, corner } });
+            }}
+            style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: c.surface2 }}
+          >
+            <Text style={{ color: c.text, fontWeight: '700', fontSize: 12 }}>{bugCorner === 'tl' ? 'Top left' : 'Top right'}</Text>
+          </Pressable>
+        </View>
+      </View>
+    ) : null}
     {cameras?.length ? (
       <View style={{ borderTopWidth: 1, borderTopColor: c.line, paddingTop: space(3), gap: 8 }}>
         <Text style={{ fontWeight: '800' }}>Cameras</Text>

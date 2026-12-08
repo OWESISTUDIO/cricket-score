@@ -161,6 +161,18 @@ export default function TossScreen() {
           {flying ? 'The coin is in the air…' : winner !== null ? 'What do they choose?' : 'Choose the option below to proceed.'}
         </Text>
 
+        {/* The team sheet lives with the toss: each captain picks the day's squad here. */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Team sheets"
+          onPress={() => router.push(`/team-sheet/${setup.id}` as never)}
+          style={({ pressed }) => ({ alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: space(2), paddingHorizontal: 14, paddingVertical: 8, borderRadius: radius.pill, borderWidth: 1, borderColor: c.line, backgroundColor: c.surface, opacity: pressed ? 0.85 : 1 })}
+        >
+          <Ionicons name="people" size={16} color={c.primary} />
+          <Text style={{ color: c.text, fontWeight: '700', fontSize: 13.5 }}>Team sheets — pick the playing squads</Text>
+          <Ionicons name="chevron-forward" size={15} color={c.muted} />
+        </Pressable>
+
         <View style={{ flex: 1, marginTop: space(3) }}>
           {winner === null ? (
             <>

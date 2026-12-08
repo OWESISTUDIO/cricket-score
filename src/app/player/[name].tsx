@@ -4,6 +4,8 @@ import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { battingAverage, economy, playerStats, strikeRate } from '@/engine/stats';
+import { mergeLinkedStats } from '@/engine/career';
+import { usePlayerLinks } from '@/team/playerLinks';
 import { PlayerVideos } from '@/scoring/PlayerVideos';
 import { stateOf, useMatches } from '@/store/matches';
 import { Empty, Screen, Segmented } from '@/ui/kit';
@@ -26,7 +28,14 @@ export default function Player() {
   const [scope, setScope] = useState<'match' | 'all'>(fromMatch ? 'match' : 'all');
   const matchId = scope === 'match' ? fromMatch : undefined;
   const matches = useMemo(() => (matchId ? all.filter((m) => m.setup.id === matchId) : all), [all, matchId]);
-  const s = useMemo(() => playerStats(matches.map(stateOf)).find((p) => same(p.name, name)), [matches, name]);
+  const links = usePlayerLinks();
+  const s = useMemo(() => {
+    const rows = playerStats(matches.map(stateOf));
+    // Career scope follows recorded team moves (item 71); a single match's
+    // view stays exactly that match.
+    const pool = matchId ? rows : mergeLinkedStats(rows, links);
+    return pool.find((p) => same(p.name, name));
+  }, [matches, name, links, matchId]);
 
   if (!s) {
     return (
@@ -103,6 +112,16 @@ export default function Player() {
       <Rise i={1}>
         <PlayerVideos name={s.name} {...(matchId ? { matchId } : {})} />
       </Rise>
+      {/* His career stats as a shareable card (item 58). */}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Share stats card"
+        onPress={() => router.push(`/player-card/${encodeURIComponent(s.name)}` as never)}
+        style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#101B3A', borderRadius: 999, paddingVertical: 12 }}
+      >
+        <Ionicons name="share-social-outline" size={17} color="#FFC93C" />
+        <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 14 }}>Share stats card</Text>
+      </Pressable>
         </View>
       </View>
     </Screen>

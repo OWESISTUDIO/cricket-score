@@ -209,6 +209,12 @@ export function ScheduledCard({ m, onLongPress, selected }: { m: StoredMatch; on
             <Text style={{ color: c.muted, fontSize: 12.5, fontWeight: '600' }} numberOfLines={1}>{m.venue}</Text>
           </View>
         ) : null}
+        {m.tournament ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+            <Ionicons name="trophy" size={13} color="#D9A400" />
+            <Text style={{ color: c.muted, fontSize: 12.5, fontWeight: '600' }} numberOfLines={1}>{m.tournament.name}</Text>
+          </View>
+        ) : null}
         <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2 }}>
           <Text style={{ flex: 1, color: c.primary, fontWeight: '700', fontSize: 13 }}>Tap to start scoring</Text>
           <Pressable

@@ -13,6 +13,9 @@ import { Rise, Squish } from '@/ui/Motion';
 import { installUpdate, useUpdate } from '@/update/useUpdate';
 import { Text } from '@/ui/Text';
 import { space, useColors, useIsDark } from '@/ui/tokens';
+import { useRole } from '@/store/role';
+import { ViewerHome } from '@/viewer/ViewerHome';
+import RoleChoice from './role';
 
 /** Tile icons are fixed navy like the Gemini design, in both light and dark mode. */
 const TILE_NAVY = '#1B2A5E';
@@ -21,10 +24,31 @@ const TILE_NAVY = '#1B2A5E';
 const STADIUM = require('../../assets/images/stadium-blue.jpg') as number;
 
 /**
+ * The front door (phase 8): the two roles part here. No role chosen yet →
+ * the "Choose your role" screen; Just Watching → the read-only viewer home;
+ * Match Organizer → the home below, exactly as it has always been.
+ */
+export default function Home() {
+  const { role, loaded } = useRole();
+  if (!loaded) {
+    // The stored role is still being read: a plain page in the app's colours
+    // rather than a flash of the wrong home (the launch intro covers this).
+    return (
+      <Screen>
+        <StatusBar style="light" />
+      </Screen>
+    );
+  }
+  if (role === null) return <RoleChoice />;
+  if (role === 'viewer') return <ViewerHome />;
+  return <OrganizerHome />;
+}
+
+/**
  * Home, Gemini style: navy header, the red NEW card, four tiles — and nothing below them.
  * Live matches, results, stats and the tools live on the Matches tab now, not here.
  */
-export default function Home() {
+function OrganizerHome() {
   const c = useColors();
   const dark = useIsDark();
   // Home only listens: the banner appears when the website genuinely lists a newer

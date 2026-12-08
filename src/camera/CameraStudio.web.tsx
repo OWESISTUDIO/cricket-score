@@ -4,13 +4,14 @@ import { failureText } from './failureText';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { Text, TextInput } from '@/ui/Text';
-import { deliveries, momentFor, scoreModel, type Moment } from '@/design/scoreModel';
+import { deliveries, scoreModel } from '@/design/scoreModel';
+import { useScoreboardSize } from '@/design/scoreboardSize';
 import { usePoll } from '@/live/poll';
 import { useTeamChat } from '@/live/teamChat';
 import { ScoringPanel } from '@/scoring/ScoringPanel';
 import { TeamChatPanel } from '@/team/TeamChatPanel';
 import { stateOf, type StoredMatch } from '@/store/matches';
-import { drawCelebration, drawScore, FRAME } from './drawScore';
+import { drawScore, FRAME } from './drawScore';
 import { OverlayCapture } from './OverlayCapture';
 import { ScoringSplit } from './ScoringSplit';
 import { readRelay, saveRelay } from './relay';
@@ -25,7 +26,7 @@ type LiveStatus =
   | { kind: 'live'; time: string }
   | { kind: 'error'; message: string };
 
-const CELEBRATE_MS = 2400;
+
 
 /**
  * Live + scoring on one phone. The camera picture and the scoreboard are painted together on a
@@ -46,12 +47,23 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
   // the match, else the poll inside the owner's snapshot (match.poll).
   const ownPoll = usePoll(match.setup.id);
   const poll = ownPoll ?? match.poll ?? null;
+  const boardSize = useScoreboardSize();
   const model = useMemo(() => scoreModel(state, match.designId, match.teamColours, match.venue ?? null), [state, match.designId, match.teamColours, match.venue]);
   const modelRef = useRef(model);
   // The paint loop reads the latest scoreboard through this ref; sync it after render.
   useEffect(() => {
     modelRef.current = model;
   }, [model]);
+  // The canvas fallback's flip window: the model's event describes the last ball
+  // forever, so the fallback bar may only show it for a few seconds after the ball
+  // that caused it — the same timing the RN bar applies itself.
+  const flipSeen = useRef(deliveries(state));
+  const flipUntil = useRef(0);
+  useEffect(() => {
+    const count = deliveries(state);
+    if (count > flipSeen.current && model.event) flipUntil.current = performance.now() + 2300;
+    flipSeen.current = count;
+  }, [state, model.event]);
   // The scoreboard picture in the match's design (same as the app); drawn over the camera.
   const overlayImg = useRef<HTMLImageElement | null>(null);
   // The batting side's logo for the canvas fallback below: the PNG above is the normal path,
@@ -98,17 +110,10 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
   }, [chatOpen, markRead]);
   const [landscape, setLandscape] = useState(() => window.innerWidth > window.innerHeight);
 
-  // Celebration: started whenever a new 4 / 6 / wicket is recorded (never on undo).
-  const celebration = useRef<(Moment & { start: number }) | null>(null);
-  const seen = useRef(deliveries(state));
-  useEffect(() => {
-    const count = deliveries(state);
-    const forward = count > seen.current;
-    seen.current = count;
-    if (!forward) return;
-    const c = momentFor(state, model.palette);
-    if (c) celebration.current = { ...c, start: performance.now() };
-  }, [state, model.palette]);
+  // No full-screen celebration on the live any more (FAISAL, 2026-12-07): a 4, 6
+  // or wicket flips the scoreboard's own zone (the overlay capture draws it), and
+  // the full-screen card belongs to the replay's opening — which the web studio
+  // does not run. So nothing is drawn over the picture here.
 
   useEffect(() => {
     const onResize = () => setLandscape(window.innerWidth > window.innerHeight);
@@ -177,12 +182,9 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
         ctx.drawImage(v, (FRAME.w - w) / 2, (FRAME.h - h) / 2, w, h);
       }
       if (overlayImg.current) ctx.drawImage(overlayImg.current, 0, 0, FRAME.w, FRAME.h);
-      else drawScore(ctx, modelRef.current, logoImg.current);
-      const c = celebration.current;
-      if (c) {
-        const t = (now - c.start) / CELEBRATE_MS;
-        if (t >= 1) celebration.current = null;
-        else drawCelebration(ctx, c, t);
+      else {
+        const m = modelRef.current;
+        drawScore(ctx, now < flipUntil.current ? m : { ...m, event: null }, logoImg.current);
       }
       frame = requestAnimationFrame(draw);
     };
@@ -282,7 +284,7 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
   return (
     <View style={{ flex: 1, backgroundColor: '#000' }}>
       <video ref={video} playsInline muted autoPlay style={{ display: 'none' }} />
-      <OverlayCapture state={state} designId={match.designId} teamColours={match.teamColours} upright={false} onImage={onImage} poll={poll} />
+      <OverlayCapture state={state} designId={match.designId} teamColours={match.teamColours} upright={false} onImage={onImage} poll={poll} barScale={boardSize.factor} />
       <canvas
         ref={canvas}
         width={OUT.w}

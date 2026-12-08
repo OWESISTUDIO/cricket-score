@@ -41,7 +41,7 @@ interface Working extends InningsState {
   overConceded: number;
 }
 
-function newInnings(batting: 0 | 1): Working {
+function newInnings(batting: 0 | 1, superOver = false): Working {
   return {
     batting,
     runs: 0,
@@ -62,6 +62,7 @@ function newInnings(batting: 0 | 1): Working {
     lastOverBowler: null,
     closed: false,
     declared: false,
+    ...(superOver ? { superOver: true } : {}),
     overConceded: 0,
   };
 }
@@ -133,6 +134,9 @@ function markFor(e: BallEvent, legal: boolean): BallMark {
 export function problemWith(state: MatchState, e: MatchEvent): string | null {
   const { setup } = state;
   const inn = state.current;
+  if (e.type === 'super-over') {
+    return state.result?.kind === 'tie' ? null : 'A Super Over can only follow a tied match.';
+  }
   if (state.result) return 'The match is over.';
   if (inn.closed) return 'This innings is over.';
   const battingIds = new Set(setup.teams[inn.batting].players.map((p) => p.id));
@@ -301,15 +305,27 @@ function applyBall(setup: MatchSetup, inn: Working, e: BallEvent): void {
   }
 }
 
-function shouldClose(setup: MatchSetup, inn: Working, target: number | null): boolean {
+function shouldClose(setup: MatchSetup, inn: Working, target: number | null, isFirst = false): boolean {
+  if (inn.superOver) {
+    // A Super Over innings is one over and ends at two wickets, whatever the match's size.
+    if (inn.wickets >= 2) return true;
+    if (inn.legalBalls >= setup.rules.ballsPerOver) return true;
+    if (target !== null && inn.runs >= target) return true;
+    return false;
+  }
   if (inn.wickets >= allOutAt(setup, inn)) return true;
-  if (inn.legalBalls >= setup.overs * setup.rules.ballsPerOver) return true;
+  // A rain cut lowers setup.overs for the chase alone; the first innings keeps
+  // the allocation it was actually played under (setup.dls.innings1Overs), or
+  // replaying it under the smaller quota would close it early and break the match.
+  const quota = isFirst ? (setup.dls?.innings1Overs ?? setup.overs) : setup.overs;
+  if (inn.legalBalls >= quota * setup.rules.ballsPerOver) return true;
   if (target !== null && inn.runs >= target) return true;
   return false;
 }
 
 function resultOf(setup: MatchSetup, first: Working, second: Working): Result {
-  const target = first.runs + 1;
+  // A rain-revised target (setup.targetOverride) replaces first.runs + 1 wholesale.
+  const target = setup.targetOverride ?? first.runs + 1;
   if (second.runs >= target) {
     // Wickets in hand are always players − 1: even with last-man-stands, the last man alone
     // is the final wicket, not a wicket in hand — so the margin is the wickets remaining,
@@ -317,8 +333,17 @@ function resultOf(setup: MatchSetup, first: Working, second: Working): Result {
     const size = setup.teams[second.batting].players.length;
     return { kind: 'won', winner: second.batting, by: 'wickets', margin: size - 1 - second.wickets };
   }
-  if (second.runs === first.runs) return { kind: 'tie' };
-  return { kind: 'won', winner: first.batting, by: 'runs', margin: first.runs - second.runs };
+  if (second.runs === target - 1) return { kind: 'tie' };
+  return { kind: 'won', winner: first.batting, by: 'runs', margin: target - 1 - second.runs };
+}
+
+/** A Super Over is settled on runs alone: more runs wins it, level scores tie it again. */
+function superResult(first: Working, second: Working): Result {
+  if (second.runs !== first.runs) {
+    const winner = second.runs > first.runs ? second : first;
+    return { kind: 'won', winner: winner.batting, by: 'runs', margin: Math.abs(second.runs - first.runs), superOver: true };
+  }
+  return { kind: 'tie' };
 }
 
 /**
@@ -334,7 +359,13 @@ export function replay(
   const innings: Working[] = [newInnings(setup.battingFirst)];
   let result: Result | null = null;
   const current = () => innings[innings.length - 1] as Working;
-  const target = () => (innings.length === 2 ? (innings[0] as Working).runs + 1 : null);
+  const target = () => {
+    if (innings.length === 2) return setup.targetOverride ?? (innings[0] as Working).runs + 1;
+    // The second innings of a Super Over pair chases the first one's score + 1.
+    const cur = innings[innings.length - 1] as Working;
+    if (cur.superOver && innings.length % 2 === 0) return (innings[innings.length - 2] as Working).runs + 1;
+    return null;
+  };
 
   for (const e of events) {
     const inn = current();
@@ -377,12 +408,24 @@ export function replay(
         if (e.reason === 'declared') inn.declared = true;
         if (e.reason === 'abandoned') result = { kind: 'abandoned' };
         break;
+      case 'super-over':
+        // problemWith only lets this through on a tied result. The match is
+        // undecided again; the side that batted second in the match bats
+        // first in the Super Over.
+        result = null;
+        innings.push(newInnings((innings[1] as Working).batting, true));
+        break;
     }
 
-    if (!inn.closed && shouldClose(setup, inn, target())) inn.closed = true;
-    if (inn.closed && !result) {
-      if (innings.length === 1) innings.push(newInnings(other(setup.battingFirst)));
-      else result = resultOf(setup, innings[0] as Working, inn);
+    // An event that itself opened a new innings (the Super Over) has nothing to close.
+    if (current() === inn) {
+      if (!inn.closed && shouldClose(setup, inn, target(), inn === innings[0])) inn.closed = true;
+      if (inn.closed && !result) {
+        if (innings.length === 1) innings.push(newInnings(other(setup.battingFirst)));
+        else if (inn.superOver && innings.length % 2 === 1) innings.push(newInnings(other(inn.batting), true));
+        else if (inn.superOver) result = superResult(innings[innings.length - 2] as Working, inn);
+        else result = resultOf(setup, innings[0] as Working, inn);
+      }
     }
     for (const i of innings) i.needs = computeNeeds(setup, i);
     onStep?.({ setup, innings, current: current(), target: target(), result });

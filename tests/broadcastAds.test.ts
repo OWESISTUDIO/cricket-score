@@ -116,3 +116,34 @@ describe('loadBroadcastAds — a failed read must stay retryable', () => {
     expect(getCalls).toBe(1);
   });
 });
+
+describe('graphic sounds — the stream whooshes toggle', () => {
+  it('is on by default, including for saves written before the setting existed', async () => {
+    disk.set(KEY, JSON.stringify({ tickerOn: false, tickerText: 'Old save', tickerPos: 'bottom', ads: [] }));
+    const store = await import('../src/store/broadcastAds');
+    expect(store.getBroadcastAds().graphicSoundsOn).toBe(true);
+    await store.loadBroadcastAds();
+    expect(store.getBroadcastAds().graphicSoundsOn).toBe(true);
+  });
+
+  it('a saved off is honoured on load', async () => {
+    disk.set(
+      KEY,
+      JSON.stringify({ tickerOn: false, tickerText: 'T', tickerPos: 'bottom', graphicSoundsOn: false, ads: [] }),
+    );
+    const store = await import('../src/store/broadcastAds');
+    await store.loadBroadcastAds();
+    expect(store.getBroadcastAds().graphicSoundsOn).toBe(false);
+  });
+
+  it('the setter flips the value and persists it', async () => {
+    const store = await import('../src/store/broadcastAds');
+    await store.loadBroadcastAds();
+    store.setGraphicSoundsOn(false);
+    expect(store.getBroadcastAds().graphicSoundsOn).toBe(false);
+    const saved = JSON.parse(disk.get(KEY) ?? '{}') as { graphicSoundsOn?: unknown };
+    expect(saved.graphicSoundsOn).toBe(false);
+    store.setGraphicSoundsOn(true);
+    expect(store.getBroadcastAds().graphicSoundsOn).toBe(true);
+  });
+});

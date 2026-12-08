@@ -52,10 +52,10 @@ type CreatedStream = { id: string; cdn: { ingestionInfo: { ingestionAddress: str
  * stream or binding fails, what was already made is deleted (best effort, stream first) so a
  * retry does not leave empty broadcasts on the channel; the original failure is still thrown.
  */
-export async function startYouTube(token: string, opts: { title: string; privacy: Privacy }, f: Fetch = fetch): Promise<LiveSession> {
+export async function startYouTube(token: string, opts: { title: string; privacy: Privacy; startTime?: string }, f: Fetch = fetch): Promise<LiveSession> {
   const title = opts.title.trim().slice(0, 100) || 'Cricket live';
   const broadcast = await call<{ id: string }>(f, token, 'POST', '/liveBroadcasts?part=snippet,status,contentDetails', {
-    snippet: { title, scheduledStartTime: new Date().toISOString() },
+    snippet: { title, scheduledStartTime: opts.startTime ?? new Date().toISOString() },
     status: { privacyStatus: opts.privacy, selfDeclaredMadeForKids: false },
     contentDetails: { enableAutoStart: true, enableAutoStop: false, latencyPreference: 'low', monitorStream: { enableMonitorStream: false } },
   });
@@ -87,6 +87,47 @@ export async function startYouTube(token: string, opts: { title: string; privacy
       await call(f, token, 'POST', `/liveBroadcasts/transition?broadcastStatus=complete&id=${encodeURIComponent(broadcast.id)}&part=status`).catch(() => undefined);
     },
   };
+}
+
+/** The title a stream for this match carries, scheduled or live. */
+export function streamTitle(setup: { title: string; teams: [{ name: string }, { name: string }] }): string {
+  return `${setup.teams[0].name} vs ${setup.teams[1].name} | ${setup.title} | LIVE | Cricket with Moosa`;
+}
+
+/**
+ * Creates a YouTube broadcast AHEAD of time for a scheduled match
+ * (item 66): the broadcast + stream are created and bound now with the
+ * planned start time, so viewers can open the watch link and set a
+ * reminder on YouTube. The returned session is stored on the match like
+ * any prepared session — at go-live the existing resume path binds to
+ * THIS broadcast instead of creating a new one. Throws whatever the API
+ * throws (no channel, no live permission, quota) for the caller to show.
+ */
+export async function scheduleYouTube(token: string, opts: { title: string; privacy: Privacy; startTime: string }, f: Fetch = fetch): Promise<LiveSession> {
+  return startYouTube(token, opts, f);
+}
+
+/**
+ * How many people are watching this broadcast right now, from the video's
+ * liveStreamingDetails (YouTube only reports concurrentViewers to the
+ * broadcast's owner, which this app is). Null whenever the number is not
+ * there — broadcast not live yet, already ended, or the read failed — so the
+ * camera screen can simply show nothing. Never throws: a viewer count must
+ * never disturb the stream it counts.
+ */
+export async function youTubeViewers(id: string, token: string, f: Fetch = fetch): Promise<number | null> {
+  try {
+    const r = await f(`${YT}/videos?part=liveStreamingDetails&id=${encodeURIComponent(id)}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!r.ok) return null;
+    const json = (await r.json().catch(() => null)) as { items?: { liveStreamingDetails?: { concurrentViewers?: string } }[] } | null;
+    const raw = json?.items?.[0]?.liveStreamingDetails?.concurrentViewers;
+    const n = raw == null ? NaN : Number(raw);
+    return Number.isFinite(n) && n >= 0 ? n : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function checkYouTubeResume(id: string, token: string, f: Fetch = fetch): Promise<void> {

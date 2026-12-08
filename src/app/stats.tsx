@@ -6,6 +6,8 @@ import { Stack, router } from 'expo-router';
 import { Pressable, View } from 'react-native';
 import { Text } from '@/ui/Text';
 import { battingAverage, economy, playerStats, strikeRate } from '@/engine/stats';
+import { mergeLinkedStats } from '@/engine/career';
+import { usePlayerLinks } from '@/team/playerLinks';
 import { stateOf, useMatches } from '@/store/matches';
 import { Card, Empty, Screen, Segmented } from '@/ui/kit';
 import { radius, space, useColors, useIsDark } from '@/ui/tokens';
@@ -20,7 +22,10 @@ export default function Stats() {
   const matches = useMatches();
   const [tab, setTab] = useState<'bat' | 'bowl'>('bat');
   const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
-  const stats = useMemo(() => playerStats(matches.map(stateOf)), [matches]);
+  const links = usePlayerLinks();
+  // Career view (item 71): rows a recorded team move links together count as
+  // one player here; unlinked rows stay one per team, as before.
+  const stats = useMemo(() => mergeLinkedStats(playerStats(matches.map(stateOf)), links), [matches, links]);
   const rows =
     tab === 'bat'
       ? stats.filter((s) => s.innings > 0).sort((a, b) => b.runs - a.runs || strikeRate(b) - strikeRate(a))
