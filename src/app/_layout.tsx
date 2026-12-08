@@ -21,6 +21,7 @@ import { loadTeams } from '@/team/teams';
 import { startTeamHosts } from '@/team/host';
 import { loadTournaments } from '@/store/tournaments';
 import { loadRole, loadViewerPrefs } from '@/store/role';
+import { LiveAlertWatcher } from '@/live/LiveAlertWatcher';
 import { loadScoreboardSize } from '@/design/scoreboardSize';
 import { useColors } from '@/ui/tokens';
 import { CreateSheet } from '@/ui/CreateSheet';
@@ -142,6 +143,7 @@ export default function RootLayout() {
         <Stack.Screen name="role" options={{ title: 'Choose your role', headerShown: false, animation: 'fade' }} />
         <Stack.Screen name="viewer/index" options={{ title: 'Watch', headerShown: false, animation: 'fade' }} />
         <Stack.Screen name="viewer/team" options={{ title: 'My Team', headerShown: false, animation: 'fade' }} />
+        <Stack.Screen name="viewer/card" options={{ title: 'My Stats Card', headerShown: false, animation: 'fade' }} />
         <Stack.Screen name="directory/index" options={{ title: 'Tournaments', headerShown: false, animation: 'fade' }} />
         <Stack.Screen name="directory/[code]" options={{ title: 'Tournament', headerShown: false, animation: 'fade' }} />
         <Stack.Screen name="test-live" options={{ title: 'Live test (laptop)' }} />
@@ -151,6 +153,10 @@ export default function RootLayout() {
       )}
       {/* The create sheet is mounted once, here, so the Home NEW card opens it from any tab. */}
       <CreateSheet />
+      {/* A viewer's live alerts (item 89): one watcher for the whole app —
+          it only listens while a viewer follows a team, and fires a local
+          notification when that team's match appears on the public list. */}
+      <LiveAlertWatcher />
       <LaunchIntro ready={ready} />
     </SafeAreaProvider>
   );

@@ -7,6 +7,7 @@ import { teamRecord } from '@/engine/history';
 import { stateOf, useMatches, type StoredMatch } from '@/store/matches';
 import { useTournaments } from '@/store/tournaments';
 import { publishTeamPage, teamCodeFor, teamPageData } from '@/live/teamPage';
+import { dayText } from '@/engine/labels';
 import { Badge, Button, Empty, Screen, Section, TeamDot } from '@/ui/kit';
 import { Text } from '@/ui/Text';
 import { radius, space, useColors } from '@/ui/tokens';
@@ -117,6 +118,46 @@ export default function TeamDetail() {
   );
 }
 
+/** 'HH:MM' (24h, as the wizard stores it) as '5:30 PM' for the published page. */
+const timeText = (hhmm: string): string => {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm);
+  if (!m) return hhmm;
+  const h24 = Number(m[1]);
+  const suffix = h24 >= 12 ? 'PM' : 'AM';
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return `${String(h12)}:${m[2]} ${suffix}`;
+};
+
+/**
+ * The team's next scheduled match for its published page (item 88): the
+ * earliest unstarted match planned for today or later that involves the
+ * team, as an opponent line + when-text. Tournament fixtures carry no
+ * dates, so this comes from the wizard's scheduled matches — the only
+ * fixtures in the app that honestly have a day and a time.
+ */
+function nextScheduledFixture(team: StoredTeam, matches: readonly StoredMatch[]): { text: string; when?: string } | undefined {
+  const key = (n: string) => n.trim().toLowerCase();
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const next = matches
+    .filter(
+      (m) =>
+        m.scheduledDay != null &&
+        m.scheduledDay >= today.getTime() &&
+        m.startedAt == null &&
+        !stateOf(m).result &&
+        m.setup.teams.some((t) => key(t.name) === key(team.name)),
+    )
+    .sort((a, b) => (a.scheduledDay ?? 0) - (b.scheduledDay ?? 0))[0];
+  if (!next || next.scheduledDay == null) return undefined;
+  const other = next.setup.teams.find((t) => key(t.name) !== key(team.name));
+  if (!other) return undefined;
+  return {
+    text: `v ${other.name}`,
+    when: `${dayText(next.scheduledDay)}${next.scheduledTime ? ` · ${timeText(next.scheduledTime)}` : ''}${next.venue ? ` · ${next.venue}` : ''}`,
+  };
+}
+
 /**
  * The team's public page (phase 8): followers in the Just Watching role find
  * this team by its code (or its exact name) and see its record, results,
@@ -138,7 +179,7 @@ function TeamPageSection({ team, matches }: { team: StoredTeam; matches: StoredM
   // 'unchanged' (the signature guard — the same contents are already up),
   // or 'too-large'. Never touches state, so the effect below can call it.
   const publishNow = (force = false): 'published' | 'unchanged' | 'too-large' => {
-    const page = teamPageData(team, matches.map(stateOf), tournaments);
+    const page = teamPageData(team, matches.map(stateOf), tournaments, nextScheduledFixture(team, matches));
     // updatedAt always differs; the signature is the page's real contents.
     const sig = JSON.stringify({ ...page, updatedAt: 0 });
     if (!force && sig === lastSig.current) return 'unchanged';

@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { Stack, router } from 'expo-router';
 import { Pressable, View } from 'react-native';
 import { Text } from '@/ui/Text';
@@ -8,25 +7,23 @@ import { radius, space, useColors } from '@/ui/tokens';
 
 /**
  * Viewer mode — Watch (phase 8): the public live directory, read-only.
- * Live matches open the existing live viewer; a finished match's card
- * opens the same page, which shows its final scorecard (the archive).
- * No creation UI anywhere in viewer mode — that is the point of the role.
+ * This list is THE way in for a viewer (FAISAL's ruling): watching needs
+ * no code, so there is no code button here — a card tap opens the live
+ * page directly. No creation UI anywhere in viewer mode either — that
+ * is the point of the role.
  */
 export default function ViewerWatch() {
   const c = useColors();
   const { cards, connected } = useDirectory(true);
-  const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
   return (
-    <Screen>
+    <Screen nav="watch">
       <Stack.Screen options={{ headerShown: false }} />
+      {/* A tab root now (the Live tab), so no back arrow — the bottom bar is the way around. */}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: space(5), marginBottom: space(2) }}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} onPress={goBack} style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}>
-          <Ionicons name="arrow-back" size={24} color={c.text} />
-        </Pressable>
         <Text style={{ color: c.text, fontSize: 26, fontWeight: '800', letterSpacing: -0.4 }}>Watch</Text>
       </View>
-      <Text style={{ color: c.muted, fontSize: 15, marginBottom: space(4), marginLeft: 50 }}>
+      <Text style={{ color: c.muted, fontSize: 15, marginBottom: space(4) }}>
         {connected ? 'Live matches happening now' : 'Connecting…'}
       </Text>
       {cards.length ? (
@@ -58,19 +55,11 @@ export default function ViewerWatch() {
           title={connected ? 'No live matches right now' : 'Connecting…'}
           text={
             connected
-              ? 'When a match goes live it appears here. Finished matches stay open from their link while the scorer keeps them.'
+              ? 'When a match goes live it appears here — just tap it to watch. No code needed.'
               : 'Finding the live matches…'
           }
         />
       )}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="I have a match code"
-        onPress={() => router.push('/join' as never)}
-        style={{ marginTop: space(4), borderWidth: 1, borderColor: c.line, borderRadius: radius.lg, paddingVertical: 12, alignItems: 'center', backgroundColor: c.surface }}
-      >
-        <Text style={{ color: c.text, fontWeight: '800', fontSize: 14 }}>I have a match code</Text>
-      </Pressable>
     </Screen>
   );
 }

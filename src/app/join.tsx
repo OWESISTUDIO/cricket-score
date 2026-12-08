@@ -5,6 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, TextInput as RNTextInput, View, type TextInputInstance } from 'react-native';
 import { joinTarget } from '@/team/joinTarget';
+import { useRole } from '@/store/role';
 import { useRecentJoins } from '@/team/recent';
 import { QrScanner } from '@/team/QrScanner';
 import { Screen } from '@/ui/kit';
@@ -12,8 +13,9 @@ import { Text } from '@/ui/Text';
 import { radius, space, useColors } from '@/ui/tokens';
 
 /**
- * Codes are minted from this alphabet only (no 0/1/I/L/O to misread): a 6-letter live
- * code watches a match, the full 16 letters (6 + 10) join it for scoring.
+ * Codes are minted from this alphabet only (no 0/1/I/L/O to misread). The full
+ * 16 letters (6 + 10) are the SCORING code — the only code this screen takes.
+ * Watching a match needs no code at all (FAISAL's ruling).
  */
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const NAVY = '#101B3A';
@@ -44,10 +46,12 @@ function TopBar({ title, onBack }: { title: string; onBack: () => void }) {
 }
 
 /**
- * Join a match, FAISAL's design: the code comes FIRST — segmented boxes in the real code
- * shape (6 + 10), a red Join Match button, then an OR divider and the Scan QR Code button.
- * Scanning opens the full-screen scanner face. Destinations are the app's own: 6 letters
- * watch live, 16 join for scoring (joinTarget decides).
+ * Join a match FOR SCORING, FAISAL's design: the code comes FIRST — segmented boxes
+ * in the real code shape (6 + 10), a red Join Match button, then an OR divider and
+ * the Scan QR Code button. Scanning opens the full-screen scanner face. Only the
+ * full 16-letter scoring code joins (joinTarget decides). A viewer never sees this
+ * form at all: watching needs no code, so the viewer role gets a short notice
+ * pointing at the Live tab instead (below).
  */
 export default function Join() {
   const c = useColors();
@@ -62,6 +66,10 @@ export default function Join() {
   const [sel, setSel] = useState({ start: 0, end: 0 });
   const inputRef = useRef<TextInputInstance>(null);
   const recent = useRecentJoins();
+  // The viewer role never joins for scoring — and never needs a code to watch —
+  // so instead of this form it gets the no-code notice further down.
+  const { role } = useRole();
+  const isViewer = role === 'viewer';
 
   const focusAt = (i: number) => {
     const at = Math.max(0, Math.min(i, code.length));
@@ -73,11 +81,47 @@ export default function Join() {
     const to = joinTarget(text);
     if (!to) {
       setScan(false);
-      setNote('That code does not look right. Six letters watch a match; the full 16-letter code joins it for scoring.');
+      setNote('That code does not look right. The scoring code is all 16 letters — a shorter code is a watch code, and watching needs no code.');
       return;
     }
     router.replace(to as never);
   };
+
+  // The viewer face of this route: no code boxes, no scanner — watching needs
+  // no code, so the only honest thing here is a pointer to the Live tab.
+  if (isViewer) {
+    return (
+      <Screen>
+        <StatusBar style="light" />
+        <TopBar title="Watch a Match" onBack={() => router.back()} />
+        <View style={{ alignItems: 'center', paddingTop: space(7), gap: space(4) }}>
+          <View style={{ width: 92, height: 92, borderRadius: 46, backgroundColor: '#E9EDF7', alignItems: 'center', justifyContent: 'center' }}>
+            <Ionicons name="play-circle" size={46} color={TILE_NAVY} />
+          </View>
+          <Text style={{ textAlign: 'center', fontWeight: '700', fontSize: 17, lineHeight: 24, color: c.text }}>
+            Watching needs{'\n'}no code
+          </Text>
+          <Text style={{ textAlign: 'center', color: c.muted, fontSize: 14, lineHeight: 21, paddingHorizontal: space(4) }}>
+            Every live match is in the Live tab — pick your match and tap to watch. Match codes are only for the scorer.
+          </Text>
+        </View>
+        <View style={{ marginTop: space(6) }}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="See live matches"
+            onPress={() => router.replace('/viewer' as never)}
+            style={({ pressed }) => ({ minHeight: 54, borderRadius: radius.pill, overflow: 'hidden', opacity: pressed ? 0.85 : 1, shadowColor: '#000', shadowOpacity: 0.16, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 4 })}
+          >
+            <LinearGradient pointerEvents="none" colors={[c.primaryTop, c.primaryBottom]} style={StyleSheet.absoluteFill} />
+            <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+              <Text style={{ color: '#FFF', fontSize: 16, fontWeight: '800' }}>See live matches</Text>
+              <Ionicons name="chevron-forward" size={20} color="#FFF" />
+            </View>
+          </Pressable>
+        </View>
+      </Screen>
+    );
+  }
 
   if (scan) {
     return (
@@ -126,7 +170,7 @@ export default function Join() {
           <Ionicons name="qr-code" size={42} color={TILE_NAVY} />
         </View>
         <Text style={{ textAlign: 'center', fontWeight: '700', fontSize: 17, lineHeight: 24, color: c.text }}>
-          Enter the match code{'\n'}to join the match
+          Enter the match code{'\n'}to join for scoring
         </Text>
       </View>
 
@@ -172,7 +216,7 @@ export default function Join() {
         />
       </Pressable>
       <Text style={{ textAlign: 'center', color: c.muted, fontSize: 12.5, marginTop: space(3) }}>
-        The first 6 letters watch the match live. All 16 join it for scoring. Tap any box to fix a letter.
+        All 16 letters are the scoring code — watching a match needs no code. Tap any box to fix a letter.
       </Text>
 
       <View style={{ gap: space(3), marginTop: space(6) }}>

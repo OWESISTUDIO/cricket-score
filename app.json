@@ -49,6 +49,13 @@
       "./plugins/withAbiFilters.js",
       "expo-router",
       [
+        "expo-notifications",
+        {
+          "color": "#D62828",
+          "enableRemoteNotifications": false
+        }
+      ],
+      [
         "expo-splash-screen",
         {
           "backgroundColor": "#05070F",
