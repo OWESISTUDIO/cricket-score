@@ -4,6 +4,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { formatLabel } from '@/engine/labels';
 import { rosterNames } from '@/engine/roster';
 import { tossPending } from '@/engine/toss';
 import { DEFAULT_RULES, type MatchSetup, type TeamSetup } from '@/engine/types';
@@ -18,6 +19,7 @@ import { upsertTeam, useTeams, type StoredTeam } from '@/team/teams';
 import { logoImageSource } from '@/team/defaultLogos';
 import { sanitizeLogoUrl } from '@/team/teamLogo';
 import { Card, Screen } from '@/ui/kit';
+import { OversScale } from '@/ui/OversScale';
 import { QrCode } from '@/ui/QrCode';
 import { BottomSheet } from '@/ui/Sheet';
 import { Text, TextInput } from '@/ui/Text';
@@ -85,7 +87,8 @@ const startOfDay = (t: number) => {
 /**
  * Create a match — the 3-step wizard from FAISAL's Gemini design, with his step
  * grouping: 1 Match Details (title + the two teams), 2 Format (T10 / T20 / 30 /
- * 40 / ODI — no Test yet), 3 Scorecard Design (the picker, preselected to the
+ * 40 / ODI, then Custom — any overs on the scale; no Test yet), 3 Scorecard
+ * Design (the picker, preselected to the
  * app's standing design), 4 Ground & Time (ground, date and time, all optional).
  * A picked date parks the match in Future Events until it is started; starting
  * it (here, or later from its card) makes it live with that day's date. Creating
@@ -105,6 +108,10 @@ export default function NewMatchWizard() {
   const grounds = useGrounds();
   const [slots, setSlots] = useState<[Slot, Slot]>(() => [emptySlot(TEAM_COLOURS[0] ?? '#D62828'), emptySlot(TEAM_COLOURS[4] ?? '#118AB2')]);
   const [formatIdx, setFormatIdx] = useState(1); // T20, the design's default
+  // The Custom format (last in step 2's list): any overs, picked on the scale —
+  // never typed. 15 is a non-preset default, so the scale's point is obvious.
+  const [customOn, setCustomOn] = useState(false);
+  const [customOvers, setCustomOvers] = useState(15);
   // Step 3's design: the app's standing choice (the same store the Scoreboard
   // Design screen edits), loaded once and preselected; changing it here updates
   // that same choice, so the two entry points never disagree.
@@ -163,6 +170,9 @@ export default function NewMatchWizard() {
   };
 
   const format = FORMATS[formatIdx] ?? FORMATS[1];
+  // The one overs number the whole wizard (and then the engine) works from:
+  // the scale's value when Custom is picked, the preset's otherwise.
+  const overs = customOn ? customOvers : (format?.overs ?? 20);
 
   /** Set both slots, and — until he types a title himself — keep the title filled
       in as "Team A vs Team B" from the two names (FAISAL's request). */
@@ -200,7 +210,7 @@ export default function NewMatchWizard() {
         id: newUid(),
         title: title.trim() || `${teams[0].name} vs ${teams[1].name}`,
         teams,
-        overs: format?.overs ?? 20,
+        overs,
         battingFirst: 0,
         rules: { ...DEFAULT_RULES },
       };
@@ -242,6 +252,8 @@ export default function NewMatchWizard() {
     setTitleEdited(false);
     setSlots([emptySlot(TEAM_COLOURS[0] ?? '#D62828'), emptySlot(TEAM_COLOURS[4] ?? '#118AB2')]);
     setFormatIdx(1);
+    setCustomOn(false);
+    setCustomOvers(15);
     setVenue('');
     setDay(null);
     setTime(null);
@@ -279,7 +291,7 @@ export default function NewMatchWizard() {
           <SuccessView
             c={c}
             m={done}
-            formatLabel={format?.label ?? 'T20'}
+            formatLabel={formatLabel(overs)}
             copied={copied}
             onCopy={() => void copyCode()}
             onPoster={() => router.push(`/poster/${done.setup.id}?kind=upcoming`)}
@@ -321,7 +333,18 @@ export default function NewMatchWizard() {
                   }}
                 />
               ) : step === 1 ? (
-                <StepFormat c={c} formatIdx={formatIdx} onFormat={setFormatIdx} />
+                <StepFormat
+                  c={c}
+                  formatIdx={formatIdx}
+                  onFormat={(i) => {
+                    setFormatIdx(i);
+                    setCustomOn(false);
+                  }}
+                  customOn={customOn}
+                  customOvers={customOvers}
+                  onCustom={() => setCustomOn(true)}
+                  onCustomOvers={setCustomOvers}
+                />
               ) : step === 3 ? (
                 <StepSchedule
                   c={c}
@@ -741,8 +764,42 @@ function TeamPickerSheet({
   );
 }
 
-/** Step 2 — Format: one tap picks the overs. Test is parked (FAISAL's ruling). */
-function StepFormat({ c, formatIdx, onFormat }: { c: Colors; formatIdx: number; onFormat: (i: number) => void }) {
+/** Step 2 — Format: one tap picks the overs; Custom (last) opens the overs
+    scale for any number in between. Test is parked (FAISAL's ruling). */
+function StepFormat({
+  c,
+  formatIdx,
+  onFormat,
+  customOn,
+  customOvers,
+  onCustom,
+  onCustomOvers,
+}: {
+  c: Colors;
+  formatIdx: number;
+  onFormat: (i: number) => void;
+  customOn: boolean;
+  customOvers: number;
+  onCustom: () => void;
+  onCustomOvers: (overs: number) => void;
+}) {
+  const row = (on: boolean) =>
+    ({
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      backgroundColor: on ? c.primarySoft : c.surface,
+      borderWidth: 1,
+      borderColor: on ? c.primary : c.line,
+      borderRadius: radius.lg,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+    }) as const;
+  const radio = (on: boolean) => (
+    <View style={{ width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: on ? c.primary : c.line, alignItems: 'center', justifyContent: 'center' }}>
+      {on ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: c.primary }} /> : null}
+    </View>
+  );
   return (
     <View style={{ gap: space(3) }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -754,7 +811,7 @@ function StepFormat({ c, formatIdx, onFormat }: { c: Colors; formatIdx: number; 
       </View>
       <View style={{ gap: 8 }}>
         {FORMATS.map((f, i) => {
-          const on = i === formatIdx;
+          const on = !customOn && i === formatIdx;
           return (
             <Pressable
               key={f.key}
@@ -762,28 +819,28 @@ function StepFormat({ c, formatIdx, onFormat }: { c: Colors; formatIdx: number; 
               accessibilityLabel={`${f.label}, ${f.sub}`}
               accessibilityState={{ selected: on }}
               onPress={() => onFormat(i)}
-              style={({ pressed }) => ({
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 10,
-                backgroundColor: on ? c.primarySoft : c.surface,
-                borderWidth: 1,
-                borderColor: on ? c.primary : c.line,
-                borderRadius: radius.lg,
-                paddingHorizontal: 14,
-                paddingVertical: 12,
-                opacity: pressed ? 0.85 : 1,
-              })}
+              style={({ pressed }) => ({ ...row(on), opacity: pressed ? 0.85 : 1 })}
             >
-              <View style={{ width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: on ? c.primary : c.line, alignItems: 'center', justifyContent: 'center' }}>
-                {on ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: c.primary }} /> : null}
-              </View>
+              {radio(on)}
               <Text style={{ flex: 1, fontSize: 16, fontWeight: on ? '800' : '700', color: c.text }}>{f.label}</Text>
               <Text style={{ fontSize: 13, color: c.muted }}>{f.sub}</Text>
             </Pressable>
           );
         })}
+        {/* Custom goes LAST (FAISAL): any overs, picked on the scale below. */}
+        <Pressable
+          accessibilityRole="radio"
+          accessibilityLabel={`Custom, ${String(customOvers)} overs a side`}
+          accessibilityState={{ selected: customOn }}
+          onPress={onCustom}
+          style={({ pressed }) => ({ ...row(customOn), opacity: pressed ? 0.85 : 1 })}
+        >
+          {radio(customOn)}
+          <Text style={{ flex: 1, fontSize: 16, fontWeight: customOn ? '800' : '700', color: c.text }}>Custom</Text>
+          <Text style={{ fontSize: 13, color: c.muted }}>{customOn ? `${String(customOvers)} overs a side` : 'Any overs — you pick'}</Text>
+        </Pressable>
       </View>
+      {customOn ? <OversScale value={customOvers} onChange={onCustomOvers} /> : null}
       <Text style={{ color: c.muted, fontSize: 12.5, textAlign: 'center' }}>Test matches are not in the app yet — they will come as their own format.</Text>
     </View>
   );
@@ -838,51 +895,15 @@ function StepSchedule({
     </Pressable>
   );
 
+  const [groundsOpen, setGroundsOpen] = useState(false);
+
   return (
     <View style={{ gap: space(3) }}>
       <View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, borderRadius: radius.lg, paddingHorizontal: 14, paddingVertical: 6 }}>
-          <View style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: '#E8EEF7', alignItems: 'center', justifyContent: 'center' }}>
-            <Ionicons name="location" size={19} color={NAVY} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={{ fontSize: 14.5, fontWeight: '700', color: c.text }}>Ground Name</Text>
-            <TextInput placeholder="Enter ground name..." placeholderTextColor={c.muted} value={venue} onChangeText={onVenue} maxLength={60} style={{ paddingVertical: 5, color: c.text, fontSize: 13.5 }} />
-          </View>
-        </View>
-        {grounds.length ? (
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
-            {grounds.map((g) => {
-              const on = venue.trim().toLowerCase() === g.toLowerCase();
-              return (
-                <Pressable
-                  key={g}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Ground ${g}`}
-                  accessibilityState={{ selected: on }}
-                  onPress={() => onVenue(g)}
-                  style={({ pressed }) => ({
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: 5,
-                    paddingHorizontal: 11,
-                    paddingVertical: 7,
-                    borderRadius: radius.pill,
-                    borderWidth: 1.5,
-                    borderColor: on ? c.primary : c.line,
-                    backgroundColor: on ? c.primarySoft : c.surface,
-                    opacity: pressed ? 0.85 : 1,
-                  })}
-                >
-                  <Ionicons name="location" size={13} color={on ? c.primary : c.muted} />
-                  <Text style={{ fontSize: 13, fontWeight: on ? '800' : '600', color: on ? c.primary : c.text }}>{g}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        ) : null}
+        {row('location', 'Ground Name', venue.trim() ? venue : 'Select ground', !!venue.trim(), () => setGroundsOpen(true))}
         <Text style={{ color: c.muted, fontSize: 12, marginTop: 8 }}>Pick a saved ground, or type a new one — a new ground is saved for next time.</Text>
       </View>
+      <GroundsSheet key={String(groundsOpen)} visible={groundsOpen} grounds={grounds} value={venue} onClose={() => setGroundsOpen(false)} onPick={(g) => { onVenue(g); setGroundsOpen(false); }} />
 
       {row('calendar', 'Match Date', day != null ? dayText(day) : 'Select date', day != null, onOpenDate)}
       {row('time', 'Match Time', time ? time12(time) : 'Select time', time != null, onOpenTime)}
@@ -894,6 +915,99 @@ function StepSchedule({
         </Text>
       </View>
     </View>
+  );
+}
+
+/**
+ * Saved grounds in a sheet, however many there are: a search box on top (typing a
+ * name that is not saved offers it as a new ground — it is remembered on creation,
+ * exactly as typing in the old field was), the saved grounds as one clean list
+ * under it. Replaces the wrapping chips under the field, which became a wall of
+ * pills once a phone had a dozen grounds saved.
+ */
+function GroundsSheet({
+  visible,
+  grounds,
+  value,
+  onClose,
+  onPick,
+}: {
+  visible: boolean;
+  grounds: string[];
+  value: string;
+  onClose: () => void;
+  onPick: (g: string) => void;
+}) {
+  const c = useColors();
+  // The parent remounts this sheet on every open (key change), so the query
+  // starts empty each time without an effect.
+  const [query, setQuery] = useState('');
+  const typed = query.trim().replace(/\s+/g, ' ');
+  const shown = typed ? grounds.filter((g) => g.toLowerCase().includes(typed.toLowerCase())) : grounds;
+  const exact = !!typed && grounds.some((g) => g.toLowerCase() === typed.toLowerCase());
+  return (
+    <BottomSheet visible={visible} onClose={onClose}>
+      <View style={{ gap: space(3) }}>
+        <Text style={{ fontWeight: '800', fontSize: 18, color: c.text }}>Choose ground</Text>
+
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderColor: c.line, backgroundColor: c.surface, borderRadius: radius.lg, paddingHorizontal: 12 }}>
+            <Ionicons name="search" size={15} color={c.muted} />
+            <TextInput placeholder="Search, or type a new ground..." placeholderTextColor={c.muted} value={query} onChangeText={setQuery} maxLength={60} style={{ flex: 1, paddingVertical: 11, color: c.text, fontSize: 14.5 }} />
+          </View>
+          {typed && !exact ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Use new ground ${typed}`}
+              onPress={() => onPick(typed)}
+              style={({ pressed }) => ({ paddingHorizontal: 16, paddingVertical: 12, borderRadius: radius.lg, backgroundColor: c.primary, opacity: pressed ? 0.85 : 1 })}
+            >
+              <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 14 }}>Use</Text>
+            </Pressable>
+          ) : null}
+        </View>
+
+        {shown.length ? (
+          <ScrollView style={{ maxHeight: 264 }} keyboardShouldPersistTaps="handled">
+            <View style={{ gap: 8 }}>
+              {shown.map((g) => {
+                const on = value.trim().toLowerCase() === g.toLowerCase();
+                return (
+                  <Pressable
+                    key={g}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Ground ${g}`}
+                    accessibilityState={{ selected: on }}
+                    onPress={() => onPick(g)}
+                    style={({ pressed }) => ({
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 10,
+                      paddingHorizontal: 12,
+                      paddingVertical: 10,
+                      borderRadius: radius.lg,
+                      borderWidth: 1,
+                      borderColor: on ? c.primary : c.line,
+                      backgroundColor: on ? c.primarySoft : pressed ? c.surface2 : c.surface,
+                    })}
+                  >
+                    <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: '#E8EEF7', alignItems: 'center', justifyContent: 'center' }}>
+                      <Ionicons name="location" size={17} color={NAVY} />
+                    </View>
+                    <Text style={{ flex: 1, fontSize: 14.5, fontWeight: '700', color: c.text }} numberOfLines={1}>
+                      {g}
+                    </Text>
+                    {on ? <Ionicons name="checkmark-circle" size={20} color={c.primary} /> : null}
+                  </Pressable>
+                );
+              })}
+            </View>
+          </ScrollView>
+        ) : (
+          <Text style={{ color: c.muted, fontSize: 13 }}>{typed ? `No saved ground matches “${typed}” — tap Use to add it as a new ground.` : 'No saved grounds yet — type a name above to use a new one.'}</Text>
+        )}
+      </View>
+    </BottomSheet>
   );
 }
 

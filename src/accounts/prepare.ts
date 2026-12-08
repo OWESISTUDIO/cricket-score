@@ -3,7 +3,7 @@ import { facebookSaved, youTubeToken } from './auth';
 import type { LivePlan } from './plan';
 import { AccountError, accountText } from './errors';
 import { checkFacebookResume, resumeFacebook, startFacebook } from './facebookApi';
-import { checkYouTubeResume, resumeYouTube, startYouTube, type LiveSession } from './youtubeApi';
+import { checkYouTubeResume, resumeYouTube, startYouTube, youTubeLiveChatId, type LiveSession } from './youtubeApi';
 import type { StoredMatch } from '@/store/matches';
 
 export interface Prepared {
@@ -68,8 +68,12 @@ export async function resumePrepared(
   if (plan.youtube === 'key') urls[0] = keyed[0];
   else if (plan.youtube === 'account' && saved.yt) {
     try {
-      await checkYouTubeResume(saved.yt.id, await youTubeToken());
-      sessions.push(resumeYouTube(saved.yt.id, saved.yt.url, saved.yt.watchUrl, youTubeToken));
+      const token = await youTubeToken();
+      await checkYouTubeResume(saved.yt.id, token);
+      // The chat id rides along when the save has one; older saves do not, so read it
+      // back from YouTube (best effort — the chat panel keeps waiting without it).
+      const chatId = saved.yt.liveChatId ?? (await youTubeLiveChatId(saved.yt.id, token)) ?? undefined;
+      sessions.push(resumeYouTube(saved.yt.id, saved.yt.url, saved.yt.watchUrl, youTubeToken, fetch, chatId));
       urls[0] = saved.yt.url;
       watch[0] = saved.yt.watchUrl;
     } catch (e) {
@@ -99,7 +103,7 @@ export async function resumePrepared(
 export function serializeSessions(sessions: readonly LiveSession[]): StoredMatch['liveSession'] {
   const out: NonNullable<StoredMatch['liveSession']> = {};
   for (const s of sessions) {
-    if (s.platform === 'youtube' && s.id) out.yt = { id: s.id, url: s.url, watchUrl: s.watchUrl };
+    if (s.platform === 'youtube' && s.id) out.yt = { id: s.id, url: s.url, watchUrl: s.watchUrl, liveChatId: s.liveChatId };
     if (s.platform === 'facebook' && s.id && s.targetId) out.fb = { id: s.id, url: s.url, watchUrl: s.watchUrl, targetId: s.targetId };
   }
   return out.yt || out.fb ? out : undefined;

@@ -22,7 +22,7 @@ import { composeTicker, tournamentTickerScores } from '@/live/tickerScores';
 import { useDirectory } from '@/live/useDirectory';
 import { endPoll, startPoll, usePoll } from '@/live/poll';
 import { PollHostControls } from '@/live/PollControls';
-import { useTeamChat } from '@/live/teamChat';
+import { loadYtChatPrefs, saveYtChatPrefs, useYouTubeChat, type YtChatPrefs } from '@/live/youtubeChat';
 import { ScoringPanel, type ScoreActions } from '@/scoring/ScoringPanel';
 import { setVoicePrefs, useVoiceCommentary, useVoicePrefs } from '@/scoring/Voice';
 import { usePro } from '@/pro/license';
@@ -40,7 +40,6 @@ import { useTournament } from '@/store/tournaments';
 import { loadStreamKeys, type StreamKeys } from '@/store/streamKeys';
 import { joinCode, type CamOrder, type CameraAdCatalog } from '@/team/protocol';
 import { registerLocalCamera, noteLocalAngle, setLocalCameraFeed, useCamState } from '@/team/host';
-import { TeamChatPanel } from '@/team/TeamChatPanel';
 import { Choices, Group, Row, RowButton, Toggle } from '@/ui/SettingsKit';
 import { Text, TextInput } from '@/ui/Text';
 import { useColors } from '@/ui/tokens';
@@ -48,6 +47,7 @@ import { LiveStudioView, CameraFeedView, getLanAddress, makeHighlightsMany, samp
 import { FEED_PORT, TWO_CAMERAS_SHORT, feedQuality, feedQualityLabel, getCameraId, type CameraAngle, type FeedQuality } from '@/live/cameraAngles';
 import { failureText } from './failureText';
 import { AdjustPanel } from './AdjustPanel';
+import { YouTubeChatPanel } from './YouTubeChatPanel';
 import { DEFAULT_GRADE, gradeToNative, isNeutralGrade, loadGrade, saveGrade, type GradeValues } from './grade';
 import { LiveSetup } from './LiveSetup';
 import { ScoringSplit } from './ScoringSplit';
@@ -87,6 +87,13 @@ export interface RemoteCamera {
   announceCamera: (ip: string) => Promise<boolean>;
   /** Tell the owner which angle is live and how the second link is doing (main camera only). */
   reportAngle: (angle: CameraAngle, feed: 'connected' | 'connecting' | 'lost' | 'off', fps?: number, kbps?: number) => Promise<boolean>;
+  /**
+   * True when the owner films on their own phone ("Stream + score"): this phone
+   * joined as the scorer, so its camera is only ever the second angle (Camera 2)
+   * — it feeds the main phone over the LAN and can never stream itself, even
+   * before the first order arrives.
+   */
+  feederOnly?: boolean;
 }
 
 /**
@@ -216,13 +223,41 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   // The last 4 / 6 / wicket: when it was scored and how it looks, for the replay wipe.
   const lastMoment = useRef<{ at: number; label: string; colour: string; accent: string; sub: string; how: string } | null>(null);
   const pro = usePro();
-  // Private team chat with the scorer: its own MQTT topic, never on the stream.
-  const chat = useTeamChat(match.liveCode, 'camera');
-  const { markRead } = chat;
-  const [chatOpen, setChatOpen] = useState(false);
+  // YouTube live chat over the picture (FAISAL): a mic-style on/off toggle and a
+  // glass panel of the broadcast's own comments, with replies as the channel.
+  // App UI only — it is never part of the overlay capture, so it never reaches
+  // the stream, and its polling never touches the native stream path.
+  const [ytPrefs, setYtPrefs] = useState<YtChatPrefs>({ on: false, opacity: 70 });
   useEffect(() => {
-    if (chatOpen) markRead();
-  }, [chatOpen, markRead]);
+    let live = true;
+    void loadYtChatPrefs().then((p) => {
+      if (live) setYtPrefs(p);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+  // The YouTube broadcast the current live on this screen was made from. Only an
+  // account-made live has one the app may read chat for; it is set when the live
+  // is prepared and cleared when it ends.
+  const [ytBroadcast, setYtBroadcast] = useState<{ id: string; liveChatId?: string } | null>(null);
+  const ytChatBlocked = remote
+    ? 'YouTube chat shows on the phone that started the live — that phone holds the account.'
+    : plan?.youtube === 'key'
+      ? 'YouTube chat account mode par hi chalta hai — stream key se comments nahi parhe ja sakte.'
+      : plan?.youtube === 'off'
+        ? 'YouTube is off in the live destination. Turn YouTube on (account mode) and its comments can show here.'
+        : null;
+  const ytChat = useYouTubeChat({
+    enabled: ytPrefs.on && !ytChatBlocked,
+    broadcastId: ytBroadcast?.id ?? null,
+    liveChatId: ytBroadcast?.liveChatId ?? null,
+    getToken: youTubeToken,
+  });
+  const applyYtPrefs = (next: YtChatPrefs) => {
+    setYtPrefs(next);
+    void saveYtChatPrefs(next);
+  };
   const askReplay = () => {
     if (!remote && !pro.active) {
       router.push('/pro' as never);
@@ -671,7 +706,12 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
     lastRemoteTransport.current = transport;
     if (camOrder.note) setMessage(camOrder.note);
     if (camOrder.watch) setWatch(camOrder.watch);
-    if (camOrder.live && (camOrder.urls[0] || camOrder.urls[1])) {
+    if (remote?.feederOnly) {
+      // Camera 2 never streams: whatever an order says (even a stale plain one
+      // retained from before per-camera orders), this phone only feeds.
+      setPreparing(false);
+      setStreaming(false);
+    } else if (camOrder.live && (camOrder.urls[0] || camOrder.urls[1])) {
       setPreparing(false);
       setLiveUrls(camOrder.urls);
       if (!streaming) updateDestinations(connectingDestinations(camOrder.urls));
@@ -682,7 +722,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
       connectedOnce.current = false;
       setStreaming(false);
     }
-  }, [camOrder, streaming]);
+  }, [camOrder, streaming, remote?.feederOnly]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
   useEffect(() => {
@@ -727,6 +767,8 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
         return;
       }
       sessions.current = p.sessions;
+      const ytSession = p.sessions.find((s) => s.platform === 'youtube' && s.id);
+      setYtBroadcast(ytSession?.id ? { id: ytSession.id, liveChatId: ytSession.liveChatId } : null);
       const serialized = serializeSessions(p.sessions);
       if (serialized || mode === 'new') {
         await setLiveSession(match.setup.id, mode === 'resume' ? { ...saved, ...serialized } : serialized ?? null);
@@ -753,6 +795,12 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
     }
     if (preparing || finished) return;
     setMessage(null);
+    if (remote?.feederOnly) {
+      // Defence in depth (the feeder view has no Live button): this phone is
+      // Camera 2 — the owner's phone streams, this one only sends its picture.
+      setMessage('Ye phone Camera 2 hai (dusra angle) — live stream owner ke phone se hoga. Is phone se stream karne ke liye owner ko Second phone sheet mein "Score only" select karna hoga.');
+      return;
+    }
     if (remote) {
       // The owner's phone makes the live with its accounts and sends the address (locked).
       if (remote.cam?.live && (remote.cam.urls[0] || remote.cam.urls[1])) {
@@ -792,6 +840,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
     }
     const ending = sessions.current;
     sessions.current = [];
+    setYtBroadcast(null);
     for (const s of ending) void s.end();
     void setLiveSession(match.setup.id, null);
     setLiveUrls(['', '']);
@@ -1151,17 +1200,9 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   );
   const renderGraphicsTool = () => <Tool icon="easel" label="Graphics" tone={graphic ? RED : undefined} onPress={() => setGraphicsOpen(true)} />;
   const renderScoreTool = () => <Tool icon="create" label="Score" onPress={() => setScoring(true)} />;
-  /** Chat with the scorer: a dot (and count) when unread lines are waiting. */
-  const renderChatTool = () => (
-    <View style={{ alignItems: 'center' }}>
-      <Tool icon="chatbubbles" label="Chat" active={chatOpen} onPress={() => setChatOpen((v) => !v)} />
-      {chat.unread > 0 && !chatOpen ? (
-        <View style={{ position: 'absolute', top: -2, right: 2, minWidth: 16, height: 16, borderRadius: 8, backgroundColor: RED, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}>
-          <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 10 }}>{chat.unread > 9 ? '9+' : String(chat.unread)}</Text>
-        </View>
-      ) : null}
-    </View>
-  );
+  /** YouTube chat: a plain on/off switch like the mic's — while it is on, the
+   *  glass panel of YouTube comments sits over the picture; off, it is gone. */
+  const renderYtChatTool = () => <Tool icon="logo-youtube" label="YT Chat" active={ytPrefs.on} onPress={() => applyYtPrefs({ ...ytPrefs, on: !ytPrefs.on })} />;
   const teamCode = match.team ? joinCode(match.liveCode, match.team.secret) : '';
   const activeAd = adsState.breakSlate ? null : adsState.ads.find((ad) => ad.id === adsState.activeAdId);
   // The striker's recent form for the 'form' stream graphic (item 28): his last
@@ -1218,7 +1259,10 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   // YouTube/Facebook itself. Any other camera (local, or remote Camera 1) is the
   // main: it listens for the second feed and switches the picture on one tap.
   const feed = remote?.cam?.feed;
-  const isSecondCamera = feed?.role === 'second';
+  // A feeder-only phone (owner films; this phone joined as the scorer) is the
+  // second camera from the moment this screen opens — it must never sit on the
+  // streaming view waiting for an order, one tap away from going live itself.
+  const isSecondCamera = feed?.role === 'second' || !!remote?.feederOnly;
   const secondCamera = camState.cameras?.find((c) => c.role === 'second');
   const hasSecondCamera = !!secondCamera || feedState !== 'off';
   const feedListen = isSecondCamera ? '' : JSON.stringify({ port: FEED_PORT });
@@ -1498,10 +1542,10 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
                 {renderAngleTool()}
               </View>
               {renderLiveButton()}
-              {/* Match: scoring and the scorer. */}
+              {/* Match: scoring and the YouTube chat. */}
               <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 16 }}>
                 {renderScoreTool()}
-                {renderChatTool()}
+                {renderYtChatTool()}
               </View>
             </View>
           ) : null}
@@ -1539,7 +1583,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
             </View>
           </ScrollView>
           {/* Right rail: the live (with Graphics now — it is a broadcast
-              control), then scoring and the scorer. (Settings moved to the
+              control), then scoring and the YouTube chat. (Settings moved to the
               top of the screen — see renderSettingsButton.) Anchored to the
               screen's edges like the left rail. */}
           {!scoring ? (
@@ -1555,12 +1599,27 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
               {/* Match controls. */}
               <View style={{ alignItems: 'center', gap: 8 }}>
                 {renderScoreTool()}
-                {renderChatTool()}
+                {renderYtChatTool()}
               </View>
             </ScrollView>
           ) : null}
         </>
       )) : null}
+
+      {/* YouTube live chat over the picture: app UI only — it is not inside the
+          overlay capture, so it never reaches the stream. It hides with the
+          other controls while scoring or adjusting, so it never fights the pad. */}
+      {ytPrefs.on && !scoring && !adjustOpen && !splitOpen ? (
+        <View
+          style={
+            upright
+              ? { position: 'absolute', left: video.x + 8, top: video.y + 6, width: Math.min(320, video.w - 100), height: Math.max(150, video.h - 12) }
+              : { position: 'absolute', left: video.x + 10, top: video.y + 54, width: 330, height: Math.max(170, video.h - 118) }
+          }
+        >
+          <YouTubeChatPanel chat={ytChat} opacity={ytPrefs.opacity} onOpacityChange={(opacity) => applyYtPrefs({ ...ytPrefs, opacity })} blockedText={ytChatBlocked} />
+        </View>
+      ) : null}
 
       {/* The split's right pane: compact scorecard on top, the scoring pad below.
           The native view has already been resized into the left pane above; closing
@@ -1744,7 +1803,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
         </Group>
         <Group title="Score bar">
           <Row first icon="eye-outline" colour="#2F6FE4" title="Show score bar" right={<Toggle value={!hideBar} onChange={(v) => setHideBar(!v)} />} />
-          <Row icon="albums-outline" colour="#E08A1E" title="Size" right={<Choices compact value={plan?.barSize ?? 'small'} options={[['small', 'Small'], ['medium', 'Medium']]} onChange={(v) => changePlan({ barSize: v })} />} />
+          <Row icon="albums-outline" colour="#E08A1E" title="Size" right={<Choices value={plan?.barSize ?? 'small'} options={[['small', 'Small'], ['medium', 'Medium']]} onChange={(v) => changePlan({ barSize: v })} />} />
           <Row icon="pause-circle-outline" colour="#101B3A" title="Match will be continued slate" sub="Show break screen on stream" right={<Toggle value={adsState.breakSlate} onChange={(v) => setBreakSlate(v)} />} />
           <Row icon="film-outline" colour="#101B3A" title="Break highlights" sub="During the break, the slate cycles into the finished innings' highlights" right={<Toggle value={adsState.breakHighlights} onChange={(v) => setBreakHighlights(v)} />} />
           <Row icon="newspaper-outline" colour="#101B3A" title="Tournament scores in ticker" sub="Other live matches of this tournament join the ticker's loop" right={<Toggle value={adsState.tickerScores} onChange={(v) => setTickerScores(v)} />} />
@@ -1771,7 +1830,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
 
         <Group title="Ticker patti (Contact / Promo)" footer="Shows at top or bottom of the live stream.">
           <Row first icon="newspaper-outline" colour="#D10F25" title="Show ticker patti" right={<Toggle value={adsState.tickerOn} onChange={(v) => setTicker({ tickerOn: v })} />} />
-          <Row icon="swap-vertical-outline" colour="#2F6FE4" title="Position" right={<Choices compact value={adsState.tickerPos} options={[['bottom', 'Bottom'], ['top', 'Top']]} onChange={(v) => setTicker({ tickerPos: v })} />} />
+          <Row icon="swap-vertical-outline" colour="#2F6FE4" title="Position" right={<Choices value={adsState.tickerPos} options={[['bottom', 'Bottom'], ['top', 'Top']]} onChange={(v) => setTicker({ tickerPos: v })} />} />
           <Row
             icon="create-outline"
             colour="#1E7A4C"
@@ -1837,7 +1896,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
         </Group>
 
         <Group title="Sponsor logo (corner)" footer="One image stays in a corner of the live picture the whole match, like a TV channel logo.">
-          <Row first icon="locate-outline" colour="#2F6FE4" title="Corner" right={<Choices compact value={adsState.sponsorBugCorner} options={[['tl', 'Top left'], ['tr', 'Top right']]} onChange={(v) => setSponsorBug({ corner: v })} />} />
+          <Row first icon="locate-outline" colour="#2F6FE4" title="Corner" right={<Choices value={adsState.sponsorBugCorner} options={[['tl', 'Top left'], ['tr', 'Top right']]} onChange={(v) => setSponsorBug({ corner: v })} />} />
           {adsState.ads.filter((ad) => ad.kind === 'image').map((ad) => {
             const isBug = adsState.sponsorBugAdId === ad.id;
             return (
@@ -1857,11 +1916,6 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
         </Group>
       </Sheet>
 
-      {/* Private team chat with the scorer — app UI only, never on the stream. */}
-      <Sheet visible={chatOpen} title="Team chat — scorer" onClose={() => setChatOpen(false)}>
-        <TeamChatPanel chat={chat} active={chatOpen} />
-      </Sheet>
-
       <Sheet visible={settings} title="Live settings" onClose={() => setSettings(false)}>
         {remote ? (
           <Group title="Live" footer="The owner's account. They can change it on their phone.">
@@ -1870,9 +1924,9 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
         ) : (
           <Group title="Live" footer={streaming ? 'Some choices cannot change while live.' : undefined}>
             <Row first icon="options-outline" colour="#6C4BD8" title="Go live to" sub={plan ? `YouTube: ${routeText(plan.youtube)} · Facebook: ${routeText(plan.facebook)}` : undefined} {...(streaming ? {} : { onPress: () => setWhereOpen(true) })} />
-            {plan?.facebook === 'account' ? <Row icon="logo-facebook" colour="#1877F2" title="Facebook audience" below={<Choices<FbPrivacy> value={plan.fbPrivacy ?? 'EVERYONE'} disabled={streaming} options={[['EVERYONE', 'Public'], ['ALL_FRIENDS', 'Friends'], ['SELF', 'Only me']]} onChange={(v) => changePlan({ fbPrivacy: v })} />} /> : null}
+            {plan?.facebook === 'account' ? <Row icon="logo-facebook" colour="#1877F2" title="Facebook audience" below={<Choices<FbPrivacy> fill value={plan.fbPrivacy ?? 'EVERYONE'} disabled={streaming} options={[['EVERYONE', 'Public'], ['ALL_FRIENDS', 'Friends'], ['SELF', 'Only me']]} onChange={(v) => changePlan({ fbPrivacy: v })} />} /> : null}
             <Row icon="phone-landscape-outline" colour="#2F6FE4" title="Orientation" value="Landscape" />
-            <Row icon="sparkles-outline" colour="#6C4BD8" title="Quality" right={<Choices compact value={String(quality)} disabled={streaming} options={[['1080', '1080p'], ['720', '720p']]} onChange={(v) => changePlan({ quality: v === '720' ? 720 : 1080 })} />} />
+            <Row icon="sparkles-outline" colour="#6C4BD8" title="Quality" right={<Choices value={String(quality)} disabled={streaming} options={[['1080', '1080p'], ['720', '720p']]} onChange={(v) => changePlan({ quality: v === '720' ? 720 : 1080 })} />} />
           </Group>
         )}
 
@@ -1895,7 +1949,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
             }
           />
           {hasSecondCamera && !isSecondCamera ? (
-            <Row icon="swap-horizontal-outline" colour="#2F6FE4" title="Live angle" sub={angle === 2 ? 'Camera 2 is live on the stream' : 'Camera 1 is live on the stream'} right={<Choices compact value={String(angle)} options={[['1', 'Cam 1'], ['2', 'Cam 2']]} onChange={(v) => switchAngle(v === '2' ? 2 : 1)} />} />
+            <Row icon="swap-horizontal-outline" colour="#2F6FE4" title="Live angle" sub={angle === 2 ? 'Camera 2 is live on the stream' : 'Camera 1 is live on the stream'} right={<Choices value={String(angle)} options={[['1', 'Cam 1'], ['2', 'Cam 2']]} onChange={(v) => switchAngle(v === '2' ? 2 : 1)} />} />
           ) : null}
           {lanIp ? null : <Row icon="wifi-outline" colour="#E08A1E" title="No WiFi / hotspot" sub="Two angles need both phones on the same WiFi or hotspot" />}
         </Group>
@@ -1914,8 +1968,8 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
         <Group title="Sound" footer="Commentary plays on the phone speaker; with the mic on, the live hears it too.">
           <Row first icon="mic-outline" colour="#1E7A4C" title="Microphone" right={<Toggle value={mic} onChange={(v) => changePlan({ mic: v })} />} />
           <Row icon="megaphone-outline" colour="#E08A1E" title="Commentary" right={<Toggle value={voice.on} onChange={(v) => setVoicePrefs({ on: v })} />} />
-          {voice.on ? <Row icon="language-outline" colour="#2F6FE4" title="Language" right={<Choices compact value={voice.lang} options={[['ur', 'Urdu'], ['en', 'English']]} onChange={(v) => setVoicePrefs({ lang: v })} />} /> : null}
-          {voice.on ? <Row icon="chatbubbles-outline" colour="#E08A1E" title="Style" right={<Choices compact value={voice.style === 'short' ? 'short' : 'full'} options={[['full', 'Full'], ['short', 'Short']]} onChange={(v) => setVoicePrefs({ style: v })} />} /> : null}
+          {voice.on ? <Row icon="language-outline" colour="#2F6FE4" title="Language" right={<Choices value={voice.lang} options={[['ur', 'Urdu'], ['en', 'English']]} onChange={(v) => setVoicePrefs({ lang: v })} />} /> : null}
+          {voice.on ? <Row icon="chatbubbles-outline" colour="#E08A1E" title="Style" right={<Choices value={voice.style === 'short' ? 'short' : 'full'} options={[['full', 'Full'], ['short', 'Short']]} onChange={(v) => setVoicePrefs({ style: v })} />} /> : null}
         </Group>
 
         <Group title="Share" footer="Only you see these, not the live video.">

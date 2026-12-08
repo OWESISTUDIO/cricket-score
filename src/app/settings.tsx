@@ -94,13 +94,11 @@ function Row({
     <View style={{ paddingHorizontal: space(4), paddingVertical: 14, gap: below ? 12 : 0, borderTopWidth: first ? 0 : 1, borderTopColor: c.line }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <RowIcon name={icon} {...(colour ? { colour } : {})} />
-        <View style={{ flex: 1 }}>
-          <Text style={{ fontWeight: '600', fontSize: 15, color: c.text }} numberOfLines={1}>
-            {title}
-          </Text>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={{ fontWeight: '600', fontSize: 15, color: c.text }}>{title}</Text>
           {sub ? <Text style={{ color: c.text, fontSize: 12, marginTop: 2 }}>{sub}</Text> : null}
         </View>
-        {value ? <Text style={{ color: c.text, fontSize: 14 }}>{value}</Text> : null}
+        {value ? <Text style={{ color: c.text, fontSize: 14, flexShrink: 1 }}>{value}</Text> : null}
         {right}
         {onPress && !right ? <Ionicons name="chevron-forward" size={18} color={c.text} /> : null}
       </View>
@@ -276,22 +274,22 @@ function OrganizerSettings() {
 
           <Group title="Live">
             <Row first icon="phone-landscape-outline" colour={BLUE} title="Orientation" value="Landscape" />
-            <Row icon="sparkles-outline" colour={PURPLE} title="Quality" right={<Choices compact value={String(plan?.quality ?? 1080)} options={[['1080', '1080p'], ['720', '720p']]} onChange={(v) => change({ quality: v === '720' ? 720 : 1080 })} />} />
-            <Row icon="speedometer-outline" colour={BLUE} title="Frame rate" sub="60 needs a strong phone; it drops to 30 by itself if the phone cannot keep up" right={<Choices compact value={String(plan?.fps ?? 30)} options={[['30', '30 fps'], ['60', '60 fps']]} onChange={(v) => change({ fps: v === '60' ? 60 : 30 })} />} />
-            <Row icon="albums-outline" colour={ORANGE} title="Score bar" right={<Choices compact value={plan?.barSize ?? 'small'} options={[['small', 'Small'], ['medium', 'Medium']]} onChange={(v) => change({ barSize: v })} />} />
-            <Row icon="expand-outline" colour={ORANGE} title="Scoreboard size" sub="How big the scoreboard itself sits, on the stream and the live page" right={<Choices<ScoreboardSize> compact value={boardSize.size} options={[['small', 'Chhota'], ['normal', 'Normal'], ['large', 'Bara']]} onChange={(v) => void setScoreboardSize(v)} />} />
+            <Row icon="sparkles-outline" colour={PURPLE} title="Quality" below={<Choices fill value={String(plan?.quality ?? 1080)} options={[['1080', '1080p'], ['720', '720p']]} onChange={(v) => change({ quality: v === '720' ? 720 : 1080 })} />} />
+            <Row icon="speedometer-outline" colour={BLUE} title="Frame rate" sub="60 needs a strong phone; it drops to 30 by itself if the phone cannot keep up" below={<Choices fill value={String(plan?.fps ?? 30)} options={[['30', '30 fps'], ['60', '60 fps']]} onChange={(v) => change({ fps: v === '60' ? 60 : 30 })} />} />
+            <Row icon="albums-outline" colour={ORANGE} title="Score bar" below={<Choices fill value={plan?.barSize ?? 'small'} options={[['small', 'Small'], ['medium', 'Medium']]} onChange={(v) => change({ barSize: v })} />} />
+            <Row icon="expand-outline" colour={ORANGE} title="Scoreboard size" sub="How big the scoreboard itself sits, on the stream and the live page" below={<Choices<ScoreboardSize> fill value={boardSize.size} options={[['small', 'Chhota'], ['normal', 'Normal'], ['large', 'Bara']]} onChange={(v) => void setScoreboardSize(v)} />} />
             <Row icon="color-palette-outline" colour={PURPLE} title="Scoreboard design" sub="How the score looks on the stream" value={designName} onPress={() => router.push('/design' as never)} />
             <Row icon="play-back" title="Instant replay" sub="Records by itself while the camera is open" right={<Toggle value={plan?.record ?? true} onChange={(v) => change({ record: v })} />} />
             <Row icon="download-outline" colour="#1E7A4C" title="Save full match video" sub="To the gallery, about 2 GB an hour" right={<Toggle value={!!plan?.saveFull} onChange={(v) => change({ saveFull: v, ...(v ? { record: true } : {}) })} />} />
-            <Row icon="logo-facebook" colour="#1877F2" title="Facebook audience" below={<Choices value={plan?.fbPrivacy ?? 'EVERYONE'} options={[['EVERYONE', 'Public'], ['ALL_FRIENDS', 'Friends'], ['SELF', 'Only me']]} onChange={(v) => change({ fbPrivacy: v })} />} />
+            <Row icon="logo-facebook" colour="#1877F2" title="Facebook audience" below={<Choices fill value={plan?.fbPrivacy ?? 'EVERYONE'} options={[['EVERYONE', 'Public'], ['ALL_FRIENDS', 'Friends'], ['SELF', 'Only me']]} onChange={(v) => change({ fbPrivacy: v })} />} />
           </Group>
 
           <Group title="Commentary">
             <Row first icon="megaphone-outline" title="Voice commentary" right={<Toggle value={voice.on} onChange={(v) => setVoicePrefs({ on: v })} />} />
             {voice.on ? (
               <>
-                <Row icon="language-outline" colour={BLUE} title="Language" right={<Choices compact value={voice.lang} options={[['ur', 'Urdu'], ['en', 'English']]} onChange={(v) => setVoicePrefs({ lang: v })} />} />
-                <Row icon="chatbubbles-outline" colour="#E08A1E" title="Style" sub={voice.style === 'short' ? 'One word: Six! Out!' : 'Lively lines with names'} right={<Choices compact value={voice.style === 'short' ? 'short' : 'full'} options={[['full', 'Full'], ['short', 'Short']]} onChange={(v) => setVoicePrefs({ style: v })} />} />
+                <Row icon="language-outline" colour={BLUE} title="Language" right={<Choices value={voice.lang} options={[['ur', 'Urdu'], ['en', 'English']]} onChange={(v) => setVoicePrefs({ lang: v })} />} />
+                <Row icon="chatbubbles-outline" colour="#E08A1E" title="Style" sub={voice.style === 'short' ? 'One word: Six! Out!' : 'Lively lines with names'} right={<Choices value={voice.style === 'short' ? 'short' : 'full'} options={[['full', 'Full'], ['short', 'Short']]} onChange={(v) => setVoicePrefs({ style: v })} />} />
                 <Row icon="list-outline" colour={GREY} title="Every ball" right={<Toggle value={voice.everyBall} onChange={(v) => setVoicePrefs({ everyBall: v })} />} />
                 <Row icon="people-outline" colour={ORANGE} title="Crowd sound" right={<Toggle value={voice.crowd} onChange={(v) => setVoicePrefs({ crowd: v })} />} />
               </>

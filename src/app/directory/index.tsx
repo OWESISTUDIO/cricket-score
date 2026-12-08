@@ -3,7 +3,8 @@ import { Stack, router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Text } from '@/ui/Text';
-import { watchTournamentDirectory, type TournamentPage } from '@/live/tournamentPage';
+import { useMinuteNow } from '@/live/staleness';
+import { pageLiveCodes, watchTournamentDirectory, type TournamentPage } from '@/live/tournamentPage';
 import { setFollowTournament, useRole, useViewerPrefs } from '@/store/role';
 import { Empty, Screen, Section } from '@/ui/kit';
 import { radius, space, useColors } from '@/ui/tokens';
@@ -20,6 +21,7 @@ export default function TournamentDirectory() {
   const c = useColors();
   const [pages, setPages] = useState<TournamentPage[]>([]);
   const [connected, setConnected] = useState(false);
+  const now = useMinuteNow();
   const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
   // For a viewer this page is a tab root (the Tournaments tab): it carries the
   // viewer's bottom bar and needs no back arrow. An organizer arrives here
@@ -47,7 +49,7 @@ export default function TournamentDirectory() {
           <Text style={{ flex: 1, color: c.text, fontWeight: '800', fontSize: 15 }} numberOfLines={1}>
             {p.name}
           </Text>
-          {p.liveCodes.length ? (
+          {pageLiveCodes(p, now).length ? (
             <View style={{ backgroundColor: '#E5383B', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 }}>
               <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 11 }}>● LIVE</Text>
             </View>

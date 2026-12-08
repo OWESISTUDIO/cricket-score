@@ -239,8 +239,8 @@ export default function Scoring() {
                 <Row first icon="megaphone-outline" colour="#E08A1E" title="Commentary" right={<RowToggle value={voice.on} onChange={(v) => setVoicePrefs({ on: v })} />} />
                 {voice.on ? (
                   <>
-                    <Row icon="language-outline" colour="#2F6FE4" title="Language" right={<Choices compact value={voice.lang} options={[['ur', 'Urdu'], ['en', 'English']]} onChange={(v) => setVoicePrefs({ lang: v })} />} />
-                    <Row icon="chatbubbles-outline" colour="#E08A1E" title="Style" sub={voice.style === 'short' ? 'One word: Six! Out!' : 'Lively lines with names'} right={<Choices compact value={voice.style === 'short' ? 'short' : 'full'} options={[['full', 'Full'], ['short', 'Short']]} onChange={(v) => setVoicePrefs({ style: v })} />} />
+                    <Row icon="language-outline" colour="#2F6FE4" title="Language" right={<Choices value={voice.lang} options={[['ur', 'Urdu'], ['en', 'English']]} onChange={(v) => setVoicePrefs({ lang: v })} />} />
+                    <Row icon="chatbubbles-outline" colour="#E08A1E" title="Style" sub={voice.style === 'short' ? 'One word: Six! Out!' : 'Lively lines with names'} right={<Choices value={voice.style === 'short' ? 'short' : 'full'} options={[['full', 'Full'], ['short', 'Short']]} onChange={(v) => setVoicePrefs({ style: v })} />} />
                     <Row icon="repeat-outline" colour="#6C4BD8" title="Every ball" sub="Off: only 4s, 6s and wickets" right={<RowToggle value={voice.everyBall} onChange={(v) => setVoicePrefs({ everyBall: v })} />} />
                     <Row icon="people-outline" colour="#1E7A4C" title="Crowd cheer" right={<RowToggle value={voice.crowd} onChange={(v) => setVoicePrefs({ crowd: v })} />} />
                   </>

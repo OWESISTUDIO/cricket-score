@@ -76,6 +76,17 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
    */
   private val logoCache = mutableMapOf<String, Bitmap?>()
 
+  // The sides' logos as resolved by the view (which has the context this
+  // painter lacks): a built-in `default:` logo, a content:// or data: gallery
+  // logo — kinds logoBitmap() below cannot decode from the model's raw value.
+  // Set at the top of every paint(); a side's resolved bitmap wins over the raw
+  // path, and initials are drawn only when both come up empty.
+  private var logoTeamBmp: Bitmap? = null
+  private var logoOppBmp: Bitmap? = null
+
+  /** A badge's bitmap: the view-resolved logo when there is one, else the model's local file. */
+  private fun badgeBitmap(path: String?, resolved: Bitmap?): Bitmap? = resolved ?: logoBitmap(path)
+
   private fun logoBitmap(path: String?): Bitmap? {
     if (path.isNullOrBlank()) return null
     if (!logoCache.containsKey(path)) {
@@ -148,7 +159,9 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
    * is running. Set by the view, which starts the window when a new ball lands. */
   private var flipT = -1f
 
-  fun paint(model: JSONObject?, celebration: Celebration?, image: Bitmap? = null, stinger: Stinger? = null, moment: MomentFrame? = null, connectionBreak: Boolean = false, bowlerT: Float = -1f, flipT: Float = -1f, lane: LaneFrame? = null, bug: Bitmap? = null, bugCorner: String = "tr") {
+  fun paint(model: JSONObject?, celebration: Celebration?, image: Bitmap? = null, stinger: Stinger? = null, moment: MomentFrame? = null, connectionBreak: Boolean = false, bowlerT: Float = -1f, flipT: Float = -1f, lane: LaneFrame? = null, bug: Bitmap? = null, bugCorner: String = "tr", teamLogo: Bitmap? = null, opponentLogo: Bitmap? = null) {
+    logoTeamBmp = teamLogo
+    logoOppBmp = opponentLogo
     this.bowlerT = bowlerT
     this.flipT = flipT
     canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
@@ -438,8 +451,8 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
    * when there is one, else the colour chip with the short name; either way the pale
    * ring the demos draw around it.
    */
-  private fun teamDisc(cx: Float, cy: Float, r: Float, colour: Int, short: String, logoPath: String?) {
-    val bmp = logoBitmap(logoPath)
+  private fun teamDisc(cx: Float, cy: Float, r: Float, colour: Int, short: String, logoPath: String?, resolved: Bitmap? = null) {
+    val bmp = badgeBitmap(logoPath, resolved)
     if (bmp != null) drawLogo(bmp, cx, cy, r) else {
       fill(colour)
       canvas.drawCircle(cx, cy, r, paint)
@@ -861,7 +874,7 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
 
     // Batting disc + name + huge score.
     val cy = top + 48f
-    teamDisc(x0 + padX + 31f, cy, 31f, teamColour, team?.optString("short") ?: "", team?.optString("logo"))
+    teamDisc(x0 + padX + 31f, cy, 31f, teamColour, team?.optString("short") ?: "", team?.optString("logo"), logoTeamBmp)
     val scoreX = x0 + padX + 62f + 20f
     text(14f, heavy, Color.rgb(185, 199, 222))
     paint.letterSpacing = 0.12f
@@ -948,7 +961,7 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
     val oppScore = optStr(m, "opponentScore")
     val oppState = if (oppScore != null) "$oppScore (${optStr(m, "opponentOvers") ?: ""})" else "YET TO BAT"
     val vsDiscX = bowlX - 56f - 23f
-    teamDisc(vsDiscX, cy, 23f, oppColour, m.optString("opponent"), m.optString("opponentLogo"))
+    teamDisc(vsDiscX, cy, 23f, oppColour, m.optString("opponent"), m.optString("opponentLogo"), logoOppBmp)
     text(15f, heavy, Color.rgb(185, 199, 222), Paint.Align.RIGHT)
     paint.letterSpacing = 0.08f
     canvas.drawText(fit((optStr(m, "opponentName") ?: "").uppercase(), vsDiscX - batsRight - 40f), vsDiscX - 14f, top + 42f, paint)
@@ -1018,7 +1031,7 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
     fill(bg)
     canvas.drawRect(0f, y0, w, y0 + stripH, paint)
     val scy = y0 + stripH / 2
-    teamDisc(54f, scy, 20f, teamColour, team?.optString("short") ?: "", team?.optString("logo"))
+    teamDisc(54f, scy, 20f, teamColour, team?.optString("short") ?: "", team?.optString("logo"), logoTeamBmp)
     text(18f, heavy, ink)
     canvas.drawText(fit((team?.optString("name") ?: "").uppercase(), 300f), 86f, y0 + 28f, paint)
     val scoreText = m.optString("score").replace('-', '/')
@@ -1039,7 +1052,7 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
     }
     val oppScore = optStr(m, "opponentScore")
     val oppState = if (oppScore != null) "$oppScore (${optStr(m, "opponentOvers") ?: ""})" else "YET TO BAT"
-    teamDisc(w - 54f, scy, 20f, oppColour, m.optString("opponent"), m.optString("opponentLogo"))
+    teamDisc(w - 54f, scy, 20f, oppColour, m.optString("opponent"), m.optString("opponentLogo"), logoOppBmp)
     text(18f, heavy, ink, Paint.Align.RIGHT)
     canvas.drawText(fit((optStr(m, "opponentName") ?: "").uppercase(), 300f), w - 86f, y0 + 28f, paint)
     text(12.5f, heavy, if (oppScore != null) accent else Color.rgb(143, 163, 196), Paint.Align.RIGHT)
@@ -1484,7 +1497,7 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
     // Badges last, over the joints: shields in each side's own colour, taller
     // than the whole assembly — the gallery logo large on a white plate, the
     // short name beneath; with no logo, the short name stands big instead.
-    fun badge(x: Float, colour: Int, short: String, logoPath: String?) {
+    fun badge(x: Float, colour: Int, short: String, logoPath: String?, resolved: Bitmap?) {
       val rect = RectF(x, y0, x + badgeW, assemblyBottom + badgeDown)
       fill(colour)
       canvas.drawRoundRect(rect, 11f, 11f, paint)
@@ -1494,7 +1507,7 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
       paint.strokeWidth = 1.5f
       paint.color = Color.argb(102, 255, 255, 255)
       canvas.drawRoundRect(rect, 11f, 11f, paint)
-      val bmp = logoBitmap(logoPath)
+      val bmp = badgeBitmap(logoPath, resolved)
       if (bmp != null) {
         val iw = badgeW * 0.76f
         val plate = RectF(x + (badgeW - iw) / 2, barTop + 6f, x + (badgeW + iw) / 2, barTop + 6f + iw)
@@ -1514,8 +1527,8 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
         canvas.drawText(fit(short.uppercase(), badgeW - 10f), x + badgeW / 2, barTop + mainH / 2 + 10f, paint)
       }
     }
-    badge(x0, teamColour, team?.optString("short") ?: "", team?.optString("logo"))
-    badge(x0 + w - badgeW, oppColour, m.optString("opponent"), m.optString("opponentLogo"))
+    badge(x0, teamColour, team?.optString("short") ?: "", team?.optString("logo"), logoTeamBmp)
+    badge(x0 + w - badgeW, oppColour, m.optString("opponent"), m.optString("opponentLogo"), logoOppBmp)
 
     // One rotating fact under the assembly, when the model carries facts.
     val fact = rotFacts(m, 1)
@@ -1570,7 +1583,7 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
       lineTo(x0, y0 + topH)
       close()
     }, paint)
-    val tallLogo = logoBitmap(team?.optString("logo"))
+    val tallLogo = badgeBitmap(team?.optString("logo"), logoTeamBmp)
     if (tallLogo != null) drawLogo(tallLogo, x0 + (teamW - SLANT) / 2, y0 + topH / 2, 22f)
     else {
       text(30f, heavyItalic, readableOn(teamColour), Paint.Align.CENTER)
@@ -1723,7 +1736,7 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
       close()
     }
     canvas.drawPath(slant, paint)
-    val wideLogo = logoBitmap(team?.optString("logo"))
+    val wideLogo = badgeBitmap(team?.optString("logo"), logoTeamBmp)
     if (wideLogo != null) drawLogo(wideLogo, x0 + (teamW - SLANT) / 2, y0 + barH / 2, 26f)
     else {
       text(36f, heavyItalic, readableOn(teamColour), Paint.Align.CENTER)

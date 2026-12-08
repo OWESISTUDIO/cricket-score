@@ -1,6 +1,7 @@
 import type { MatchEvent, MatchSetup } from '@/engine/types';
 import { BROKERS } from './brokers';
 import { MqttClient } from './mqtt';
+import { isCardLive } from './staleness';
 import { randomId, randomInt } from './random';
 import { sanitizeSetupLogos } from '@/team/teamLogo';
 
@@ -62,6 +63,13 @@ export interface LiveSnapshot {
   updatedAt: number;
   /** The current viewer poll (open, or just closed with its final counts), when one exists. */
   poll?: PollSnapshot;
+  /**
+   * When the latest ball was scored on the scorer's phone (see live/staleness):
+   * the live page shows one plain line when it is over an hour old, instead of
+   * faking a live pulse for a match nobody is scoring. Absent on snapshots
+   * from older app versions, which simply show no such line.
+   */
+  lastScoringAt?: number;
   /** The big moments of a YouTube-streamed match (item 93), newest state of the list. */
   highlights?: SnapshotHighlight[];
   /** When a second phone is joined, what that phone does ('score' or 'camera'). */
@@ -98,6 +106,14 @@ export interface PublicCard {
   score: string;
   watch?: [string, string];
   updatedAt: number;
+  /**
+   * When the latest ball was scored on the creator's phone (see live/staleness).
+   * The Live list ages a card out on THIS, not on updatedAt: republishes (poll
+   * votes, watch links, look changes) move updatedAt without a ball being
+   * bowled, and must not keep an abandoned match listed. Absent on cards from
+   * older app versions, which fall back to updatedAt as the list always did.
+   */
+  lastScoringAt?: number;
 }
 
 const publicTopic = (code: string) => `cricketwithmoosa/v1/public/${code.toUpperCase()}`;
@@ -109,8 +125,8 @@ const PUBLIC_ALL = 'cricketwithmoosa/v1/public/+';
  * while leaving room for a long match's full event list.
  */
 const MAX_SNAPSHOT_BYTES = 200_000;
-/** A card not refreshed for this long is a phone that went away; it leaves the list. */
-const STALE_MS = 4 * 60 * 60 * 1000;
+/** How often an open directory re-checks card staleness (see watchDirectory). */
+const DIRECTORY_TICK_MS = 60 * 1000;
 
 /**
  * Clock-skew window: how far ahead of this phone's clock a live timestamp may be before it is
@@ -194,14 +210,34 @@ export function isCard(value: unknown): value is PublicCard {
   if (!isStr(v.score) || v.score.length > 200) return false;
   if (!isIntIn(v.overs, 1, 200)) return false;
   if (v.watch !== undefined && !isWatchLinks(v.watch)) return false;
+  // The staleness stamp gets the same far-future rejection as updatedAt: a
+  // year-3000 stamp would otherwise read as "just scored" forever and defeat
+  // the abandoned-match rule entirely.
+  if (v.lastScoringAt !== undefined && (!isNum(v.lastScoringAt) || v.lastScoringAt > Date.now() + CLOCK_SKEW_MS)) return false;
   return true;
 }
 
-/** Everyone's live matches, newest first, as they come and go. */
+/**
+ * Everyone's live matches, newest first, as they come and go. A card is only
+ * listed while scoring is actually happening in its match (see live/staleness):
+ * an abandoned match ages out an hour after its last ball even though its
+ * retained card is still on the broker, and a fresh ball brings it straight
+ * back. The visible list is re-checked on a timer, so a match that crosses
+ * the hour while this list sits open drops off without a reload.
+ */
 export function watchDirectory(onCards: (cards: PublicCard[]) => void, onConnected?: (connected: boolean) => void): () => void {
   const cards = new Map<string, PublicCard>();
   const up = new Set<number>();
-  const emit = () => onCards([...cards.values()].filter((c) => Date.now() - c.updatedAt < STALE_MS).sort((a, b) => b.updatedAt - a.updatedAt));
+  let lastSignature: string | null = null;
+  const emit = () => {
+    const list = [...cards.values()].filter((c) => isCardLive(c, Date.now())).sort((a, b) => b.updatedAt - a.updatedAt);
+    // The timer below re-runs this every minute; only a real change in what
+    // is listed (a card arriving, updated, removed, or aged out) is emitted.
+    const signature = list.map((c) => `${c.code}:${String(c.updatedAt)}:${String(c.lastScoringAt ?? 0)}`).join('|');
+    if (signature === lastSignature) return;
+    lastSignature = signature;
+    onCards(list);
+  };
   const clients = BROKERS.map(
     (url, i) =>
       new MqttClient({
@@ -233,7 +269,9 @@ export function watchDirectory(onCards: (cards: PublicCard[]) => void, onConnect
       }),
   );
   for (const c of clients) c.subscribe(PUBLIC_ALL);
+  const tick = setInterval(emit, DIRECTORY_TICK_MS);
   return () => {
+    clearInterval(tick);
     for (const c of clients) c.close();
   };
 }
@@ -390,6 +428,7 @@ export function isSnapshot(value: unknown): value is LiveSnapshot {
   if (v.venue !== undefined && (!isStr(v.venue) || v.venue.length > 120)) return false;
   if (v.poll !== undefined && !isPollSnapshot(v.poll)) return false;
   if (v.highlights !== undefined && !isHighlights(v.highlights)) return false;
+  if (v.lastScoringAt !== undefined && (!isNum(v.lastScoringAt) || v.lastScoringAt > Date.now() + CLOCK_SKEW_MS)) return false;
   return true;
 }
 

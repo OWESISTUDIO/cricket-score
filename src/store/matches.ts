@@ -7,6 +7,7 @@ import { backfillPlan, inheritedPlayers, rosterChangeProblem } from '@/engine/ro
 import { battingFirstAfter } from '@/engine/summary';
 import type { MatchEvent, MatchSetup, MatchState, Toss } from '@/engine/types';
 import { LivePublisher, newLiveCode, type LiveSnapshot, type PollSnapshot, type PublicCard, type SnapshotHighlight } from '@/live/sync';
+import { matchLastScoringAt } from '@/live/staleness';
 import { snapshotHighlights } from '@/live/highlightLinks';
 import { applyVote as applyPollVote, clearPoll, getPollSnapshot, PollVoteListener, subscribePollChanges } from '@/live/poll';
 import { getLiveAngle } from '@/live/cameraAngles';
@@ -73,7 +74,7 @@ export interface StoredMatch {
   poll?: PollSnapshot;
   /** Saved live broadcast IDs/URLs so a paused or dropped live can be resumed on the same link. */
   liveSession?: {
-    yt?: { id: string; url: string; watchUrl: string };
+    yt?: { id: string; url: string; watchUrl: string; liveChatId?: string };
     fb?: { id: string; url: string; watchUrl: string; targetId: string };
   };
   /**
@@ -264,6 +265,15 @@ function highlightsOf(m: StoredMatch): SnapshotHighlight[] {
   return h;
 }
 
+/**
+ * When scoring last happened in this match — the latest ball's scored time
+ * (see live/staleness). Stamped on the snapshot and the public card so every
+ * viewer ages an abandoned match out on scoring, never on republishes.
+ */
+export function lastScoringAtOf(m: StoredMatch): number {
+  return matchLastScoringAt({ events: m.events, times: timesOf(m), startedAt: m.startedAt, createdAt: m.createdAt });
+}
+
 function snapshot(m: StoredMatch): LiveSnapshot {
   // The current viewer poll rides inside the snapshot (question + the host's tallied
   // counts), and its own update time can move the snapshot's: viewers only accept a
@@ -279,6 +289,7 @@ function snapshot(m: StoredMatch): LiveSnapshot {
     designId: m.designId,
     teamColours: m.teamColours,
     updatedAt: Math.max(m.updatedAt, poll?.updatedAt ?? 0),
+    lastScoringAt: lastScoringAtOf(m),
     ...(poll ? { poll } : {}),
     ...(m.team ? { helper: helperRoleFor(m.team.ownerRole) } : {}),
     ...(getLiveAngle(m.setup.id) ? { angle: getLiveAngle(m.setup.id) } : {}),
@@ -311,6 +322,7 @@ function cardFor(m: StoredMatch): PublicCard {
     score: inn.order.length ? `${m.setup.teams[inn.batting].short} ${String(inn.runs)}/${String(inn.wickets)} (${oversText(inn.legalBalls, m.setup.rules.ballsPerOver)})` : '',
     ...(m.watch && (m.watch[0] || m.watch[1]) ? { watch: m.watch } : {}),
     updatedAt: Date.now(),
+    lastScoringAt: lastScoringAtOf(m),
   };
 }
 

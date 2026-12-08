@@ -1276,6 +1276,7 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     } catch (_: Exception) {
       null
     }
+    resolveTeamLogos()
     // A new bowler (by player id, the name as fallback) starts the painter's highlight.
     // The first overlay a view ever gets just sets the baseline — nothing changed yet.
     val key = model?.optJSONObject("bowler")?.let { it.optString("id").ifEmpty { it.optString("name") } }
@@ -1401,6 +1402,57 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
       false
     }
     if (started) applyMic()
+  }
+
+  // The two sides' logos, resolved from the score model for the frames this view
+  // paints itself (the in-bar flip, the truck/duck lane, the fallback bar). The
+  // model carries only the stored logo VALUE — a gallery file, a content:// URI,
+  // a data: URI, or a `default:<key>` marker for a bundled logo — and the painter
+  // can only decode plain files, so during a flip the badges fell back to
+  // initials for every other kind (FAISAL's photo: "SW"/"LC" discs mid-SIX).
+  // Resolved here, once per value — this view has the context the painter
+  // lacks — and handed to the painter like the sponsor bug. Never a fetch: a
+  // value this phone cannot read locally simply stays initials.
+  private var teamLogoBitmap: android.graphics.Bitmap? = null
+  private var opponentLogoBitmap: android.graphics.Bitmap? = null
+  private var teamLogoValue: String? = null
+  private var opponentLogoValue: String? = null
+
+  private fun resolveTeamLogos() {
+    val team = model?.optJSONObject("team")?.optString("logo")?.takeIf { it.isNotBlank() && it != "null" }
+    val opponent = model?.optString("opponentLogo")?.takeIf { it.isNotBlank() && it != "null" }
+    if (team != teamLogoValue) {
+      teamLogoValue = team
+      teamLogoBitmap = decodeTeamLogo(team)
+    }
+    if (opponent != opponentLogoValue) {
+      opponentLogoValue = opponent
+      opponentLogoBitmap = decodeTeamLogo(opponent)
+    }
+  }
+
+  /** Any stored logo value → a bitmap, or null (the painter draws initials instead). */
+  private fun decodeTeamLogo(value: String?): android.graphics.Bitmap? {
+    if (value.isNullOrBlank()) return null
+    return try {
+      when {
+        // A built-in logo: the same twelve PNGs the app bundles, carried in this
+        // module's assets (modules/live-studio/android/src/main/assets/logos —
+        // keep them in step with src/team/defaultLogos.ts).
+        value.startsWith("default:") ->
+          context.assets.open("logos/logo-default-${value.removePrefix("default:")}.png").use { android.graphics.BitmapFactory.decodeStream(it) }
+        value.startsWith("content://") ->
+          context.contentResolver.openInputStream(android.net.Uri.parse(value))?.use { android.graphics.BitmapFactory.decodeStream(it) }
+        value.startsWith("data:image/") -> {
+          val bytes = android.util.Base64.decode(value.substringAfter(",", ""), android.util.Base64.DEFAULT)
+          android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        }
+        value.startsWith("file://") -> android.graphics.BitmapFactory.decodeFile(value.removePrefix("file://"))
+        else -> null
+      }
+    } catch (_: Exception) {
+      null
+    }
   }
 
   /** The persistent corner sponsor logo, for the frames this painter draws itself. */
@@ -1547,7 +1599,7 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     // moment never covers them (the graphic's picture IS the frame then).
     val momentLive = (flipT >= 0f || lane != null) &&
       graphicOnAir.isEmpty() && adVideoFilter == null && replayPlayer == null && !replayBusy
-    back.paint(model, celebration, if (momentLive) null else overlayBitmap, stinger, moment, showConnectionBreak, bowlerT, flipT, lane, bugBitmap, bugCorner)
+    back.paint(model, celebration, if (momentLive) null else overlayBitmap, stinger, moment, showConnectionBreak, bowlerT, flipT, lane, bugBitmap, bugCorner, teamLogoBitmap, opponentLogoBitmap)
     overlayFilter.setImage(back.bitmap)
     front = 1 - front
   }

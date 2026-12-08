@@ -1,16 +1,17 @@
 import { createElement } from 'react';
-import { Platform, View } from 'react-native';
+import { View } from 'react-native';
 import { youTubeEmbedUrl } from './youtubeEmbed';
 
 /**
  * YouTube's official iframe player for the broadcast this app created
- * (item 48), web only — on the phone the live page keeps its Watch buttons.
- * The iframe is a plain DOM element (this screen already runs on the web
- * build); it is created with NO autoplay, so nothing plays — and no view
- * counts — until the viewer taps play themselves.
+ * (item 48), web variant. The iframe is a plain DOM element (this screen
+ * already runs on the web build); it is created with NO autoplay, so
+ * nothing plays — and no view counts — until the viewer taps play
+ * themselves. The native variant (YouTubePlayer.tsx) shows the same
+ * embed inside a WebView, so `onError` is accepted here for a shared
+ * signature and simply never fires.
  */
-export function YouTubeEmbed({ videoId, startSeconds }: { videoId: string; startSeconds?: number }) {
-  if (Platform.OS !== 'web') return null;
+export function YouTubePlayer({ videoId, startSeconds }: { videoId: string; startSeconds?: number; onError?: () => void }) {
   return (
     <View style={{ width: '100%', aspectRatio: 16 / 9, borderRadius: 14, overflow: 'hidden', backgroundColor: '#000' }}>
       {createElement('iframe', {

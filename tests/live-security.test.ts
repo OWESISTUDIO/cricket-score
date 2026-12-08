@@ -218,10 +218,34 @@ describe('watchDirectory — end to end over a fake broker', () => {
     expect(seen.at(-1)?.[0]?.code).toBe('ABC123');
   });
 
-  it('filters out a card older than the 4-hour stale limit', () => {
+  it('filters out a card whose publish time is long past (legacy card, no scoring stamp)', () => {
     const { seen, socket } = connect();
     socket.deliver('cricketwithmoosa/v1/public/ABC123', JSON.stringify(card({ updatedAt: now() - 5 * 60 * 60 * 1000 })));
     expect(seen).toEqual([[]]);
+  });
+
+  it('never lists a freshly republished card whose last ball is hours old (abandoned match)', () => {
+    const { seen, socket } = connect();
+    // Republishes move updatedAt only; the scoring stamp is what the list ages on.
+    socket.deliver('cricketwithmoosa/v1/public/ABC123', JSON.stringify(card({ updatedAt: now(), lastScoringAt: now() - 3 * 60 * 60 * 1000 })));
+    expect(seen).toEqual([[]]);
+    // A newer card for the same code, scored just now, lists as usual.
+    socket.deliver('cricketwithmoosa/v1/public/ABC123', JSON.stringify(card({ updatedAt: now() + 1000, lastScoringAt: now() + 1000 })));
+    expect(seen.at(-1)?.[0]?.code).toBe('ABC123');
+  });
+
+  it('drops a card from an open list when its scoring crosses the hour (timer re-check)', () => {
+    vi.useFakeTimers();
+    try {
+      const { seen, socket } = connect();
+      const t = now();
+      socket.deliver('cricketwithmoosa/v1/public/ABC123', JSON.stringify(card({ updatedAt: t, lastScoringAt: t })));
+      expect(seen.at(-1)?.length).toBe(1);
+      vi.advanceTimersByTime(61 * 60 * 1000);
+      expect(seen.at(-1)).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

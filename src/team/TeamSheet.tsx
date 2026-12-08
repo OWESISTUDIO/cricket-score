@@ -13,7 +13,7 @@ import { OwnerLivePanel } from './OwnerLivePanel';
 import { joinCode, newSecret, type OwnerRole } from './protocol';
 
 const ROLES: { role: OwnerRole; icon: keyof typeof Ionicons.glyphMap; title: string; mine: string; theirs: string }[] = [
-  { role: 'both', icon: 'videocam', title: 'Stream + score', mine: 'This phone streams and scores', theirs: 'The other phone only scores' },
+  { role: 'both', icon: 'videocam', title: 'Stream + score', mine: 'This phone streams and scores', theirs: 'The other phone scores — and can be Camera 2 (second angle). It never streams' },
   { role: 'score', icon: 'create', title: 'Score only', mine: 'This phone only scores', theirs: 'The other phone streams (on your account) and can score too' },
 ];
 
