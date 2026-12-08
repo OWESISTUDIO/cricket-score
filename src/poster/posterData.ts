@@ -299,6 +299,8 @@ export interface PlayerCardData {
   sixes: number;
   highest: string;
   bestBowling: string | null;
+  /** The small line under the numbers; the default speaks of this phone's matches. A viewer's card (item 91) passes its own — his numbers come from his team's published page. */
+  note?: string;
 }
 
 /**

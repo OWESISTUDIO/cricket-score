@@ -268,7 +268,7 @@ export function PlayerCard({ data }: { data: PlayerCardData }) {
         </View>
       </View>
       <Text style={{ color: 'rgba(255,255,255,0.6)', fontWeight: '600', fontSize: 11, textAlign: 'center', marginTop: 12 }}>
-        Career in this app — every match scored on this phone.
+        {data.note ?? 'Career in this app — every match scored on this phone.'}
       </Text>
       <View style={{ flex: 1 }} />
       <BrandFooter />

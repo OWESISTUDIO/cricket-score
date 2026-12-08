@@ -6,7 +6,8 @@ import { oversText, problemWith, replay } from '@/engine/replay';
 import { backfillPlan, inheritedPlayers, rosterChangeProblem } from '@/engine/roster';
 import { battingFirstAfter } from '@/engine/summary';
 import type { MatchEvent, MatchSetup, MatchState, Toss } from '@/engine/types';
-import { LivePublisher, newLiveCode, type LiveSnapshot, type PollSnapshot, type PublicCard } from '@/live/sync';
+import { LivePublisher, newLiveCode, type LiveSnapshot, type PollSnapshot, type PublicCard, type SnapshotHighlight } from '@/live/sync';
+import { snapshotHighlights } from '@/live/highlightLinks';
 import { applyVote as applyPollVote, clearPoll, getPollSnapshot, PollVoteListener, subscribePollChanges } from '@/live/poll';
 import { getLiveAngle } from '@/live/cameraAngles';
 import { newUid } from '@/live/random';
@@ -247,6 +248,22 @@ export function stateOf(m: StoredMatch): MatchState {
   return st;
 }
 
+/**
+ * The match's viewer highlights (item 93), computed once per stored version:
+ * the moments list replays every event, and a snapshot is rebuilt on every
+ * ball and poll change, so the result is cached on the match object itself
+ * (a save replaces the object, which naturally invalidates the cache).
+ */
+const highlightsCache = new WeakMap<StoredMatch, SnapshotHighlight[]>();
+function highlightsOf(m: StoredMatch): SnapshotHighlight[] {
+  let h = highlightsCache.get(m);
+  if (!h) {
+    h = snapshotHighlights({ setup: m.setup, events: m.events, times: m.times, recordings: m.recordings, watch: m.watch });
+    highlightsCache.set(m, h);
+  }
+  return h;
+}
+
 function snapshot(m: StoredMatch): LiveSnapshot {
   // The current viewer poll rides inside the snapshot (question + the host's tallied
   // counts), and its own update time can move the snapshot's: viewers only accept a
@@ -273,6 +290,10 @@ function snapshot(m: StoredMatch): LiveSnapshot {
     ...(m.scheduledDay != null ? { scheduledDay: m.scheduledDay } : {}),
     ...(m.scheduledTime ? { scheduledTime: m.scheduledTime } : {}),
     ...(m.venue ? { venue: m.venue } : {}),
+    // Viewer highlights (item 93): the big moments with their YouTube
+    // seconds, computed here — this phone is the only one holding the ball
+    // times and the stream recordings the seconds are derived from.
+    ...(highlightsOf(m).length ? { highlights: highlightsOf(m) } : {}),
   };
 }
 

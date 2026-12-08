@@ -33,6 +33,26 @@ export interface PollSnapshot {
 /** The most votes one option may ever show; anything past it is not a real tally. */
 export const MAX_POLL_COUNT = 1_000_000;
 
+/**
+ * One highlight of a YouTube-streamed match, as the scorer's phone publishes
+ * it inside the snapshot (item 93): a big moment (a four, a six, a wicket)
+ * and, when the phone can honestly place it, the second of the YouTube
+ * video it happens at. `t` is derived on the scorer's phone from the ball's
+ * scored time against the stream recording's start — a moment scored before
+ * the recording began, or a match with no recording times, carries no `t`
+ * and simply opens the video. Viewers never compute timestamps themselves:
+ * everything they need rides in this list.
+ */
+export interface SnapshotHighlight {
+  kind: 'four' | 'six' | 'wicket';
+  /** "12.3" — the over after the ball, as the scorer sees it. */
+  over: string;
+  /** One line: "Ahmed Raza hits Bilal Khan for six." */
+  text: string;
+  /** Seconds into the YouTube video, when honestly known. */
+  t?: number;
+}
+
 export interface LiveSnapshot {
   v: 1;
   setup: MatchSetup;
@@ -42,6 +62,8 @@ export interface LiveSnapshot {
   updatedAt: number;
   /** The current viewer poll (open, or just closed with its final counts), when one exists. */
   poll?: PollSnapshot;
+  /** The big moments of a YouTube-streamed match (item 93), newest state of the list. */
+  highlights?: SnapshotHighlight[];
   /** When a second phone is joined, what that phone does ('score' or 'camera'). */
   helper?: 'score' | 'camera';
   /** Which camera angle is live (1 = main camera, 2 = second camera), when two are joined. */
@@ -367,7 +389,24 @@ export function isSnapshot(value: unknown): value is LiveSnapshot {
   if (v.scheduledTime !== undefined && (!isStr(v.scheduledTime) || v.scheduledTime.length > 8)) return false;
   if (v.venue !== undefined && (!isStr(v.venue) || v.venue.length > 120)) return false;
   if (v.poll !== undefined && !isPollSnapshot(v.poll)) return false;
+  if (v.highlights !== undefined && !isHighlights(v.highlights)) return false;
   return true;
+}
+
+/** A highlights list from a public broker is untrusted like the rest of the snapshot: kinds, lengths and the timestamp bound are all checked before a screen renders a row or opens a link with it. */
+function isHighlights(x: unknown): x is SnapshotHighlight[] {
+  if (!Array.isArray(x) || x.length > 80) return false;
+  return x.every(
+    (h) =>
+      isRecord(h) &&
+      (h.kind === 'four' || h.kind === 'six' || h.kind === 'wicket') &&
+      isStr(h.over) &&
+      h.over.length <= 8 &&
+      isStr(h.text) &&
+      h.text.length > 0 &&
+      h.text.length <= 200 &&
+      (h.t === undefined || (isIntIn(h.t, 0, 86_400) && typeof h.t === 'number')),
+  );
 }
 
 /** Scorer side: keeps the latest snapshot published (and re-published after reconnects). */
