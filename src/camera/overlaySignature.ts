@@ -42,6 +42,8 @@ export function overlaySignature(input: {
   formSig?: string | null;
   /** The points table shown by the 'table' graphic, or null. */
   tableSig?: string | null;
+  /** The career line shown by the 'profile'/'profileNS' graphic, or null. */
+  profileSig?: string | null;
   /** The scoreboard size factor (item 85): a size change must recapture. */
   barScale?: number;
 }): string {
@@ -69,6 +71,7 @@ export function overlaySignature(input: {
     input.tLogo ?? null,
     input.formSig ?? null,
     input.tableSig ?? null,
+    input.profileSig ?? null,
     input.barScale ?? 1,
   ]);
 }

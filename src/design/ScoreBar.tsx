@@ -5,7 +5,7 @@ import { Animated, Easing, View, type StyleProp, type ViewStyle } from 'react-na
 import { Text } from '@/ui/Text';
 import type { MatchState } from '@/engine/types';
 import { logoImageSource } from '@/team/defaultLogos';
-import { readableOn, shadeHex } from './themes';
+import { broadcastColour, readableOn, shadeHex } from './themes';
 import { CONDENSED, TABULAR } from './type';
 import { deliveries, scoreModel, type Chip, type RotFact, type ScoreModel, type StripItem } from './scoreModel';
 import { DuckCrossing, TruckCrossing } from './LaneAnimations';
@@ -1044,6 +1044,18 @@ const PSL_PILL = {
   edge: 'rgba(255,255,255,0.16)',
   tick: '#FFC93C',
 };
+
+/**
+ * The PSL right block's navy — FIXED, never the palette's (FAISAL, 2026-12-08:
+ * with a colour theme on the design, the block took the theme's dark green and
+ * read as a plain team-coloured box; the reference block is navy with a
+ * lighter slanted tab, TARGET in gold, whatever the teams or theme). The
+ * native ScorePainter and the web canvas carry the same three constants.
+ */
+const PSL_NAVY = '#0B1B3F';
+const PSL_NAVY_TAB = '#1E4A94';
+const PSL_NAVY_MUTED = '#9FB0C9';
+const PSL_GOLD = '#FFC93C';
 // The gold of the earlier photo, kept for the flip:
 // const PSL_PILL = { bg: '#D9A62E', ink: '#2A1E00', sub: 'rgba(42,30,0,0.70)', edge: 'rgba(42,30,0,0.25)', tick: '#2A1E00' };
 
@@ -1124,11 +1136,11 @@ function PslBadge({ logo, colour, short, width, up, down, side }: { logo: string
       {/* The crest tab riding the shield's top edge. */}
       <View style={{ position: 'absolute', top: -4, width: width * 0.42, height: 8, borderTopLeftRadius: 5, borderTopRightRadius: 5, backgroundColor: shadeHex(colour, -0.14), borderWidth: 1, borderColor: 'rgba(255,255,255,0.35)' }} />
       {source ? (
-        <Image source={source} onError={() => setFailed(true)} style={{ width: width * 0.7, height: width * 0.7, borderRadius: 8, backgroundColor: '#FFFFFF' }} contentFit="contain" />
+        <Image source={source} onError={() => setFailed(true)} style={{ width: width * 0.76, height: width * 0.76, borderRadius: 8, backgroundColor: '#FFFFFF' }} contentFit="contain" />
       ) : (
         <Text style={{ color: ink, fontSize: width * 0.32, fontWeight: '900', ...cond }}>{upper(short)}</Text>
       )}
-      <Text style={{ color: ink, fontSize: 9, fontWeight: '800', letterSpacing: 0.8, ...cond }} numberOfLines={1}>
+      <Text style={{ color: ink, fontSize: 10.5, fontWeight: '800', letterSpacing: 0.8, ...cond }} numberOfLines={1}>
         {upper(short)}
       </Text>
     </View>
@@ -1136,50 +1148,57 @@ function PslBadge({ logo, colour, short, width, up, down, side }: { logo: string
 }
 
 /**
- * PSL v2 — rebuilt faithful to FAISAL's HK v PZ photo (v1 was a flat rectangle
- * and he rejected it): a ROUNDED, glossy main bar in the batting team's own
- * colour — the fixture at its left, the score huge in the centre, the overs
- * and the circled P at the bar's right end — closed at both ends by shield
- * BADGES taller than the bar, standing proud of it above and below. The two
- * batsmen ride in separate DARK pills hanging under the bar (see PSL_PILL).
- * The navy block on the right wears a slanted title tab, TARGET in gold (CRR
- * when there is no chase), the bowler on a pill of his own, and THIS OVER as
- * outlined boxes. On a four / six / wicket the bar darkens and the word rides
- * the flip's full energy inside the bar's own zone; the badges, pills and
- * navy block stay put around it, and the fact chip still turns underneath.
+ * PSL v3 — v2's construction (itself rebuilt faithful to FAISAL's HK v PZ
+ * photo after v1's flat rectangle was rejected), re-proportioned to the photo
+ * after FAISAL compared v2 on his phone against the real bar (2026-12-08):
+ * a ROUNDED, glossy main bar in the batting team's colour made broadcast-bold
+ * (broadcastColour — a pale stored colour no longer washes the bar white),
+ * the score HUGE in the centre, the overs big beside the circled P, closed at
+ * both ends by chunky shield BADGES taller than the bar, standing proud of
+ * it above and below, the logo large on its white plate. The two batsmen
+ * ride in separate DARK pills hanging under the bar (see PSL_PILL), bigger
+ * than v2's. The right block is FIXED navy (PSL_NAVY) with its slanted tab,
+ * TARGET in gold (CRR when there is no chase), the bowler on a pill of his
+ * own, and THIS OVER as outlined boxes. On a four / six / wicket the bar
+ * darkens and the word rides the flip's full energy inside the bar's own
+ * zone; the badges, pills and navy block stay put around it, and the fact
+ * chip still turns underneath.
  */
 function PslBar({ m, narrow }: { m: ScoreModel; narrow: boolean }) {
-  const p = m.palette;
   const flip = useFlip();
   const win = useFactWindow(m.facts, 1);
   const overs = m.overs.split(' / ')[0] ?? m.overs;
-  const batInk = readableOn(m.team.colour);
-  const col = m.team.colour;
+  // The bar and the badges wear the team's colour made broadcast-bold
+  // (broadcastColour): a pale stored colour rendered almost white in v2,
+  // where the reference bar is saturated and glossy. The stored colour is
+  // never rewritten — only this bar's rendering of it deepens.
+  const col = broadcastColour(m.team.colour);
+  const batInk = readableOn(col);
 
-  const badgeW = narrow ? 46 : 76;
-  const badgeUp = narrow ? 8 : 12;
-  const badgeDown = narrow ? 10 : 16;
-  const spacerW = narrow ? 34 : 58;
+  const badgeW = narrow ? 54 : 92;
+  const badgeUp = narrow ? 10 : 14;
+  const badgeDown = narrow ? 12 : 19;
+  const spacerW = narrow ? 40 : 70;
 
   const barStops: [string, string, string] = flip ? [shadeHex(col, -0.18), shadeHex(col, -0.3), shadeHex(col, -0.36)] : [shadeHex(col, 0.13), col, shadeHex(col, -0.06)];
 
   const mainBar = (
-    <View style={{ borderRadius: 12, overflow: 'hidden', minHeight: narrow ? 46 : 58, justifyContent: 'center', ...shadow }}>
+    <View style={{ borderRadius: 12, overflow: 'hidden', minHeight: narrow ? 54 : 68, justifyContent: 'center', ...shadow }}>
       <LinearGradient colors={barStops} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', paddingLeft: narrow ? 12 : 28, paddingRight: narrow ? 10 : 14, paddingVertical: narrow ? 5 : 7, gap: narrow ? 8 : 14 }}>
         {flip ? (
           <FlipMotion style={{ flex: 1, justifyContent: 'center' }}>
-            <Text style={{ color: flip.label === 'WICKET' ? '#FF6B5B' : shadeHex(col, 0.38), fontWeight: '900', fontStyle: 'italic', fontSize: narrow ? 28 : 36, letterSpacing: 4, ...cond }}>{flip.label}</Text>
+            <Text style={{ color: flip.label === 'WICKET' ? '#FF6B5B' : shadeHex(col, 0.38), fontWeight: '900', fontStyle: 'italic', fontSize: narrow ? 33 : 44, letterSpacing: 4, ...cond }}>{flip.label}</Text>
           </FlipMotion>
         ) : (
           <>
-            <Text style={{ color: batInk, fontSize: narrow ? 14 : 19, fontWeight: '900', letterSpacing: 1, flexShrink: 1, ...cond }} numberOfLines={1}>
+            <Text style={{ color: batInk, fontSize: narrow ? 16 : 21, fontWeight: '900', letterSpacing: 1, flexShrink: 1, ...cond }} numberOfLines={1}>
               {upper(m.team.short)} <Text style={{ fontWeight: '600', opacity: 0.75 }}>v</Text> {upper(m.opponent)}
             </Text>
-            <Text style={{ color: batInk, fontSize: narrow ? 29 : 40, fontWeight: '900', lineHeight: narrow ? 31 : 42, flex: 1, textAlign: 'center', ...cond, ...TABULAR }}>{m.score.replace('-', '–')}</Text>
-            <Text style={{ color: batInk, fontSize: narrow ? 15 : 21, fontWeight: '800', ...cond, ...TABULAR }}>{overs}</Text>
+            <Text style={{ color: batInk, fontSize: narrow ? 35 : 52, fontWeight: '900', lineHeight: narrow ? 37 : 54, flex: 1, textAlign: 'center', ...cond, ...TABULAR }}>{m.score.replace('-', '–')}</Text>
+            <Text style={{ color: batInk, fontSize: narrow ? 19 : 28, fontWeight: '800', ...cond, ...TABULAR }}>{overs}</Text>
             {m.powerplay ? (
-              <View style={{ width: narrow ? 19 : 23, height: narrow ? 19 : 23, borderRadius: 12, backgroundColor: batInk, alignItems: 'center', justifyContent: 'center' }}>
-                <Text style={{ color: col, fontSize: narrow ? 11 : 13, fontWeight: '900', ...cond }}>P</Text>
+              <View style={{ width: narrow ? 23 : 29, height: narrow ? 23 : 29, borderRadius: 15, backgroundColor: batInk, alignItems: 'center', justifyContent: 'center' }}>
+                <Text style={{ color: col, fontSize: narrow ? 13 : 16, fontWeight: '900', ...cond }}>P</Text>
               </View>
             ) : null}
           </>
@@ -1195,15 +1214,15 @@ function PslBar({ m, narrow }: { m: ScoreModel; narrow: boolean }) {
       {m.batters.map((b) => (
         <View
           key={b.name}
-          style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: PSL_PILL.bg, borderRadius: 999, borderWidth: 1, borderColor: PSL_PILL.edge, paddingHorizontal: 13, paddingVertical: narrow ? 4 : 5.5, ...shadow }}
+          style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: PSL_PILL.bg, borderRadius: 999, borderWidth: 1, borderColor: PSL_PILL.edge, paddingHorizontal: 14, paddingVertical: narrow ? 5.5 : 7.5, ...shadow }}
         >
           {/* A little bat, slanted, before the striker's name as in the photo. */}
-          {b.onStrike ? <View style={{ width: 4, height: 15, borderRadius: 2, backgroundColor: PSL_PILL.tick, transform: [{ rotate: '24deg' }] }} /> : null}
-          <Text style={{ color: PSL_PILL.ink, fontSize: narrow ? 12 : 13.5, fontWeight: '800', fontStyle: 'italic', letterSpacing: 0.5, flexShrink: 1, ...cond }} numberOfLines={1}>
+          {b.onStrike ? <View style={{ width: 4, height: 17, borderRadius: 2, backgroundColor: PSL_PILL.tick, transform: [{ rotate: '24deg' }] }} /> : null}
+          <Text style={{ color: PSL_PILL.ink, fontSize: narrow ? 13.5 : 15.5, fontWeight: '800', fontStyle: 'italic', letterSpacing: 0.5, flexShrink: 1, ...cond }} numberOfLines={1}>
             {upper(b.name)}
           </Text>
-          <Text style={{ color: PSL_PILL.ink, fontSize: narrow ? 14 : 15.5, fontWeight: '900', marginLeft: 'auto', ...cond, ...TABULAR }}>{b.runs}</Text>
-          <Text style={{ color: PSL_PILL.sub, fontSize: narrow ? 10.5 : 11.5, fontWeight: '700', ...cond, ...TABULAR }}>{b.balls}</Text>
+          <Text style={{ color: PSL_PILL.ink, fontSize: narrow ? 16 : 18, fontWeight: '900', marginLeft: 'auto', ...cond, ...TABULAR }}>{b.runs}</Text>
+          <Text style={{ color: PSL_PILL.sub, fontSize: narrow ? 12 : 13, fontWeight: '700', ...cond, ...TABULAR }}>{b.balls}</Text>
         </View>
       ))}
       {m.batters.length === 1 ? <View style={{ flex: 1 }} /> : null}
@@ -1213,10 +1232,10 @@ function PslBar({ m, narrow }: { m: ScoreModel; narrow: boolean }) {
   const figMain = m.bowler ? m.bowler.figures.replace(/\s*\([^)]*\)\s*$/, '') : '';
   const figOvers = m.bowler ? (m.bowler.figures.match(/\(([^)]*)\)/)?.[1] ?? '') : '';
   const navy = (
-    <View style={{ width: narrow ? undefined : 336, alignSelf: narrow ? 'stretch' : undefined, backgroundColor: p.bg, borderTopLeftRadius: 4, borderBottomLeftRadius: 4, borderTopRightRadius: 12, borderBottomRightRadius: 12, paddingBottom: 8, ...shadow }}>
+    <View style={{ width: narrow ? undefined : 356, alignSelf: narrow ? 'stretch' : undefined, backgroundColor: PSL_NAVY, borderTopLeftRadius: 4, borderBottomLeftRadius: 4, borderTopRightRadius: 12, borderBottomRightRadius: 12, paddingBottom: 8, ...shadow }}>
       {/* The slanted title tab across the block's top. */}
       <View style={{ marginRight: narrow ? 12 : 30 }}>
-        <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: p.panel, borderBottomRightRadius: 7, transform: [{ skewX: '-18deg' }] }} />
+        <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: PSL_NAVY_TAB, borderBottomRightRadius: 7, transform: [{ skewX: '-18deg' }] }} />
         <Text style={{ color: '#E8EEF9', fontSize: 10.5, fontWeight: '800', fontStyle: 'italic', letterSpacing: 1.6, paddingHorizontal: 14, paddingVertical: 4.5, ...cond }} numberOfLines={1}>
           {upper(m.title || 'LIVE MATCH')}
         </Text>
@@ -1224,13 +1243,13 @@ function PslBar({ m, narrow }: { m: ScoreModel; narrow: boolean }) {
       <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingRight: narrow ? 12 : 30, paddingTop: 6, gap: 10 }}>
         {m.target != null ? (
           <View>
-            <Text style={{ color: p.muted, fontSize: 9.5, fontWeight: '800', letterSpacing: 1.4, ...cond }}>TARGET</Text>
-            <Text style={{ color: p.accent, fontSize: 23, fontWeight: '900', lineHeight: 25, ...cond, ...TABULAR }}>{m.target}</Text>
+            <Text style={{ color: PSL_NAVY_MUTED, fontSize: 9.5, fontWeight: '800', letterSpacing: 1.4, ...cond }}>TARGET</Text>
+            <Text style={{ color: PSL_GOLD, fontSize: 26, fontWeight: '900', lineHeight: 28, ...cond, ...TABULAR }}>{m.target}</Text>
           </View>
         ) : m.crr ? (
           <View>
-            <Text style={{ color: p.muted, fontSize: 9.5, fontWeight: '800', letterSpacing: 1.4, ...cond }}>CRR</Text>
-            <Text style={{ color: p.accent, fontSize: 23, fontWeight: '900', lineHeight: 25, ...cond, ...TABULAR }}>{m.crr}</Text>
+            <Text style={{ color: PSL_NAVY_MUTED, fontSize: 9.5, fontWeight: '800', letterSpacing: 1.4, ...cond }}>CRR</Text>
+            <Text style={{ color: PSL_GOLD, fontSize: 26, fontWeight: '900', lineHeight: 28, ...cond, ...TABULAR }}>{m.crr}</Text>
           </View>
         ) : null}
         <BowlerAnim m={m} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: 'rgba(3,8,24,0.55)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4.5 }}>
@@ -1241,14 +1260,14 @@ function PslBar({ m, narrow }: { m: ScoreModel; narrow: boolean }) {
           {m.bowler ? (
             <Text style={{ marginLeft: 'auto', ...cond }}>
               <Text style={{ color: '#FFFFFF', fontSize: 13.5, fontWeight: '900', ...TABULAR }}>{figMain}</Text>
-              {figOvers ? <Text style={{ color: p.muted, fontSize: 11, fontWeight: '700', ...TABULAR }}> {figOvers}</Text> : null}
+              {figOvers ? <Text style={{ color: PSL_NAVY_MUTED, fontSize: 11, fontWeight: '700', ...TABULAR }}> {figOvers}</Text> : null}
             </Text>
           ) : null}
         </BowlerAnim>
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingRight: narrow ? 12 : 30, paddingTop: 5, gap: 8 }}>
         <Text style={{ color: '#FFFFFF', fontSize: 10, fontWeight: '800', letterSpacing: 1.4, ...cond }}>THIS OVER</Text>
-        <PslOverBoxes m={m} size={narrow ? 17 : 19} />
+        <PslOverBoxes m={m} size={narrow ? 17 : 21} />
       </View>
     </View>
   );
@@ -1262,7 +1281,7 @@ function PslBar({ m, narrow }: { m: ScoreModel; narrow: boolean }) {
   const badges = (
     <>
       <PslBadge logo={m.team.logo} colour={col} short={m.team.short} width={badgeW} up={badgeUp} down={badgeDown} side="left" />
-      <PslBadge logo={m.opponentLogo} colour={m.opponentColour} short={m.opponent} width={badgeW} up={badgeUp} down={badgeDown} side="right" />
+      <PslBadge logo={m.opponentLogo} colour={broadcastColour(m.opponentColour)} short={m.opponent} width={badgeW} up={badgeUp} down={badgeDown} side="right" />
     </>
   );
 

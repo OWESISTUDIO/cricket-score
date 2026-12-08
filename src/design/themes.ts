@@ -351,3 +351,22 @@ export function shadeHex(hex: string, dl: number): string {
   const [h, s, l] = hsl;
   return hslPartsToHex(h, s, Math.min(0.92, Math.max(0.08, l + dl)));
 }
+
+/**
+ * A team colour made broadcast-bold for the PSL bar (FAISAL, 2026-12-08: with a
+ * pale stored colour the bar rendered almost white next to the real PSL bar's
+ * saturated lime): the hue is untouched, saturation is raised to at least 0.52
+ * (a true grey stays grey — there is no hue to saturate), and lightness is
+ * pulled into the 0.40…0.56 band where a glossy bar reads rich and the ink
+ * (readableOn) still lands clearly. This is a RENDER-time transform only —
+ * the team's stored colour is never rewritten — and the native ScorePainter
+ * and the web canvas carry the identical math, so all three bars agree.
+ */
+export function broadcastColour(hex: string): string {
+  const hsl = hexToHslParts(hex);
+  if (!hsl) return hex;
+  const [h, s, l] = hsl;
+  const sat = s < 0.08 ? s : Math.min(1, Math.max(s, 0.52));
+  const lig = Math.min(0.56, Math.max(0.4, l));
+  return hslPartsToHex(h, sat, lig);
+}

@@ -347,7 +347,7 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
               <Text style={{ color: '#ECF3EE', fontWeight: '900', fontSize: 18, flex: 1 }}>Scoring</Text>
               <Ctl label="Hide ▾" onPress={() => setScoring(false)} />
             </View>
-            <ScoringPanel match={match} state={state} compact />
+            <ScoringPanel match={match} state={state} compact cameraOpen />
           </ScrollView>
         </View>
       ) : (

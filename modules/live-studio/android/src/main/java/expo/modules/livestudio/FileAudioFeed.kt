@@ -77,8 +77,12 @@ class FileAudioFeed {
    * audio track or cannot be opened — the caller then just plays the video, as before.
    * [onEnded] runs (on the decode thread) if the file's audio plays out to its natural end;
    * callers that need the mic back at that moment use it to stop the feed.
+   * [onFailed] runs (on the decode thread) if the file HAS an audio track but the decoder
+   * could not turn any of it into sound — without it that failure was invisible: start()
+   * had already said yes, the feed quietly turned itself off, and the stream simply never
+   * got the sound (FAISAL's sponsor ads, 2026-12-08).
    */
-  fun start(path: String, onEnded: (() -> Unit)? = null): Boolean {
+  fun start(path: String, onEnded: (() -> Unit)? = null, onFailed: (() -> Unit)? = null): Boolean {
     stop()
     val extractor = MediaExtractor()
     try {
@@ -91,14 +95,14 @@ class FileAudioFeed {
       }
       return false
     }
-    return begin(extractor, null, onEnded)
+    return begin(extractor, null, onEnded, onFailed)
   }
 
   /**
    * The same feed, from a sound bundled in the app's assets (the milestone truck's horn) —
    * a clip the app ships rather than a file the user picked. Same contract as [start].
    */
-  fun startAsset(assets: AssetManager, name: String, onEnded: (() -> Unit)? = null): Boolean {
+  fun startAsset(assets: AssetManager, name: String, onEnded: (() -> Unit)? = null, onFailed: (() -> Unit)? = null): Boolean {
     stop()
     val afd: AssetFileDescriptor = try {
       assets.openFd(name)
@@ -121,11 +125,11 @@ class FileAudioFeed {
       }
       return false
     }
-    return begin(extractor, afd, onEnded)
+    return begin(extractor, afd, onEnded, onFailed)
   }
 
   /** Finds the audio track on an opened [extractor] and starts decoding it into the queue. */
-  private fun begin(extractor: MediaExtractor, afd: AssetFileDescriptor?, onEnded: (() -> Unit)?): Boolean {
+  private fun begin(extractor: MediaExtractor, afd: AssetFileDescriptor?, onEnded: (() -> Unit)?, onFailed: (() -> Unit)?): Boolean {
     var audioTrack = -1
     var mime: String? = null
     for (i in 0 until extractor.trackCount) {
@@ -150,7 +154,7 @@ class FileAudioFeed {
     }
     stopRequested = false
     isActive = true
-    val thread = Thread({ decodeLoop(extractor, audioTrack, mime, afd, onEnded) }, "file-audio-feed")
+    val thread = Thread({ decodeLoop(extractor, audioTrack, mime, afd, onEnded, onFailed) }, "file-audio-feed")
     decodeThread = thread
     thread.start()
     return true
@@ -190,7 +194,7 @@ class FileAudioFeed {
     }
   }
 
-  private fun decodeLoop(extractor: MediaExtractor, audioTrack: Int, mime: String, afd: AssetFileDescriptor?, onEnded: (() -> Unit)?) {
+  private fun decodeLoop(extractor: MediaExtractor, audioTrack: Int, mime: String, afd: AssetFileDescriptor?, onEnded: (() -> Unit)?, onFailed: (() -> Unit)?) {
     val decoder: MediaCodec
     try {
       extractor.selectTrack(audioTrack)
@@ -208,11 +212,23 @@ class FileAudioFeed {
       } catch (_: Exception) {
       }
       isActive = false
+      // The file has an audio track but this phone could not decode it (a codec
+      // it lacks, or the ad's own player holding the only decoder): say so,
+      // instead of the feed dying in silence after start() promised sound.
+      if (!stopRequested) {
+        try {
+          onFailed?.invoke()
+        } catch (_: Exception) {
+        }
+      }
       return
     }
     val converter = PcmConverter()
     converter.setFormat(extractor.getTrackFormat(audioTrack))
     var outputEos = false
+    // How much sound actually reached the queue: a feed that ends (or dies)
+    // having produced nothing is a failure the caller should hear about.
+    var offeredBytes = 0L
     try {
       val info = MediaCodec.BufferInfo()
       var inputEos = false
@@ -240,7 +256,11 @@ class FileAudioFeed {
               outBuf.position(info.offset)
               outBuf.limit(info.offset + info.size)
               outBuf.get(bytes)
-              offer(converter.convert(bytes))
+              val pcm = converter.convert(bytes)
+              if (pcm.isNotEmpty()) {
+                offeredBytes += pcm.size
+                offer(pcm)
+              }
             }
             if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) outputEos = true
             decoder.releaseOutputBuffer(outIndex, false)
@@ -251,7 +271,11 @@ class FileAudioFeed {
           // INFO_TRY_AGAIN_LATER: loop again.
         }
       }
-      offer(converter.flush())
+      val tail = converter.flush()
+      if (tail.isNotEmpty()) {
+        offeredBytes += tail.size
+        offer(tail)
+      }
     } catch (e: Exception) {
       Log.i(TAG, "audio decode stopped: ${e.message}")
     } finally {
@@ -277,6 +301,15 @@ class FileAudioFeed {
     if (outputEos && !stopRequested) {
       try {
         onEnded?.invoke()
+      } catch (_: Exception) {
+      }
+    } else if (!stopRequested && offeredBytes == 0L) {
+      // The track existed but not one frame of sound came out of it (the decode
+      // died on the way, or every sample was unreadable): the caller is told,
+      // where before the stream just stayed silent and nobody knew why.
+      isActive = false
+      try {
+        onFailed?.invoke()
       } catch (_: Exception) {
       }
     }

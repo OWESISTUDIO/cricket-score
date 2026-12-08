@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import type { StreamKeys } from '@/store/streamKeys';
 import type { Privacy } from './youtubeApi';
 
 /* ---------------------------------------------------------------------------------------------
@@ -59,3 +60,25 @@ export async function savePlan(p: LivePlan): Promise<void> {
 export function planFps(plan: Pick<LivePlan, 'fps'> | null | undefined): 30 | 60 {
   return plan?.fps === 60 ? 60 : 30;
 }
+
+/** True when the plan names at least one destination — the Go Live gate's whole question. */
+export function hasDestination(plan: Pick<LivePlan, 'youtube' | 'facebook'>): boolean {
+  return plan.youtube !== 'off' || plan.facebook !== 'off';
+}
+
+/**
+ * Why a plan like this cannot actually stream, or null when it can. A route set to "stream key"
+ * with no key saved is the trap: preparing the live then produces no address and no error, so
+ * the caller used to reopen the destination sheet in silence and the choice looked unsavable.
+ */
+export function planProblem(plan: LivePlan, keys: StreamKeys): string | null {
+  if (plan.youtube === 'key' && !keys.youtube.trim()) {
+    return 'YouTube is set to use a stream key, but no key is saved. Paste the key, or switch YouTube to Account.';
+  }
+  if (plan.facebook === 'key' && !keys.facebook.trim()) {
+    return 'Facebook is set to use a stream key, but no key is saved. Paste the key, or switch Facebook to Account.';
+  }
+  return null;
+}
+
+

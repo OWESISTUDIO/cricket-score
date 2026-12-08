@@ -111,8 +111,8 @@ export function DuckWithName({ name, scale = 1 }: { name: string; scale?: number
   return (
     <View style={{ alignItems: 'center' }}>
       <DuckMark scale={scale} />
-      <View style={{ marginTop: 2, backgroundColor: 'rgba(11,18,38,0.88)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 2.5 }}>
-        <Text style={{ ...cond, color: '#FFFFFF', fontWeight: '800', fontSize: 11.5, letterSpacing: 1.2 }} numberOfLines={1}>
+      <View style={{ marginTop: 2, backgroundColor: 'rgba(255,255,255,0.94)', borderRadius: 999, borderWidth: 1, borderColor: 'rgba(16,27,58,0.15)', paddingHorizontal: 10, paddingVertical: 2.5, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 5, shadowOffset: { width: 0, height: 2 }, elevation: 3 }}>
+        <Text style={{ ...cond, color: '#101B3A', fontWeight: '800', fontSize: 11.5, letterSpacing: 1.2 }} numberOfLines={1}>
           {name} · 0
         </Text>
       </View>

@@ -8,7 +8,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { AppState, Linking, Modal, PanResponder, PermissionsAndroid, Platform, Pressable, ScrollView, Share, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { noteProblem } from '@/accounts/errors';
-import { loadPlan, planFps, savePlan, type FbPrivacy, type LivePlan } from '@/accounts/plan';
+import { hasDestination, loadPlan, planFps, planProblem, savePlan, type FbPrivacy, type LivePlan } from '@/accounts/plan';
+import { saveLiveSetup } from '@/accounts/saveSetup';
 import { prepareLive, resumePrepared, serializeSessions } from '@/accounts/prepare';
 import { youTubeToken } from '@/accounts/auth';
 import { youTubeViewers, type LiveSession } from '@/accounts/youtubeApi';
@@ -29,12 +30,14 @@ import { addBroadcastAd, getBroadcastAds, loadBroadcastAds, removeBroadcastAd, s
 import { closeOpenRecordings, getMatch, noteRecording, setLiveSession, setWatch as saveWatch, stateOf, useMatches, type StoredMatch } from '@/store/matches';
 import { recordingBytesPerHour, recordingMinutesLeft, recordingTimeText, storageLevel } from '@/engine/storageGuard';
 import { batsmanForm } from '@/engine/history';
+import { batsmanProfile } from '@/engine/profile';
+import { usePlayerLinks } from '@/team/playerLinks';
 import { pointsTable } from '@/engine/tournament';
 import { cutPlan, moments } from '@/engine/clips';
 import { formatBytes } from '@/engine/storage';
 import { useFreeSpace } from '@/store/freeSpace';
 import { useTournament } from '@/store/tournaments';
-import { loadStreamKeys, saveStreamKeys, type StreamKeys } from '@/store/streamKeys';
+import { loadStreamKeys, type StreamKeys } from '@/store/streamKeys';
 import { joinCode, type CamOrder, type CameraAdCatalog } from '@/team/protocol';
 import { registerLocalCamera, noteLocalAngle, setLocalCameraFeed, useCamState } from '@/team/host';
 import { TeamChatPanel } from '@/team/TeamChatPanel';
@@ -97,6 +100,9 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   const tournament = useTournament(match.tournament?.id ?? '');
   // Every match on this phone — the striker's form graphic reads the others.
   const allMatches = useMatches();
+  // Recorded player moves (item 71): the profile graphic's career lines merge
+  // a moved player's teams into one career, like the rankings do.
+  const playerLinks = usePlayerLinks();
   // The public live directory, followed while a tournament match is on this
   // screen (its scores can join the ticker, item 51) — a hook, so it sits
   // with the other hooks at the top, above every early return.
@@ -223,7 +229,11 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
       return;
     }
     setSuggest(false);
-    const m = lastMoment.current && Date.now() - lastMoment.current.at < 60_000 ? lastMoment.current : null;
+    // The last 4 / 6 / wicket stays the replay's moment until a newer one
+    // replaces it (or undo takes it back — see the deliveries effect): the
+    // Replay button exists to show that moment again, and its opening
+    // animation must not quietly expire while the scorer finishes the over.
+    const m = lastMoment.current;
     // Ends just before the ball was scored, so the replay shows the shot, not the SIX graphic.
     setReplayAsk(JSON.stringify({ id: Date.now(), seconds: 10, slow: true, endAt: m?.at ?? Date.now(), label: m?.label ?? 'REPLAY', colour: m?.colour ?? '', accent: m?.accent ?? '', sub: m?.sub ?? '', how: m?.how ?? '' }));
   };
@@ -635,6 +645,9 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   const seen = useRef(count);
   useEffect(() => {
     const forward = count > seen.current;
+    // Undo took a ball back: the stored moment belonged to a ball that no
+    // longer exists, so the replay must not open with its animation.
+    if (count < seen.current) lastMoment.current = null;
     seen.current = count;
     const c = forward ? momentFor(state, model.palette) : null;
     // A 4, 6 or wicket: offer a replay for a few seconds (only when something is recording).
@@ -691,7 +704,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
 
   async function startFreshOrResumed(mode: 'auto' | 'resume' | 'new') {
     if (!plan || !keys || preparing) return;
-    if (plan.youtube === 'off' && plan.facebook === 'off') {
+    if (!hasDestination(plan)) {
       setWhereOpen(true);
       return;
     }
@@ -705,8 +718,12 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
       const p = mode === 'resume' && saved ? await resumePrepared(saved, plan, keys) : await prepareLive(plan, keys, title);
       if (p.problems.length) setMessage(p.problems.join('\n'));
       if (!p.urls[0] && !p.urls[1]) {
-        if (!p.problems.length) setWhereOpen(true);
-        else if (mode === 'resume') setResumeAsk(true);
+        if (!p.problems.length) {
+          // No address and no error (e.g. a key route whose key is gone): say why instead of
+          // silently reopening the sheet, which read as "the destination never saves".
+          setMessage(planProblem(plan, keys) ?? 'The live could not be prepared. Check the connection and the destination, then try again.');
+          setWhereOpen(true);
+        } else if (mode === 'resume') setResumeAsk(true);
         return;
       }
       sessions.current = p.sessions;
@@ -1159,6 +1176,21 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
     const f = batsmanForm(sName, match.setup.teams[inn.batting].name, others);
     return f.length ? { name: sName, innings: f } : null;
   })();
+  // The pair's career lines for the BATSMAN PROFILE graphics (item 9):
+  // 'profile' shows the striker, 'profileNS' the non-striker. Career means
+  // every match on this phone (this one included), identity-merged across
+  // recorded team moves — the rankings' own aggregation (engine/profile).
+  const profiles = (() => {
+    const inn = state.current;
+    const batTeam = match.setup.teams[inn.batting].name;
+    const states = allMatches.map(stateOf);
+    const forId = (id: string | null) => {
+      if (!id) return null;
+      const pName = match.setup.teams.flatMap((t) => t.players).find((p) => p.id === id)?.name;
+      return pName ? batsmanProfile(pName, batTeam, states, playerLinks) : null;
+    };
+    return { striker: forId(inn.striker), nonStriker: forId(inn.nonStriker) };
+  })();
   // The tournament points table for the 'table' stream graphic (item 42): the
   // phase-1 table over this tournament's linked matches, from the states on
   // this phone. Only for a match that belongs to a tournament.
@@ -1276,6 +1308,11 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
           if (st === 'ended' || st === 'failed') {
             setActiveBroadcastAd(null);
             if (st === 'failed' && e.nativeEvent.message) setMessage(e.nativeEvent.message);
+          } else if (st === 'noaudio' && e.nativeEvent.message) {
+            // The ad keeps playing; only its sound could not be read on this
+            // phone, so the stream runs it silently — the scorer is told once
+            // instead of viewers hearing nothing with no explanation.
+            setMessage(e.nativeEvent.message);
           }
         }}
         // Two angles: listen for Camera 2's feed and switch on one tap.
@@ -1376,6 +1413,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
         tournamentLogo={tournament?.logoUrl ?? null}
         batterForm={batterForm}
         pointsTable={tableData}
+        profiles={profiles}
       />
 
       {/* No gesture overlay any more: pinch zoom, the exposure slide and tap-to-focus
@@ -1548,7 +1586,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
             <Round icon={panelSide ? 'chevron-forward' : 'chevron-down'} label="Hide scoring" onPress={() => setScoring(false)} />
           </View>
           <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 12, gap: 10 }}>
-            <ScoringPanel match={match} state={state} compact {...(remote ? { actions: remote.actions } : {})} />
+            <ScoringPanel match={match} state={state} compact cameraOpen {...(remote ? { actions: remote.actions } : {})} />
           </ScrollView>
         </View>
       ) : null}
@@ -1968,12 +2006,15 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
             title={title}
             onClose={() => setWhereOpen(false)}
             onSave={async (k, pl, name) => {
-              await saveStreamKeys(k);
-              await savePlan(pl);
+              // saveLiveSetup saves the plan first and on its own, so a stream-key write the
+              // phone refuses can no longer veto the destination (the old keys-first order
+              // silently lost the whole save). A keys failure comes back as a warning line.
+              const { keysWarning } = await saveLiveSetup(k, pl);
               setKeys(k);
               setPlan(pl);
               setTitle(name);
               setWhereOpen(false);
+              if (keysWarning) setMessage(keysWarning);
             }}
           />
         ) : null}

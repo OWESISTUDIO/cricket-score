@@ -208,13 +208,17 @@ object LanePainter {
     canvas.drawLine(x + 56f, base - 15f, x + 56f, base - 6f, paint)
     canvas.restore()
 
-    // The name plate riding at the duck's head height: NAME · 0.
+    // The name plate riding at the duck's head height: NAME · 0 — light, like
+    // the RN DuckWithName (FAISAL's no-dark rule, 2026-12-08): a white plate,
+    // navy text, a thin pale edge.
     val label = "${lane.name.uppercase()} · 0"
-    text(14f, Color.rgb(255, 201, 60))
+    text(14f, Color.rgb(16, 27, 58))
     val tw = paint.measureText(label)
-    fill(Color.rgb(16, 27, 58))
+    fill(Color.argb(240, 255, 255, 255))
     canvas.drawRoundRect(RectF(x + 112f, base - 88f, x + 124f + tw, base - 64f), 7f, 7f, paint)
-    text(14f, Color.rgb(255, 201, 60))
+    stroke(Color.argb(38, 16, 27, 58), 1f)
+    canvas.drawRoundRect(RectF(x + 112f, base - 88f, x + 124f + tw, base - 64f), 7f, 7f, paint)
+    text(14f, Color.rgb(16, 27, 58))
     canvas.drawText(label, x + 118f + tw / 2, base - 71f, paint)
   }
 

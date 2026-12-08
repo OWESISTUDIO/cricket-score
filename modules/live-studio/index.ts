@@ -93,7 +93,7 @@ export interface LiveStudioViewProps extends ViewProps {
   focusAt?: string;
   /** JSON {id, uri} to play a sponsor video ad on stream, or "" to stop. */
   adVideo?: string;
-  onAdVideo?: (event: { nativeEvent: { state: 'playing' | 'ended' | 'failed'; message?: string } }) => void;
+  onAdVideo?: (event: { nativeEvent: { state: 'playing' | 'ended' | 'failed' | 'noaudio'; message?: string } }) => void;
   /**
    * Two angles (main camera only): JSON {port} to listen on the LAN for the second
    * camera's feed, or "" to stop listening. The feed is drawn under the scoreboard.

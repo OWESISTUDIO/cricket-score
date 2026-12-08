@@ -13,6 +13,7 @@ import {
 } from '@/accounts/auth';
 import { KEY_PAGES } from '@/accounts/config';
 import { accountText, AccountError } from '@/accounts/errors';
+import { planProblem } from '@/accounts/plan';
 import { isFbTargetExpired, type FbTarget } from '@/accounts/facebookApi';
 import type { StreamKeys } from '@/store/streamKeys';
 import { Choices, Group, Row, RowButton, Toggle } from '@/ui/SettingsKit';
@@ -43,8 +44,29 @@ export function LiveSetup({
   const [ytEmail, setYtEmail] = useState<string | null>(null);
   const [targets, setTargets] = useState<FbTarget[]>([]);
   const [busy, setBusy] = useState<'yt' | 'fb' | null>(null);
+  const [saving, setSaving] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const c = useColors();
+
+  // Save used to fire-and-forget the host's onSave: a rejected write left the sheet sitting
+  // there with no word about why, and nothing saved. Now a failure is said out loud here,
+  // and a destination that could never stream (key route, no key) is refused with its reason.
+  const save = async () => {
+    const problem = planProblem(p, { youtube: yt, facebook: fb });
+    if (problem) {
+      setNote(problem);
+      return;
+    }
+    setSaving(true);
+    setNote(null);
+    try {
+      await onSave({ youtube: yt, facebook: fb }, p, name);
+    } catch (e) {
+      setNote(`Could not save: ${e instanceof Error ? e.message : 'something went wrong on this phone. Try again.'}`);
+    } finally {
+      setSaving(false);
+    }
+  };
 
   useEffect(() => {
     void youTubeAccount().then(setYtEmail);
@@ -164,8 +186,15 @@ export function LiveSetup({
         </ScrollView>
 
         <View style={{ padding: 14, borderTopWidth: 1, borderTopColor: c.line, backgroundColor: c.surface }}>
-          <Pressable onPress={() => void onSave({ youtube: yt, facebook: fb }, p, name)} style={({ pressed }) => ({ backgroundColor: c.primary, paddingVertical: 14, borderRadius: 999, alignItems: 'center', opacity: pressed ? 0.85 : 1 })}>
-            <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 16 }}>Save</Text>
+          <Pressable disabled={saving} onPress={() => void save()} style={({ pressed }) => ({ backgroundColor: c.primary, paddingVertical: 14, borderRadius: 999, alignItems: 'center', opacity: saving ? 0.6 : pressed ? 0.85 : 1 })}>
+            {saving ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <ActivityIndicator color="#FFF" />
+                <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 16 }}>Saving…</Text>
+              </View>
+            ) : (
+              <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 16 }}>Save</Text>
+            )}
           </Pressable>
         </View>
       </View>
