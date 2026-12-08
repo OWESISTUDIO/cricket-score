@@ -42,7 +42,8 @@ export type Layout =
   | 'tvbug'
   | 'probug'
   | 'glassleague'
-  | 'grand';
+  | 'grand'
+  | 'psl';
 
 export interface Design {
   id: string;
@@ -237,6 +238,21 @@ export const DESIGNS: Design[] = [
     shape: 'sharp',
     layout: 'grand',
     palette: { bg: '#0D1730', panel: '#131F42', text: '#FFFFFF', muted: '#9FB0C9', accent: '#FFC93C', four: '#2563A8', six: '#7E3FD8', wicket: '#D7263D' },
+  },
+  {
+    // PSL (FAISAL's pick, 2026-12-07; v2 rebuilt faithful to his HK v PZ photo after he
+    // rejected v1's flat rectangle): a rounded, glossy bar in the batting side's own
+    // colour — fixture, the big score and the circled P in the bar — closed at both ends
+    // by shield badges taller than the bar, the two batsmen in dark pills hanging below
+    // it, and a navy block on the right with a slanted title tab, the target, the bowler
+    // and this over as outlined boxes. The palette's bg is that navy block; the bright
+    // bar itself takes the batting team's colour, as on TV (the lime in his photo is
+    // the batting side's colour, not the design's).
+    id: 'psl',
+    name: 'PSL',
+    shape: 'sharp',
+    layout: 'psl',
+    palette: { bg: '#0B1B3F', panel: '#12295C', text: '#FFFFFF', muted: '#9FB0C9', accent: '#FFC93C', four: '#2563A8', six: '#7E3FD8', wicket: '#D7263D' },
   },
 ];
 

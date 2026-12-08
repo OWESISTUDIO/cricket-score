@@ -83,7 +83,9 @@ export function highlights(setup: MatchSetup, events: readonly MatchEvent[]): Mo
       const r = next.result;
       const text =
         r.kind === 'won'
-          ? `${setup.teams[r.winner]?.name ?? 'Team'} won by ${String(r.margin)} ${r.by === 'runs' ? (r.margin === 1 ? 'run' : 'runs') : r.margin === 1 ? 'wicket' : 'wickets'}!`
+          ? r.superOver
+            ? `Match tied — ${setup.teams[r.winner]?.name ?? 'Team'} won the Super Over!`
+            : `${setup.teams[r.winner]?.name ?? 'Team'} won by ${String(r.margin)} ${r.by === 'runs' ? (r.margin === 1 ? 'run' : 'runs') : r.margin === 1 ? 'wicket' : 'wickets'}!`
           : r.kind === 'tie'
             ? 'Match tied!'
             : 'No result.';

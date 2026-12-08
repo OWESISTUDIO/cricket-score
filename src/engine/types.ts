@@ -54,6 +54,19 @@ export interface MatchSetup {
   rules: Rules;
   /** Who won the toss and what they chose. Older matches have none. */
   toss?: Toss;
+  /**
+   * A rain-revised target for the chase, set when the overs were cut after the
+   * first innings (see src/engine/dls.ts — a simplified par-score guide, NOT
+   * official DLS). When present it replaces first-innings-runs + 1 everywhere:
+   * the chase equation, the result, the scoreboard.
+   */
+  targetOverride?: number;
+  /**
+   * The resource bookkeeping behind targetOverride: the first innings'
+   * allocation (overs) and the chasing side's remaining total resource (% of a
+   * full innings), so a second cut can take more resource away honestly.
+   */
+  dls?: { innings1Overs: number; team2Resource: number };
 }
 
 export interface Toss {
@@ -101,7 +114,15 @@ export type MatchEvent =
   | { type: 'batter'; player: PlayerId; onStrike: boolean }
   | { type: 'bowler'; player: PlayerId }
   | { type: 'swap' }
-  | { type: 'end-innings'; reason: 'declared' | 'abandoned' };
+  | { type: 'end-innings'; reason: 'declared' | 'abandoned' }
+  /**
+   * The tied match goes to a Super Over: two more innings of one over each
+   * (2 wickets end one), the side that batted second in the match batting
+   * first. Only recordable on a tied result; the result is undecided again
+   * until the Super Over settles it — and a tied Super Over can be followed
+   * by another one.
+   */
+  | { type: 'super-over' };
 
 export interface BatterCard {
   player: PlayerId;
@@ -165,10 +186,19 @@ export interface InningsState {
   closed: boolean;
   /** Closed by declaration (an 'end-innings' event with reason 'declared'). NRR charges a declared innings its full quota of overs. */
   declared?: boolean;
+  /** A Super Over innings: one over, two wickets. Only innings 3 and later can be one. */
+  superOver?: boolean;
 }
 
 export type Result =
-  | { kind: 'won'; winner: 0 | 1; by: 'runs' | 'wickets'; margin: number }
+  | {
+      kind: 'won';
+      winner: 0 | 1;
+      by: 'runs' | 'wickets';
+      margin: number;
+      /** The match itself was tied; this win came in a Super Over. Never let a screen print it as a plain win. */
+      superOver?: boolean;
+    }
   | { kind: 'tie' }
   | { kind: 'abandoned' };
 

@@ -24,7 +24,7 @@ export function summaryText(state: MatchState, link?: string, events?: readonly 
 
   for (const inn of state.innings) {
     if (inn.order.length === 0) continue;
-    lines.push('', `*${setup.teams[inn.batting].name}: ${String(inn.runs)}/${String(inn.wickets)}* (${oversText(inn.legalBalls, bpo)} ov)`);
+    lines.push('', `*${setup.teams[inn.batting].name}${inn.superOver ? ' (Super Over)' : ''}: ${String(inn.runs)}/${String(inn.wickets)}* (${oversText(inn.legalBalls, bpo)} ov)`);
     const bats = [...inn.batters].sort((a, b) => b.runs - a.runs).slice(0, 3);
     for (const b of bats) lines.push(`  ${names.get(b.player) ?? ''} ${String(b.runs)}${b.out ? '' : '*'} (${String(b.balls)})`);
     const bowls = [...inn.bowlers].sort((a, b) => b.wickets - a.wickets || a.runs - b.runs).slice(0, 2);
@@ -36,7 +36,9 @@ export function summaryText(state: MatchState, link?: string, events?: readonly 
     lines.push(
       '',
       r.kind === 'won'
-        ? `🏆 ${setup.teams[r.winner].name} won by ${String(r.margin)} ${r.by === 'runs' ? (r.margin === 1 ? 'run' : 'runs') : r.margin === 1 ? 'wicket' : 'wickets'}`
+        ? r.superOver
+          ? `🏆 Match tied — ${setup.teams[r.winner].name} won the Super Over`
+          : `🏆 ${setup.teams[r.winner].name} won by ${String(r.margin)} ${r.by === 'runs' ? (r.margin === 1 ? 'run' : 'runs') : r.margin === 1 ? 'wicket' : 'wickets'}`
         : r.kind === 'tie'
           ? '🤝 Match tied'
           : 'No result',

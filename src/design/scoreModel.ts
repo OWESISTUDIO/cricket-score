@@ -1,8 +1,12 @@
 import { runsPerOver } from '@/engine/charts';
+import { parScore } from '@/engine/dls';
+import { isThriller } from '@/engine/thriller';
+import { winProbability } from '@/engine/winProb';
 import { chase, oversText } from '@/engine/replay';
 import type { BallMark, MatchState } from '@/engine/types';
 import { sanitizeLogoUrl } from '@/team/teamLogo';
 import { designById, readableOn, type Layout, type Palette } from './themes';
+import { clashAdjustedColours } from './clash';
 
 /**
  * Everything the scoreboard shows, already decided: texts, and the colour of every chip.
@@ -52,6 +56,22 @@ export interface ScoreModel {
    * Only the facts that are true right now are here; the bars cycle through them. */
   facts: RotFact[];
   chips: Chip[];
+  /** Total deliveries bowled in the match so far. The renderers watch it change to
+   * time the in-bar event flip and the truck / duck runs: a new ball is the only
+   * thing that may start them, and undo (the count falling) never does. */
+  deliveries: number;
+  /** The event the last ball made (four / six / wicket), for the in-bar flip: while a
+   * renderer is inside its flip window it swaps the score zone for this word. */
+  event: { kind: 'four' | 'six' | 'wicket'; label: string; colour: string } | null;
+  /** A batsman crossing a multiple of 50 on the last ball: the truck's number and name. */
+  milestone: { runs: number; name: string } | null;
+  /** The last ball dismissed a batsman for 0: the duck walks for him. */
+  duck: { name: string } | null;
+  /** The chase target as a number (the PSL bar prints it in its navy block), else null. */
+  target: number | null;
+  /** Inside the powerplay overs (the PSL bar's P badge): the first six overs of the
+   * innings, ten in a 40+ over match. Display-only — no engine rule hangs off it. */
+  powerplay: boolean;
   /** The line under the bar: result, free hit, or what the chase needs. */
   banner: string | null;
   /** The single orange line under the TV bug's centre block, from the same facts as the
@@ -60,6 +80,16 @@ export interface ScoreModel {
   bugStrip: string | null;
   /** The thin information strip under the bar, as on TV: rates, target, partnership. */
   strip: StripItem[];
+  /** True while the chase is a thriller (engine/thriller's rule): the bars frame
+   * themselves in red and an urgent THRILLER fact leads the rotation. */
+  thriller: boolean;
+  /** True only while the free-hit delivery is in play (item 74): the bars give
+   * it its own gold frame state, cleared the moment that delivery is bowled. */
+  freeHit: boolean;
+  /** True when the two kit colours clashed and the second team's colour was
+   * replaced by a derived alternate FOR THE GRAPHICS (item 72) — the teams'
+   * own colours are untouched; the UI says the away colour was adjusted. */
+  clashAdjusted: boolean;
 }
 
 export interface StripItem {
@@ -118,7 +148,11 @@ export function scoreModel(state: MatchState, designId: string, teamColours: [st
   const inn = state.current;
   const bat = state.setup.teams[inn.batting];
   const bowl = state.setup.teams[inn.batting === 0 ? 1 : 0];
-  const colour = teamColours[inn.batting];
+  // Kit clash (item 72): if the two chosen colours read as the same colour,
+  // the second team's slot is swapped for a derived alternate — here, and
+  // only here, so every bar and graphic built on this model stays readable.
+  const clash = clashAdjustedColours(teamColours);
+  const colour = clash.colours[inn.batting];
   const names = new Map(state.setup.teams.flatMap((t) => t.players.map((x) => [x.id, x.name] as const)));
   const card = (id: string) => inn.batters.find((b) => b.player === id);
   const bowler = inn.bowlers.find((b) => b.player === inn.bowler);
@@ -146,7 +180,7 @@ export function scoreModel(state: MatchState, designId: string, teamColours: [st
     opponentName: bowl.name,
     opponentScore: oppInn ? `${String(oppInn.runs)}/${String(oppInn.wickets)}` : null,
     opponentOvers: oppInn ? oversText(oppInn.legalBalls, bpo) : null,
-    opponentColour: teamColours[inn.batting === 0 ? 1 : 0],
+    opponentColour: clash.colours[inn.batting === 0 ? 1 : 0],
     opponentLogo: sanitizeLogoUrl(bowl.logoUrl) ?? null,
     title: state.setup.title,
     venue: venue ?? null,
@@ -161,8 +195,17 @@ export function scoreModel(state: MatchState, designId: string, teamColours: [st
       ? { id: bowler.player, name: names.get(bowler.player) ?? '', figures: `${String(bowler.wickets)}-${String(bowler.runs)} (${oversText(bowler.balls, state.setup.rules.ballsPerOver)})` }
       : null,
     facts: rotatingFacts(state, venue),
+    deliveries: deliveries(state),
+    event: eventFor(state, p),
+    milestone: milestoneFor(state),
+    duck: duckFor(state),
+    target: state.target,
+    powerplay: !r && !inn.closed && inn.legalBalls < (state.setup.overs >= 40 ? 10 : 6) * bpo,
     chips: recent.map((b) => chipFor(b, p)),
     strip,
+    thriller: isThriller(state),
+    freeHit: !!inn.freeHit && !state.result,
+    clashAdjusted: clash.adjusted,
     bugStrip: bugStripFor(state, strip),
     banner: r
       ? r.kind === 'won'
@@ -223,6 +266,9 @@ export function stripFor(state: MatchState): StripItem[] {
 export function bugStripFor(state: MatchState, strip: StripItem[]): string | null {
   if (state.result) return strip[0]?.text ?? null;
   if (state.current.freeHit) return 'FREE HIT';
+  // A thriller chase keeps this line's pinned format (the TV-bug design fixes
+  // it, and a test holds it): the thriller shows in the bar's red frame and
+  // its urgent THRILLER fact instead.
   const need = chase(state);
   if (need && state.target !== null) {
     return `TARGET: ${String(state.target)} | NEED ${String(need.runs)} OFF ${String(need.balls)} BALLS (RRR ${need.rate.toFixed(2)})`;
@@ -260,12 +306,28 @@ export function rotatingFacts(state: MatchState, venue?: string | null): RotFact
   }
   // A free hit is the next ball's whole story: it jumps the queue like a wicket.
   if (inn.freeHit) push('freehit', 'FREE', 'HIT', true);
+  // A thriller chase (engine/thriller) leads the facts while it lasts: the bar
+  // frames itself in red and this fact holds the window like a wicket does.
+  if (isThriller(state)) {
+    const needNow = chase(state);
+    if (needNow) push('thriller', 'THRILLER', `NEED ${String(needNow.runs)} OFF ${String(needNow.balls)}`, true);
+  }
 
   const live = inn.legalBalls > 0;
   const need = chase(state);
   if (live) push('crr', 'CRR', rate(inn.runs, inn.legalBalls, bpo));
   if (need) push('rrr', 'RRR', need.rate.toFixed(2));
   if (need && state.target !== null) push('need', 'NEED', `${String(need.runs)} OFF ${String(need.balls)}`);
+  // A rain-affected chase carries its par score with the other chase facts:
+  // the score needed right now to be level under the simplified DLS-style guide.
+  if (state.setup.targetOverride != null && state.innings.length === 2) {
+    const par = parScore(state);
+    if (par != null) push('par', 'PAR (DLS GUIDE)', String(par));
+  }
+  // The win-probability estimate rides with the chase facts too (see
+  // engine/winProb for the simple model — it is an estimate, and the label says so).
+  const wp = winProbability(state);
+  if (wp) push('winprob', 'WIN PROB (EST)', `${state.setup.teams[inn.batting].short.toUpperCase()} ${String(wp.batting)}%`);
   const lastWicket = inn.fallOfWickets[inn.fallOfWickets.length - 1];
   if (live) push('pship', "P'SHIP", `${String(inn.runs - (lastWicket?.runs ?? 0))} (${String(inn.legalBalls - (lastWicket?.balls ?? 0))})`);
 
@@ -359,6 +421,63 @@ export function momentFor(state: MatchState, p: Palette): Moment | null {
       };
     }
     return null;
+  }
+  return null;
+}
+
+/** The event the last ball made, for the score zone's flip (see ScoreModel.event). */
+export function eventFor(state: MatchState, p: Palette): ScoreModel['event'] {
+  const b = lastBall(state);
+  if (!b) return null;
+  if (b.kind === 'six') return { kind: 'six', label: 'SIX', colour: p.six };
+  if (b.kind === 'four') return { kind: 'four', label: 'FOUR', colour: p.four };
+  if (b.kind === 'wicket' && b.dismissal !== 'retired') return { kind: 'wicket', label: 'WICKET', colour: p.wicket };
+  return null;
+}
+
+/**
+ * A milestone crossed on the last ball: the striker's card passed a multiple of 50
+ * (50, 100, 150, 200…) with that ball's runs. The truck carries the number reached.
+ * Walks the innings back like momentFor — the ball that ends one innings is still
+ * the last ball when the next, empty innings has already opened.
+ */
+export function milestoneFor(state: MatchState): { runs: number; name: string } | null {
+  for (let i = state.innings.length - 1; i >= 0; i--) {
+    const inn = state.innings[i];
+    if (!inn) continue;
+    const b = inn.thisOver[inn.thisOver.length - 1] ?? inn.overs[inn.overs.length - 1]?.at(-1);
+    if (!b) continue;
+    const card = inn.batters.find((c) => c.player === b.batter);
+    if (!card) return null;
+    const gained = b.kind === 'run' || b.kind === 'four' || b.kind === 'six' ? b.runs : 0;
+    if (gained <= 0) return null;
+    const names = new Map(state.setup.teams.flatMap((t) => t.players.map((x) => [x.id, x.name] as const)));
+    for (const mark of [200, 150, 100, 50]) {
+      if (card.runs >= mark && card.runs - gained < mark) {
+        return { runs: mark, name: (names.get(card.player) ?? '').toUpperCase() };
+      }
+    }
+    return null;
+  }
+  return null;
+}
+
+/**
+ * A duck on the last ball: it took a wicket (retiring is not a dismissal) and the
+ * batsman who fell had scored nothing. Golden or not — any duck walks.
+ */
+export function duckFor(state: MatchState): { name: string } | null {
+  for (let i = state.innings.length - 1; i >= 0; i--) {
+    const inn = state.innings[i];
+    if (!inn) continue;
+    const b = inn.thisOver[inn.thisOver.length - 1] ?? inn.overs[inn.overs.length - 1]?.at(-1);
+    if (!b) continue;
+    if (b.kind !== 'wicket' || b.dismissal === 'retired') return null;
+    const outId = inn.fallOfWickets[inn.fallOfWickets.length - 1]?.player ?? b.batter ?? '';
+    const card = inn.batters.find((c) => c.player === outId);
+    if (!card || card.runs !== 0) return null;
+    const names = new Map(state.setup.teams.flatMap((t) => t.players.map((x) => [x.id, x.name] as const)));
+    return { name: (names.get(outId) ?? '').toUpperCase() };
   }
   return null;
 }
