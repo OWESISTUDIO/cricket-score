@@ -61,13 +61,11 @@ export function Row({
     <View style={{ paddingHorizontal: space(4), paddingVertical: 14, gap: below ? 12 : 0, borderTopWidth: first ? 0 : 1, borderTopColor: c.line }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <RowIcon name={icon} {...(colour ? { colour } : {})} />
-        <View style={{ flex: 1 }}>
-          <Text style={{ fontWeight: '600', fontSize: 15, color: c.text }} numberOfLines={1}>
-            {title}
-          </Text>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={{ fontWeight: '600', fontSize: 15, color: c.text }}>{title}</Text>
           {sub ? <Text style={{ color: c.text, fontSize: 12, marginTop: 2 }}>{sub}</Text> : null}
         </View>
-        {value ? <Text style={{ color: c.text, fontSize: 14 }}>{value}</Text> : null}
+        {value ? <Text style={{ color: c.text, fontSize: 14, flexShrink: 1 }}>{value}</Text> : null}
         {right}
         {onPress && !right ? <Ionicons name="chevron-forward" size={18} color={c.text} /> : null}
       </View>
@@ -89,11 +87,21 @@ export function Toggle({ value, onChange }: { value: boolean; onChange: (v: bool
   return <Switch value={value} onValueChange={onChange} trackColor={{ false: c.line, true: c.primary }} thumbColor="#FFFFFF" ios_backgroundColor={c.line} />;
 }
 
-/** Two or three choices in one track; the chosen one is solid red with white text. */
-export function Choices<T extends string>({ value, options, onChange, disabled, compact }: { value: T; options: [T, string][]; onChange: (v: T) => void; disabled?: boolean; compact?: boolean }) {
+/**
+ * Two or three choices in one track; the chosen one is solid red with white text.
+ * Segments are sized BY their labels, never by a fixed width — a fixed-width track is what
+ * squeezed "Chhota / Normal / Bara" into "Ch… / No… / Ba…" on a narrow phone (FAISAL's
+ * Pixel 8). In a row's right slot the track hugs its labels; with `fill` (use it in a row's
+ * `below` slot) the track takes the full width and the segments share it equally, which is
+ * the pattern for three options or long labels: there is always room, at any phone width.
+ */
+export function Choices<T extends string>({ value, options, onChange, disabled, fill }: { value: T; options: [T, string][]; onChange: (v: T) => void; disabled?: boolean; fill?: boolean }) {
   const c = useColors();
+  const longest = options.reduce((n, [, label]) => Math.max(n, label.length), 0);
+  // A long label in a shared full-width track steps one size down rather than truncating.
+  const fontSize = fill && options.length >= 3 && longest > 6 ? 12 : 13;
   return (
-    <View style={{ flexDirection: 'row', backgroundColor: c.surface2, borderRadius: 12, padding: 3, opacity: disabled ? 0.5 : 1, ...(compact ? { width: 132 } : {}) }}>
+    <View style={{ flexDirection: 'row', backgroundColor: c.surface2, borderRadius: 12, padding: 3, opacity: disabled ? 0.5 : 1, alignSelf: fill ? 'stretch' : 'flex-start' }}>
       {options.map(([v, label]) => {
         const on = v === value;
         return (
@@ -103,9 +111,9 @@ export function Choices<T extends string>({ value, options, onChange, disabled, 
             accessibilityRole="tab"
             accessibilityState={{ selected: on }}
             onPress={() => onChange(v)}
-            style={{ flex: 1, alignItems: 'center', paddingVertical: compact ? 6 : 8, borderRadius: 9, backgroundColor: on ? c.primary : 'transparent' }}
+            style={{ alignItems: 'center', justifyContent: 'center', paddingVertical: 8, borderRadius: 9, backgroundColor: on ? c.primary : 'transparent', ...(fill ? { flex: 1 } : { paddingHorizontal: 13 }) }}
           >
-            <Text style={{ color: on ? '#FFFFFF' : c.text, fontWeight: on ? '700' : '500', fontSize: 13 }} numberOfLines={1}>
+            <Text style={{ color: on ? '#FFFFFF' : c.text, fontWeight: on ? '700' : '500', fontSize }} numberOfLines={1}>
               {label}
             </Text>
           </Pressable>
