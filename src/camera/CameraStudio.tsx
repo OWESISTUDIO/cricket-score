@@ -5,24 +5,35 @@ import * as MediaLibrary from 'expo-media-library';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AppState, Linking, Modal, PermissionsAndroid, Platform, Pressable, ScrollView, Share, useWindowDimensions, View } from 'react-native';
+import { AppState, Linking, Modal, PanResponder, PermissionsAndroid, Platform, Pressable, ScrollView, Share, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { noteProblem } from '@/accounts/errors';
 import { loadPlan, planFps, savePlan, type FbPrivacy, type LivePlan } from '@/accounts/plan';
 import { prepareLive, resumePrepared, serializeSessions } from '@/accounts/prepare';
-import type { LiveSession } from '@/accounts/youtubeApi';
+import { youTubeToken } from '@/accounts/auth';
+import { youTubeViewers, type LiveSession } from '@/accounts/youtubeApi';
 import { deliveries, momentFor, scoreModel } from '@/design/scoreModel';
+import { useScoreboardSize } from '@/design/scoreboardSize';
 import { detectBallSpeed, DETECTION_WINDOW_MS, parseMotionSamples, SAMPLE_STEP_MS } from '@/engine/ballSpeedDetect';
 import { isAutoSpeedEnabled, loadAutoSpeedSetting, noteAutoSpeedFailed, setAutoSpeedMeasuring, suggestAutoSpeed } from '@/live/autoSpeed';
 import { liveUrl } from '@/live/links';
+import { composeTicker, tournamentTickerScores } from '@/live/tickerScores';
+import { useDirectory } from '@/live/useDirectory';
 import { endPoll, startPoll, usePoll } from '@/live/poll';
 import { PollHostControls } from '@/live/PollControls';
 import { useTeamChat } from '@/live/teamChat';
 import { ScoringPanel, type ScoreActions } from '@/scoring/ScoringPanel';
 import { setVoicePrefs, useVoiceCommentary, useVoicePrefs } from '@/scoring/Voice';
 import { usePro } from '@/pro/license';
-import { addBroadcastAd, loadBroadcastAds, removeBroadcastAd, setActiveBroadcastAd, setBreakSlate, setTicker, useBroadcastAds } from '@/store/broadcastAds';
-import { closeOpenRecordings, getMatch, noteRecording, setLiveSession, setWatch as saveWatch, stateOf, type StoredMatch } from '@/store/matches';
+import { addBroadcastAd, getBroadcastAds, loadBroadcastAds, removeBroadcastAd, setActiveBroadcastAd, setBreakHighlights, setBreakSlate, setEndOfOverGraphic, setSponsorBug, setTicker, setTickerScores, useBroadcastAds } from '@/store/broadcastAds';
+import { closeOpenRecordings, getMatch, noteRecording, setLiveSession, setWatch as saveWatch, stateOf, useMatches, type StoredMatch } from '@/store/matches';
+import { recordingBytesPerHour, recordingMinutesLeft, recordingTimeText, storageLevel } from '@/engine/storageGuard';
+import { batsmanForm } from '@/engine/history';
+import { pointsTable } from '@/engine/tournament';
+import { cutPlan, moments } from '@/engine/clips';
+import { formatBytes } from '@/engine/storage';
+import { useFreeSpace } from '@/store/freeSpace';
+import { useTournament } from '@/store/tournaments';
 import { loadStreamKeys, saveStreamKeys, type StreamKeys } from '@/store/streamKeys';
 import { joinCode, type CamOrder, type CameraAdCatalog } from '@/team/protocol';
 import { registerLocalCamera, noteLocalAngle, setLocalCameraFeed, useCamState } from '@/team/host';
@@ -82,6 +93,14 @@ export interface RemoteCamera {
  * Everything here except the scoreboard is app UI and never appears in the stream.
  */
 export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: RemoteCamera }) {
+  // The tournament this match belongs to, for its logo on the stream graphics.
+  const tournament = useTournament(match.tournament?.id ?? '');
+  // Every match on this phone — the striker's form graphic reads the others.
+  const allMatches = useMatches();
+  // The public live directory, followed while a tournament match is on this
+  // screen (its scores can join the ticker, item 51) — a hook, so it sits
+  // with the other hooks at the top, above every early return.
+  const directory = useDirectory(!!match.tournament);
   const insets = useSafeAreaInsets();
   const state = useMemo(() => stateOf(match), [match]);
   // Viewer poll: on the owner's own phone the tally lives in this phone's poll
@@ -92,6 +111,9 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   const model = useMemo(() => scoreModel(state, match.designId, match.teamColours, match.venue ?? null), [state, match.designId, match.teamColours, match.venue]);
   const voice = useVoicePrefs();
   const adsState = useBroadcastAds();
+  // The scoreboard size (item 85): one factor for the captured overlay bar
+  // and the native fallback painter alike.
+  const boardSize = useScoreboardSize();
   // Picture grading (the Adjust panel): five sliders, persisted, sent to the native
   // GL filters as one JSON. While the panel is open it is the only control on screen.
   const [grade, setGradeState] = useState<GradeValues>(DEFAULT_GRADE);
@@ -285,6 +307,53 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
     setGraphic(g);
     if (g && seconds) graphicTimer.current = setTimeout(() => setGraphic(null), seconds * 1000);
   };
+  // The ticker drag (FAISAL, 2026-12-07: grab the patti on the live picture and park
+  // it anywhere): while dragging, the chip's top-left in screen points; on release it
+  // becomes the stored spot (fractions of the video frame) and the stream follows.
+  const [tickerDrag, setTickerDrag] = useState<{ x: number; y: number } | null>(null);
+  const tickerGrab = useRef({ dx: 0, dy: 0 });
+  const tickerAnchor = adsState.tickerSpot ?? (adsState.tickerPos === 'top' ? { x: 0.03, y: 0.03 } : { x: 0.03, y: 0.88 });
+  // The handlers read only refs and the store; the manual memoization is
+  // intentional — the responder must be created once — and the compiler cannot
+  // preserve it because the handlers legitimately close over refs (the same
+  // pattern as the Adjust panel's sliders).
+  /* eslint-disable react-hooks/refs */
+  const tickerPan = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
+        onMoveShouldSetPanResponder: () => true,
+        onPanResponderGrant: (e) => {
+          // The anchor as the store holds it now (the responder is created once).
+          const ads = getBroadcastAds();
+          const a = ads.tickerSpot ?? (ads.tickerPos === 'top' ? { x: 0.03, y: 0.03 } : { x: 0.03, y: 0.88 });
+          const v = videoRef.current;
+          tickerGrab.current = {
+            dx: e.nativeEvent.pageX - (v.x + a.x * v.w),
+            dy: e.nativeEvent.pageY - (v.y + a.y * v.h),
+          };
+        },
+        onPanResponderMove: (e) => {
+          const v = videoRef.current;
+          setTickerDrag({
+            x: Math.min(Math.max(e.nativeEvent.pageX - tickerGrab.current.dx, v.x), v.x + Math.max(0, v.w - 80)),
+            y: Math.min(Math.max(e.nativeEvent.pageY - tickerGrab.current.dy, v.y), v.y + Math.max(0, v.h - 44)),
+          });
+        },
+        onPanResponderRelease: (e) => {
+          const v = videoRef.current;
+          if (v.w > 0 && v.h > 0) {
+            const left = Math.min(Math.max(e.nativeEvent.pageX - tickerGrab.current.dx, v.x), v.x + v.w);
+            const top = Math.min(Math.max(e.nativeEvent.pageY - tickerGrab.current.dy, v.y), v.y + v.h);
+            setTicker({ tickerSpot: { x: (left - v.x) / v.w, y: (top - v.y) / v.h } });
+          }
+          setTickerDrag(null);
+        },
+        onPanResponderTerminate: () => setTickerDrag(null),
+      }),
+    [],
+  );
+  /* eslint-enable react-hooks/refs */
   const localControl = camState.localControl;
   const localCameraMatch = !remote && match.team?.ownerRole === 'both' ? match.setup.id : null;
   useEffect(() => {
@@ -357,8 +426,18 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
     }
     if (localControl.ticker) {
       const { on, text, pos } = localControl.ticker;
-      setTicker({ tickerOn: on, tickerText: text, tickerPos: pos });
+      // An edge command (Top/Bottom) also clears any dragged spot: the edge wins.
+      setTicker({ tickerOn: on, tickerText: text, tickerPos: pos, tickerSpot: null });
     }
+    if (localControl.sponsorBug) {
+      const bug = localControl.sponsorBug;
+      if (bug.id === null || adsState.ads.some((ad) => ad.id === bug.id && ad.kind === 'image')) {
+        setSponsorBug({ adId: bug.id, corner: bug.corner });
+      }
+    }
+    if (localControl.endOfOver !== undefined) setEndOfOverGraphic(localControl.endOfOver);
+    if (localControl.breakHighlights !== undefined) setBreakHighlights(localControl.breakHighlights);
+    if (localControl.tickerScores !== undefined) setTickerScores(localControl.tickerScores);
     if (camState.angle === 1 || camState.angle === 2) switchAngle(camState.angle);
   // Each delivery is a new command. A score render must not replay it.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -394,8 +473,17 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
       setBreakSlate(cam.breakSlate);
     }
     if (cam.ticker) {
-      setTicker({ tickerOn: cam.ticker.on, tickerText: cam.ticker.text, tickerPos: cam.ticker.pos });
+      setTicker({ tickerOn: cam.ticker.on, tickerText: cam.ticker.text, tickerPos: cam.ticker.pos, tickerSpot: null });
     }
+    if (cam.sponsorBug) {
+      const bug = cam.sponsorBug;
+      if (bug.id === null || adsState.ads.some((ad) => ad.id === bug.id && ad.kind === 'image')) {
+        setSponsorBug({ adId: bug.id, corner: bug.corner });
+      }
+    }
+    if (cam.endOfOver !== undefined) setEndOfOverGraphic(cam.endOfOver);
+    if (cam.breakHighlights !== undefined) setBreakHighlights(cam.breakHighlights);
+    if (cam.tickerScores !== undefined) setTickerScores(cam.tickerScores);
     // Two angles: the owner's switch (or the scorer's, via the owner) — one tap,
     // and the main phone flips the feed filter. Nothing restarts.
     if (cam.angle === 1 || cam.angle === 2) switchAngle(cam.angle);
@@ -446,6 +534,42 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   const mic = plan?.mic ?? true;
   const quality = plan?.quality ?? 1080;
   const fps = planFps(plan);
+  // Storage guard: a recording writes the main + clean streams at the plan's
+  // quality (≈4.1 GB/h at 1080p). Free space is read on entry — before going
+  // live — and re-read every 30 s while a recording is actually writing. The
+  // guard only ever warns; it never deletes or stops anything.
+  const willRecord = !finished && (remote ? true : plan?.record ?? true);
+  const freeBytes = useFreeSpace(willRecord && (streaming || recording));
+  const guardLevel = willRecord ? storageLevel(freeBytes) : 'ok';
+  const guardMinutes = freeBytes != null ? recordingMinutesLeft(freeBytes, recordingBytesPerHour(quality)) : 0;
+  // Live viewer count (YouTube broadcasts only): read every 30 s while
+  // streaming, and quietly — Facebook has no such number here, a broadcast
+  // that is not live yet has none, and any failed read just hides the pill.
+  // Nothing in this path may disturb the stream, so every failure is swallowed.
+  const [viewers, setViewers] = useState<number | null>(null);
+  useEffect(() => {
+    if (!streaming) return;
+    let stop = false;
+    const tick = async () => {
+      const yt = sessions.current.find((s) => s.platform === 'youtube' && s.id);
+      if (!yt?.id) {
+        if (!stop) setViewers(null);
+        return;
+      }
+      try {
+        const n = await youTubeViewers(yt.id, await youTubeToken());
+        if (!stop) setViewers(n);
+      } catch {
+        if (!stop) setViewers(null);
+      }
+    };
+    void tick();
+    const t = setInterval(() => void tick(), 30_000);
+    return () => {
+      stop = true;
+      clearInterval(t);
+    };
+  }, [streaming]);
 
   const changePlan = (patch: Partial<LivePlan>) => {
     if (!plan) return;
@@ -502,15 +626,17 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
     [],
   );
 
-  // A celebration id that changes only when a new 4 / 6 / wicket is added (never on undo).
+  // A new 4 / 6 / wicket (never on undo). The moment no longer plays full-screen on
+  // the live — the scoreboard's own zone flips and the truck/duck ride the lane
+  // (scoreModel's event/milestone/duck, drawn by the bar and the native painter).
+  // The moment is kept here for the replay: its full-screen card now opens the
+  // replay instead (askReplay carries it into the native replay wipe).
   const count = deliveries(state);
   const seen = useRef(count);
-  const [celebration, setCelebration] = useState('');
   useEffect(() => {
     const forward = count > seen.current;
     seen.current = count;
     const c = forward ? momentFor(state, model.palette) : null;
-    if (c) setCelebration(JSON.stringify({ id: `${String(count)}-${String(Date.now())}`, ...c }));
     // A 4, 6 or wicket: offer a replay for a few seconds (only when something is recording).
     if (c) {
       lastMoment.current = { at: Date.now(), label: c.label, colour: c.colour, accent: c.accent, sub: c.sub, how: c.how ?? '' };
@@ -706,6 +832,98 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
     videoRef.current = video;
   }, [video]);
 
+  // The end-of-over graphic shows ITSELF: when the count of completed overs in
+  // the current innings steps up while the stream is on air, the graphic goes
+  // up for a few seconds — unless the setting is off (then never), a chosen
+  // graphic is already up (never stomp the scorer's pick), the innings just
+  // closed (the break graphics own that moment) or the match is over. The
+  // count only ever fires on an increase, so an undo cannot retrigger it.
+  // (These hooks sit above the permission early-return below, as hooks must;
+  // recordOnly is computed after that return, so the same expression is
+  // evaluated here from plan/pro/state, which all exist by now.)
+  const oversDone = Math.floor(state.current.legalBalls / state.setup.rules.ballsPerOver) + state.innings.length * 1000;
+  const lastOversDone = useRef(oversDone);
+  const overGraphicOn = adsState.endOfOverGraphic;
+  const onAirNow = streaming || recording || (!remote && pro.active && !state.result && (plan?.record ?? true));
+  useEffect(() => {
+    const stepped = oversDone > lastOversDone.current;
+    lastOversDone.current = oversDone;
+    if (!stepped || !overGraphicOn || !onAirNow) return;
+    if (graphic || state.result || state.current.closed) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- showing the graphic IS this effect's job: it reacts to the over count stepping up.
+    showGraphic('over', 6);
+    // showGraphic is re-created every render by design; the trigger is the over count.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [oversDone, overGraphicOn, onAirNow, graphic, state.result, state.current.closed]);
+
+  // Break highlights (item 33): while the break slate is up at an innings
+  // break and the setting is on, the slate cycles into a highlights reel of
+  // the innings that just finished — cut with the same moments/cutter the
+  // Highlights screen uses, played through the replay path's file mode. The
+  // cycle is: slate for a few seconds → reel → slate → reel… When nothing is
+  // cuttable yet (the recording piece holding the last overs is still open)
+  // the slate simply stays; the next state change retries. Turning the slate
+  // or the setting off, or the innings resuming, stops the cycle (and the
+  // reel, if it is the thing playing).
+  const breakHl = useRef<{ file: string | null; busy: boolean; playing: boolean; key: string; timer: ReturnType<typeof setTimeout> | null }>({ file: null, busy: false, playing: false, key: '', timer: null });
+  const atBreak = !state.result && state.current.closed;
+  const breakCycleOn = adsState.breakSlate && adsState.breakHighlights && atBreak && onAirNow;
+  useEffect(() => {
+    const cyc = breakHl.current;
+    if (!breakCycleOn) {
+      if (cyc.timer) clearTimeout(cyc.timer);
+      cyc.timer = null;
+      if (cyc.playing) {
+        cyc.playing = false;
+        stopReplay();
+      }
+      cyc.file = null;
+      cyc.key = '';
+      return;
+    }
+    const key = `${match.setup.id}:${String(state.innings.length)}`;
+    if (cyc.key !== key) {
+      cyc.key = key;
+      cyc.file = null;
+    }
+    if (cyc.playing || replayState) return;
+    if (!cyc.file && !cyc.busy) {
+      cyc.busy = true;
+      void (async () => {
+        try {
+          const m = getMatch(match.setup.id);
+          if (!m) return;
+          // The finished innings' moments: everything before the current
+          // innings' openers event (or all of them, at the break itself).
+          let cut = m.events.length;
+          for (let i = m.events.length - 1; i >= 0; i--) {
+            if (m.events[i]?.type === 'openers') { cut = i; break; }
+          }
+          const ms = moments(m.setup, m.events, m.times).filter((x) => x.index < cut);
+          const plan = cutPlan(ms, m.recordings ?? []);
+          if (!plan.length) return;
+          const first = plan[0]?.path ?? '';
+          const dir = first.slice(0, first.lastIndexOf('/'));
+          cyc.file = await makeHighlightsMany(plan, `${dir}/break-highlights-${String(state.innings.length)}.mp4`);
+        } catch {
+          // No reel this time — the slate stays up, nothing breaks.
+        } finally {
+          cyc.busy = false;
+        }
+      })();
+      return;
+    }
+    if (cyc.file && !cyc.timer) {
+      const file = cyc.file;
+      cyc.timer = setTimeout(() => {
+        cyc.timer = null;
+        cyc.playing = true;
+        setReplayAsk(JSON.stringify({ id: Date.now(), file, label: 'HIGHLIGHTS', slow: false }));
+      }, 7000);
+    }
+    // The helpers are re-created every render by design; the cycle state lives in the ref.
+  }, [breakCycleOn, state.innings.length, replayState, match.setup.id]);
+
   if (!granted) {
     return (
       <Center>
@@ -816,6 +1034,12 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
                 </Pressable>
               );
             })}
+            {streaming && viewers != null ? (
+              <View style={pill}>
+                <Ionicons name="eye" size={15} color="#FFF" />
+                <Text style={pillText}>{viewers} watching</Text>
+              </View>
+            ) : null}
             {!platforms.length && !remote ? (
               <Pressable onPress={() => setWhereOpen(true)} hitSlop={PILL_HITSLOP} style={({ pressed }) => [pill, { opacity: pressed ? 0.7 : 1 }]}>
                 <Ionicons name="add-circle-outline" size={15} color="#FFF" />
@@ -923,6 +1147,40 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   );
   const teamCode = match.team ? joinCode(match.liveCode, match.team.secret) : '';
   const activeAd = adsState.breakSlate ? null : adsState.ads.find((ad) => ad.id === adsState.activeAdId);
+  // The striker's recent form for the 'form' stream graphic (item 28): his last
+  // five innings for this team from the OTHER matches stored on this phone.
+  // (allMatches itself is read with the hooks at the top of the component.)
+  const batterForm = (() => {
+    const inn = state.current;
+    if (!inn.striker) return null;
+    const sName = match.setup.teams.flatMap((t) => t.players).find((p) => p.id === inn.striker)?.name;
+    if (!sName) return null;
+    const others = allMatches.filter((m) => m.setup.id !== match.setup.id).sort((a, b) => a.createdAt - b.createdAt).map(stateOf);
+    const f = batsmanForm(sName, match.setup.teams[inn.batting].name, others);
+    return f.length ? { name: sName, innings: f } : null;
+  })();
+  // The tournament points table for the 'table' stream graphic (item 42): the
+  // phase-1 table over this tournament's linked matches, from the states on
+  // this phone. Only for a match that belongs to a tournament.
+  const tableData = (() => {
+    if (!tournament) return null;
+    const byId = new Map(allMatches.map((m) => [m.setup.id, m]));
+    const rows = pointsTable(tournament, (id) => {
+      const m = byId.get(id);
+      return m ? stateOf(m) : undefined;
+    });
+    return { name: tournament.name, rows: rows.map((r) => ({ name: r.team.name, played: r.played, won: r.won, lost: r.lost, points: r.points, nrr: r.nrr })) };
+  })();
+  // Tournament scores in the ticker (item 51): the other live matches of
+  // this tournament (from the directory read at the top) join the ticker.
+  const tickerText = (() => {
+    const own = adsState.tickerText.trim();
+    if (!adsState.tickerScores || !tournament) return own;
+    return composeTicker(own, tournamentTickerScores(directory.cards, tournament, match.liveCode ?? ''));
+  })();
+  // The persistent corner sponsor logo: only an image ad can be a bug, and only while live output is running.
+  const bugAd = adsState.ads.find((ad) => ad.id === adsState.sponsorBugAdId && ad.kind === 'image');
+  const bugOnAir = !!bugAd && (streaming || recording || recordOnly);
   // Two angles: this phone's job in the pair. A remote camera whose order says
   // "second" only sends its picture to the main phone — it never streams to
   // YouTube/Facebook itself. Any other camera (local, or remote Camera 1) is the
@@ -1002,6 +1260,13 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
         facing={facing}
         overlay={overlayImage || fallbackBar ? JSON.stringify(model) : ''}
         overlayImage={overlayImage ?? ''}
+        // The graphic's show/hide whooshes: the native side watches this value for
+        // changes (the same state every show/hide path funnels through) and plays
+        // the bundled whoosh into the stream, unless the host turned them off.
+        graphic={graphic ?? ''}
+        graphicSounds={adsState.graphicSoundsOn}
+        barScale={boardSize.factor}
+        sponsorBug={bugOnAir && bugAd ? JSON.stringify({ uri: bugAd.uri, corner: adsState.sponsorBugCorner }) : ''}
         grade={gradeJson}
         onExposure={({ nativeEvent }) => onExposureEvent(nativeEvent)}
         onFocusTap={({ nativeEvent }) => showFocusRing(nativeEvent.x, nativeEvent.y)}
@@ -1021,7 +1286,9 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
         fps={fps}
         orientation={upright ? 'portrait' : 'landscape'}
         mic={mic}
-        celebration={celebration}
+        // Always empty now: full-screen moments no longer fire live (see the moment
+        // effect above); the prop stays because the native view requires it.
+        celebration=""
         record={finished ? false : remote ? true : plan?.record ?? true}
         recordOnly={recordOnly}
         replayAsk={replayAsk}
@@ -1031,6 +1298,8 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
             setReplayState(null);
             setMessage(`Replay did not play. ${r.message ?? ''}`.trim());
           } else setReplayState(r.state === 'ended' ? null : r.state);
+          // The break-highlights cycle (item 33) tracks its own playback here.
+          if (r.state === 'ended' || r.state === 'failed') breakHl.current.playing = false;
           if (r.state === 'playing' && r.path) void runAutoSpeed(r.path);
         }}
         onRecord={(e) => {
@@ -1087,9 +1356,10 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
         onImage={onImage}
         quality={quality}
         size={plan?.barSize ?? 'small'}
+        barScale={boardSize.factor}
         graphic={adsState.breakSlate || activeAd ? null : graphic}
         hideBar={hideBar || replayState === 'playing' || activeAd?.kind === 'video'}
-        ticker={adsState.tickerOn && adsState.tickerText.trim() ? { text: adsState.tickerText.trim(), pos: adsState.tickerPos } : null}
+        ticker={adsState.tickerOn && tickerText ? { text: tickerText, pos: adsState.tickerPos, spot: adsState.tickerSpot } : null}
         adImageUri={activeAd?.kind === 'image' ? activeAd.uri : null}
         onAdImageError={onAdImageError}
         breakSlate={
@@ -1102,6 +1372,10 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
         }
         {...(replayState === 'playing' ? { badge: 'REPLAY' } : {})}
         poll={poll}
+        sponsorBug={bugOnAir && bugAd ? { uri: bugAd.uri, corner: adsState.sponsorBugCorner } : null}
+        tournamentLogo={tournament?.logoUrl ?? null}
+        batterForm={batterForm}
+        pointsTable={tableData}
       />
 
       {/* No gesture overlay any more: pinch zoom, the exposure slide and tap-to-focus
@@ -1291,26 +1565,10 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
             <Text style={{ color: '#FFF', fontWeight: '800' }}>Skip replay</Text>
           </Pressable>
         ) : null}
-        {graphic ? (
-          <Pressable onPress={() => showGraphic(null)} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: RED, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999 }}>
-            <Ionicons name="easel" size={16} color="#FFF" />
-            <Text style={{ color: '#FFF', fontWeight: '800' }}>On the live: {graphicsFor(state).find((g) => g.id === graphic)?.label ?? 'Graphic'}  ✕</Text>
-          </Pressable>
-        ) : null}
-        {adsState.breakSlate || adsState.activeAdId ? (
-          <Pressable
-            onPress={() => {
-              toggleLiveBreak(false);
-              setActiveBroadcastAd(null);
-            }}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#101B3A', borderWidth: 1.5, borderColor: '#FFC93C', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999 }}
-          >
-            <Ionicons name={adsState.breakSlate ? 'pause-circle' : 'megaphone'} size={16} color="#FFC93C" />
-            <Text style={{ color: '#FFF', fontWeight: '800' }}>
-              {adsState.breakSlate ? 'Break slate ON' : 'Sponsor ad ON'} · Tap to return ✕
-            </Text>
-          </Pressable>
-        ) : null}
+        {/* The graphic / slate dismiss buttons used to sit in this centred stack,
+            big, over the middle of the picture (FAISAL, 2026-12-07: the scorer
+            could not see his own screen). They now live small in the corner —
+            see the corner stack below the announcement stack. */}
         {/* The replay carries its own scoreboard and the REPLAY tag (on the video); here only while it is being made. */}
         {replayState === 'preparing' ? (
           <View style={{ width: 180, alignItems: 'center', backgroundColor: RED, paddingVertical: 8, borderRadius: 999 }}>
@@ -1334,7 +1592,92 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
             </View>
           </Pressable>
         ) : null}
+        {guardLevel === 'low' || guardLevel === 'critical' ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Storage low — open Videos to free space"
+            onPress={() => router.push('/videos' as never)}
+            style={{ width: '100%', maxWidth: 460, flexDirection: 'row', gap: 10, alignItems: 'center', backgroundColor: guardLevel === 'critical' ? '#B00020' : '#8A6400', padding: 12, borderRadius: 16, shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 12, elevation: 8 }}
+          >
+            <Ionicons name="warning" size={22} color="#FFF" />
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: '#FFF', fontWeight: '800' }}>
+                {guardLevel === 'critical' ? 'Storage almost full' : 'Storage running low'} — {recordingTimeText(guardMinutes)} of recording left
+              </Text>
+              <Text style={{ color: 'rgba(255,255,255,0.85)', fontSize: 12, marginTop: 2 }}>
+                {freeBytes != null ? `${formatBytes(freeBytes)} free. ` : ''}Tap to open Videos and free space — nothing is deleted for you.
+              </Text>
+            </View>
+          </Pressable>
+        ) : null}
       </View>
+      ) : null}
+
+      {/* Dismiss chips for whatever is on the live — small, parked in the top-right
+          corner of the picture, so they never cover the action (FAISAL, 2026-12-07).
+          One chip per thing on air: the graphic, the break slate / sponsor ad. */}
+      {!adjustOpen && !splitOpen && (graphic || adsState.breakSlate || adsState.activeAdId) ? (
+        <View
+          pointerEvents="box-none"
+          style={{ position: 'absolute', top: upright ? insets.top + 66 : video.y + 48, right: upright ? insets.right + 10 : W - video.x - video.w + 10, alignItems: 'flex-end', gap: 6 }}
+        >
+          {graphic ? (
+            <Pressable
+              onPress={() => showGraphic(null)}
+              accessibilityLabel="Hide graphic"
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: 'rgba(11,18,38,0.85)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.35)', paddingHorizontal: 9, paddingVertical: 5, borderRadius: 999 }}
+            >
+              <Ionicons name="easel" size={13} color="#FFF" />
+              <Ionicons name="close" size={13} color="#FFF" />
+            </Pressable>
+          ) : null}
+          {adsState.breakSlate || adsState.activeAdId ? (
+            <Pressable
+              onPress={() => {
+                toggleLiveBreak(false);
+                setActiveBroadcastAd(null);
+              }}
+              accessibilityLabel="Return from break slate or ad"
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: 'rgba(11,18,38,0.85)', borderWidth: 1, borderColor: '#FFC93C', paddingHorizontal: 9, paddingVertical: 5, borderRadius: 999 }}
+            >
+              <Ionicons name={adsState.breakSlate ? 'pause-circle' : 'megaphone'} size={13} color="#FFC93C" />
+              <Ionicons name="close" size={13} color="#FFF" />
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+
+      {/* The ticker, grabbable on the picture itself: drag it anywhere and the
+          stream's patti follows (the stored spot). Shown only while the ticker is
+          on; the stream strip itself is drawn by the overlay capture. */}
+      {!adjustOpen && !splitOpen && adsState.tickerOn && adsState.tickerText.trim() ? (
+        <View
+          {...tickerPan.panHandlers}
+          style={{
+            position: 'absolute',
+            left: tickerDrag ? tickerDrag.x : video.x + tickerAnchor.x * video.w,
+            top: tickerDrag ? tickerDrag.y : video.y + tickerAnchor.y * video.h,
+            maxWidth: Math.max(120, video.w * 0.8),
+            flexDirection: 'row',
+            alignItems: 'center',
+            backgroundColor: 'rgba(16, 27, 58, 0.94)',
+            borderRadius: 10,
+            borderLeftWidth: 5,
+            borderLeftColor: '#FFC93C',
+            paddingHorizontal: 12,
+            paddingVertical: 6,
+            gap: 8,
+            opacity: tickerDrag ? 0.85 : 1,
+          }}
+        >
+          <View style={{ backgroundColor: '#D10F25', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 5 }}>
+            <Text style={{ color: '#FFFFFF', fontWeight: '900', fontSize: 11, letterSpacing: 1 }}>LIVE</Text>
+          </View>
+          <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 14 }} numberOfLines={1}>
+            {adsState.tickerText.trim()}
+          </Text>
+          <Ionicons name="move" size={14} color="#9FB0C9" />
+        </View>
       ) : null}
 
       {/* The Adjust panel: while it is open, every other control above is hidden —
@@ -1343,7 +1686,7 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
 
       <Sheet visible={graphicsOpen} title="Graphics, Ads & Ticker" onClose={() => setGraphicsOpen(false)}>
         <Group title="Show on the live" footer="Takes the place of the score bar on the video.">
-          {graphicsFor(state).map((g, i) => (
+          {[...graphicsFor(state), ...(tableData ? [{ id: 'table' as const, label: 'Points table', icon: 'podium' as const }] : [])].map((g, i) => (
             <Row
               key={g.id}
               first={i === 0}
@@ -1365,6 +1708,14 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
           <Row first icon="eye-outline" colour="#2F6FE4" title="Show score bar" right={<Toggle value={!hideBar} onChange={(v) => setHideBar(!v)} />} />
           <Row icon="albums-outline" colour="#E08A1E" title="Size" right={<Choices compact value={plan?.barSize ?? 'small'} options={[['small', 'Small'], ['medium', 'Medium']]} onChange={(v) => changePlan({ barSize: v })} />} />
           <Row icon="pause-circle-outline" colour="#101B3A" title="Match will be continued slate" sub="Show break screen on stream" right={<Toggle value={adsState.breakSlate} onChange={(v) => setBreakSlate(v)} />} />
+          <Row icon="film-outline" colour="#101B3A" title="Break highlights" sub="During the break, the slate cycles into the finished innings' highlights" right={<Toggle value={adsState.breakHighlights} onChange={(v) => setBreakHighlights(v)} />} />
+          <Row icon="newspaper-outline" colour="#101B3A" title="Tournament scores in ticker" sub="Other live matches of this tournament join the ticker's loop" right={<Toggle value={adsState.tickerScores} onChange={(v) => setTickerScores(v)} />} />
+          {model.clashAdjusted ? (
+            <Text style={{ color: '#8A6D1F', fontSize: 12, fontWeight: '600', paddingHorizontal: 4 }}>
+              Kit clash: dono teams ke rang bohat qareeb hain — graphics par away colour adjust kar diya hai taake scoreboard saaf parha jaye. Teams ke apne rang nahi badle.
+            </Text>
+          ) : null}
+          <Row icon="flag-outline" colour="#101B3A" title="End-of-over graphic" sub="Shows itself for a few seconds after every over" right={<Toggle value={adsState.endOfOverGraphic} onChange={(v) => setEndOfOverGraphic(v)} />} />
         </Group>
 
         {!remote ? (
@@ -1445,6 +1796,26 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
               />
             );
           })}
+        </Group>
+
+        <Group title="Sponsor logo (corner)" footer="One image stays in a corner of the live picture the whole match, like a TV channel logo.">
+          <Row first icon="locate-outline" colour="#2F6FE4" title="Corner" right={<Choices compact value={adsState.sponsorBugCorner} options={[['tl', 'Top left'], ['tr', 'Top right']]} onChange={(v) => setSponsorBug({ corner: v })} />} />
+          {adsState.ads.filter((ad) => ad.kind === 'image').map((ad) => {
+            const isBug = adsState.sponsorBugAdId === ad.id;
+            return (
+              <Row
+                key={ad.id}
+                icon="image"
+                colour={isBug ? RED : '#E08A1E'}
+                title={ad.name}
+                {...(isBug ? { sub: 'On the live picture' } : {})}
+                right={<RowButton tone={isBug ? 'plain' : 'primary'} label={isBug ? 'Hide' : 'Show'} onPress={() => setSponsorBug({ adId: isBug ? null : ad.id })} />}
+              />
+            );
+          })}
+          {adsState.ads.every((ad) => ad.kind !== 'image') ? (
+            <Row icon="image-outline" colour="#8A8A93" title="No image ads yet" sub="Add an image above, then pick it as the corner logo" />
+          ) : null}
         </Group>
       </Sheet>
 

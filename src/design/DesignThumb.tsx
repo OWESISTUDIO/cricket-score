@@ -87,6 +87,32 @@ export function DesignThumb({ d, team }: { d: Design; team: string }) {
         </View>
       );
       break;
+    case 'psl':
+      art = (
+        <View>
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <View style={{ width: 7, height: 15, borderRadius: 2, backgroundColor: team, borderWidth: 1, borderColor: 'rgba(255,255,255,0.4)' }} />
+            <View style={{ flex: 1, height: 10, backgroundColor: team, borderRadius: 2, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 3, gap: 3 }}>
+              <View style={{ width: 10, height: 4, borderRadius: 1, backgroundColor: '#FFFFFF', opacity: 0.9 }} />
+              <View style={{ width: 12, height: 5, borderRadius: 1, backgroundColor: '#FFFFFF', marginLeft: 'auto' }} />
+            </View>
+            <View style={{ width: 24, height: 10, backgroundColor: p.bg, borderRadius: 2, padding: 2, gap: 1.5 }}>
+              <View style={{ height: 3, backgroundColor: p.panel }} />
+              <View style={{ flexDirection: 'row', gap: 1.5 }}>
+                <View style={{ width: 3.5, height: 3.5, borderRadius: 1, borderWidth: 1, borderColor: 'rgba(255,255,255,0.6)' }} />
+                <View style={{ width: 3.5, height: 3.5, borderRadius: 1, borderWidth: 1, borderColor: 'rgba(255,255,255,0.6)' }} />
+                <View style={{ width: 3.5, height: 3.5, borderRadius: 1, backgroundColor: p.wicket }} />
+              </View>
+            </View>
+            <View style={{ width: 7, height: 15, borderRadius: 2, backgroundColor: p.bg, borderWidth: 1, borderColor: 'rgba(255,255,255,0.4)' }} />
+          </View>
+          <View style={{ flexDirection: 'row', gap: 2, marginTop: 1.5, marginHorizontal: 9 }}>
+            <View style={{ flex: 1, height: 4.5, borderRadius: 2.5, backgroundColor: '#0A1230' }} />
+            <View style={{ flex: 1, height: 4.5, borderRadius: 2.5, backgroundColor: '#0A1230' }} />
+          </View>
+        </View>
+      );
+      break;
     case 'grand':
       art = (
         <View>

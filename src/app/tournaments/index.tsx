@@ -130,8 +130,32 @@ export default function Tournaments() {
         <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} onPress={goBack} style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}>
           <Ionicons name="arrow-back" size={24} color={c.text} />
         </Pressable>
-        <Text style={{ color: c.text, fontSize: 26, fontWeight: '800', letterSpacing: -0.4 }}>My Tournaments</Text>
+        <Text style={{ flex: 1, color: c.text, fontSize: 26, fontWeight: '800', letterSpacing: -0.4 }}>My Tournaments</Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Today — organizer dashboard"
+          onPress={() => router.push('/dashboard' as never)}
+          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#101B3A', borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 8, opacity: pressed ? 0.85 : 1 })}
+        >
+          <Ionicons name="today" size={15} color="#FFC93C" />
+          <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 12.5 }}>Today</Text>
+        </Pressable>
       </View>
+
+      {/* The public directory (item 82): other organizers' public tournaments. */}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Public tournament directory"
+        onPress={() => router.push('/directory' as never)}
+        style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderColor: c.line, backgroundColor: c.surface, borderRadius: radius.lg, paddingHorizontal: 14, paddingVertical: 11, marginBottom: space(3), opacity: pressed ? 0.85 : 1 })}
+      >
+        <Ionicons name="globe-outline" size={19} color="#B8860B" />
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontWeight: '800', fontSize: 14 }}>Public directory</Text>
+          <Text style={{ color: c.muted, fontSize: 12 }}>Tournaments from every organizer, their tables and live matches</Text>
+        </View>
+        <Ionicons name="chevron-forward" size={17} color={c.muted} />
+      </Pressable>
 
       {/* All four pills on one row, styled exactly like My Matches: spread across the
           full row width with even spacing, each pill white with its own soft-line

@@ -1,5 +1,5 @@
 import type { Chip, Moment, ScoreModel } from '@/design/scoreModel';
-import { readableOn } from '@/design/themes';
+import { readableOn, shadeHex } from '@/design/themes';
 
 /**
  * Draws the scoreboard into the video itself, so YouTube and Facebook viewers see exactly what
@@ -58,6 +58,12 @@ export function drawScore(ctx: CanvasRenderingContext2D, m: ScoreModel, logo?: C
   // The TV bug has its own construction (round badges, black centre block, orange line).
   if (m.layout === 'tvbug') {
     drawTvBug(ctx, m);
+    return;
+  }
+  // The PSL bar has its own construction too (logo blocks, team-colour main bar,
+  // gold batsmen strips, navy right block).
+  if (m.layout === 'psl') {
+    drawPsl(ctx, m);
     return;
   }
   const p = m.palette;
@@ -127,6 +133,23 @@ export function drawScore(ctx: CanvasRenderingContext2D, m: ScoreModel, logo?: C
   const overs = `${m.overs} OV · v ${m.opponent.toUpperCase()}`;
   ctx.fillText(overs, x, y0 + 72);
   x += Math.max(scoreW, ctx.measureText(overs).width) + 26;
+
+  // The in-bar flip: while a fresh FOUR / SIX / WICKET is on the model, the score
+  // zone itself becomes the event banner (the web studio only puts the event on
+  // the model inside its few-seconds window, like the RN bar's own timing).
+  if (m.event) {
+    const zx = x0 + teamW;
+    const zw = x - zx - 10;
+    ctx.fillStyle = m.event.colour;
+    ctx.fillRect(zx, y0, zw, barH);
+    ctx.fillStyle = readableOn(m.event.colour);
+    ctx.font = font(900, 44, true);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(m.event.label, zx + zw / 2, y0 + barH / 2 + 2);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+  }
 
   // Batters panel
   const bowlerW = 340;
@@ -299,18 +322,28 @@ function drawTvBug(ctx: CanvasRenderingContext2D, m: ScoreModel): void {
   });
 
   // Black centre block: team v team, the big score, the overs (no powerplay marker).
-  ctx.fillStyle = '#111318';
+  // While a fresh event is on the model the block itself flips to the event banner.
+  ctx.fillStyle = m.event ? m.event.colour : '#111318';
   ctx.fillRect(centreX, y0, centreW, barH);
-  ctx.fillStyle = '#B9BEC9';
-  ctx.font = font(800, 15);
-  ctx.textAlign = 'left';
-  ctx.fillText(`${m.team.short.toUpperCase()} v ${m.opponent.toUpperCase()}`, centreX + 16, y0 + 24);
-  ctx.fillStyle = '#FFFFFF';
-  ctx.font = font(900, 46);
-  ctx.fillText(m.score, centreX + 16, y0 + 62);
-  ctx.font = font(800, 22);
-  ctx.textAlign = 'right';
-  ctx.fillText(m.overs.split(' / ')[0] ?? m.overs, centreX + centreW - 16, y0 + 62);
+  if (m.event) {
+    ctx.fillStyle = readableOn(m.event.colour);
+    ctx.font = font(900, 52, true);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(m.event.label, centreX + centreW / 2, y0 + barH / 2 + 2);
+    ctx.textBaseline = 'alphabetic';
+  } else {
+    ctx.fillStyle = '#B9BEC9';
+    ctx.font = font(800, 15);
+    ctx.textAlign = 'left';
+    ctx.fillText(`${m.team.short.toUpperCase()} v ${m.opponent.toUpperCase()}`, centreX + 16, y0 + 24);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = font(900, 46);
+    ctx.fillText(m.score, centreX + 16, y0 + 62);
+    ctx.font = font(800, 22);
+    ctx.textAlign = 'right';
+    ctx.fillText(m.overs.split(' / ')[0] ?? m.overs, centreX + centreW - 16, y0 + 62);
+  }
 
   // Bowler + this over, right of the centre block.
   const bx = centreX + centreW + 18;
@@ -351,6 +384,233 @@ function drawTvBug(ctx: CanvasRenderingContext2D, m: ScoreModel): void {
   }
 }
 
+/**
+ * The PSL bar on canvas (best-effort mirror of the RN PslBar, v2 — FAISAL's
+ * HK v PZ photo): shield badges taller than the bar at both ends (the canvas
+ * mirror stands the short name on them; it has no logo pictures), a ROUNDED
+ * glossy bar in the batting team's colour — fixture at the left, the score
+ * huge in the centre, the overs and the filled circled P at the right end —
+ * the batsmen in DARK pills under the bar (PSL_PILL in ScoreBar.tsx), and the
+ * navy block with its slanted title tab, TARGET (or CRR) in gold, the bowler
+ * on a pill and THIS OVER as outlined boxes. While a fresh event is on the
+ * model the bar darkens and carries the word.
+ */
+function drawPsl(ctx: CanvasRenderingContext2D, m: ScoreModel): void {
+  const p = m.palette;
+  const x0 = 40;
+  const w = FRAME.w - 80;
+  const badgeW = 88;
+  const badgeUp = 14;
+  const badgeDown = 18;
+  const spacerW = 66;
+  const mainH = 64;
+  const pillH = 34;
+  const pillOverlap = 6;
+  const navW = 336;
+  const tabH = 24;
+  const row2H = 48;
+  const row3H = 27;
+  const navyH = tabH + row2H + row3H + 7;
+  const assemblyH = Math.max(mainH + pillH - pillOverlap, navyH);
+  const y0 = FRAME.h - 24 - (badgeUp + assemblyH);
+  const barTop = y0 + badgeUp;
+  const mainX = x0 + spacerW;
+  const navX = x0 + w - spacerW - navW;
+  const mainW = navX - mainX;
+  const teamInk = readableOn(m.team.colour);
+
+  // Main bar: the batting team's colour under a gloss gradient — darkened,
+  // with the event word on it, while a fresh event is on the model.
+  const grad = ctx.createLinearGradient(0, barTop, 0, barTop + mainH);
+  if (m.event) {
+    grad.addColorStop(0, shadeHex(m.team.colour, -0.18));
+    grad.addColorStop(0.55, shadeHex(m.team.colour, -0.3));
+    grad.addColorStop(1, shadeHex(m.team.colour, -0.36));
+  } else {
+    grad.addColorStop(0, shadeHex(m.team.colour, 0.13));
+    grad.addColorStop(0.55, m.team.colour);
+    grad.addColorStop(1, shadeHex(m.team.colour, -0.06));
+  }
+  rounded(ctx, mainX, barTop, mainW, mainH, 12);
+  ctx.fillStyle = grad;
+  ctx.fill();
+  if (m.event) {
+    ctx.fillStyle = m.event.label === 'WICKET' ? '#FF6B5B' : shadeHex(m.team.colour, 0.38);
+    ctx.font = font(900, 40, true);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(m.event.label, mainX + 30, barTop + mainH / 2 + 2);
+    ctx.textBaseline = 'alphabetic';
+  } else {
+    // The gloss sweep across the bar's face, clipped to its rounded shape.
+    ctx.save();
+    rounded(ctx, mainX, barTop, mainW, mainH, 12);
+    ctx.clip();
+    const sheen = ctx.createLinearGradient(mainX + mainW * 0.1, barTop + mainH, mainX + mainW * 0.42, barTop);
+    sheen.addColorStop(0, 'rgba(255,255,255,0)');
+    sheen.addColorStop(0.5, 'rgba(255,255,255,0.10)');
+    sheen.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = sheen;
+    ctx.fillRect(mainX, barTop, mainW, mainH);
+    ctx.restore();
+    ctx.fillStyle = teamInk;
+    ctx.textAlign = 'left';
+    ctx.font = font(800, 20);
+    const fixture = `${m.team.short} v ${m.opponent}`.toUpperCase();
+    ctx.fillText(fitText(ctx, fixture, mainW * 0.3), mainX + 30, barTop + 40);
+    ctx.font = font(900, 42);
+    ctx.textAlign = 'center';
+    ctx.fillText(m.score.replace('-', '–'), mainX + mainW / 2, barTop + 52);
+    ctx.font = font(800, 21);
+    ctx.textAlign = 'right';
+    ctx.fillText(m.overs.split(' / ')[0] ?? m.overs, mainX + mainW - 56, barTop + 52);
+    if (m.powerplay) {
+      const px = mainX + mainW - 28;
+      ctx.beginPath();
+      ctx.arc(px, barTop + mainH / 2, 13, 0, Math.PI * 2);
+      ctx.fillStyle = teamInk;
+      ctx.fill();
+      ctx.fillStyle = m.team.colour;
+      ctx.font = font(900, 15);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('P', px, barTop + mainH / 2 + 1);
+      ctx.textBaseline = 'alphabetic';
+    }
+  }
+
+  // Batsmen: two dark pills hanging under the bar.
+  const pillY = barTop + mainH - pillOverlap;
+  const pillW = (mainW - 8) / 2;
+  m.batters.slice(0, 2).forEach((b, i) => {
+    const px = mainX + i * (pillW + 8);
+    rounded(ctx, px, pillY, pillW, pillH, pillH / 2);
+    ctx.fillStyle = '#0A1230';
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+    ctx.stroke();
+    ctx.textBaseline = 'middle';
+    let tx = px + 14;
+    if (b.onStrike) {
+      ctx.save();
+      ctx.translate(tx + 2, pillY + pillH / 2);
+      ctx.rotate((24 * Math.PI) / 180);
+      ctx.fillStyle = '#FFC93C';
+      ctx.fillRect(-2, -8, 4, 16);
+      ctx.restore();
+      tx += 12;
+    }
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = font(800, 19, true);
+    ctx.textAlign = 'left';
+    ctx.fillText(fitText(ctx, b.name.toUpperCase(), pillW - 116), tx, pillY + pillH / 2 + 1);
+    ctx.textAlign = 'right';
+    ctx.font = font(700, 16);
+    ctx.fillStyle = 'rgba(255,255,255,0.62)';
+    ctx.fillText(String(b.balls), px + pillW - 14, pillY + pillH / 2 + 1);
+    const ballsW = ctx.measureText(String(b.balls)).width;
+    ctx.font = font(900, 21);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillText(String(b.runs), px + pillW - 22 - ballsW, pillY + pillH / 2 + 1);
+    ctx.textBaseline = 'alphabetic';
+  });
+
+  // Navy block: slanted title tab, TARGET (or CRR), the bowler on a pill,
+  // THIS OVER as outlined boxes.
+  rounded(ctx, navX, barTop, navW, navyH, 12);
+  ctx.fillStyle = p.bg;
+  ctx.fill();
+  ctx.fillStyle = p.bg;
+  ctx.fillRect(navX, barTop, 12, navyH);
+  ctx.beginPath();
+  ctx.moveTo(navX, barTop);
+  ctx.lineTo(navX + navW - 64, barTop);
+  ctx.lineTo(navX + navW - 88, barTop + tabH);
+  ctx.lineTo(navX, barTop + tabH);
+  ctx.closePath();
+  ctx.fillStyle = p.panel;
+  ctx.fill();
+  ctx.fillStyle = '#E8EEF9';
+  ctx.font = font(800, 14, true);
+  ctx.textAlign = 'left';
+  ctx.fillText(fitText(ctx, (m.title || 'LIVE MATCH').toUpperCase(), navW - 130), navX + 14, barTop + 17);
+  const chase = m.target != null && m.target > 0;
+  ctx.font = font(800, 13);
+  ctx.fillStyle = p.muted;
+  ctx.fillText(chase ? 'TARGET' : 'CRR', navX + 14, barTop + tabH + 17);
+  ctx.fillStyle = p.accent;
+  ctx.font = font(900, 26);
+  ctx.fillText(chase ? String(m.target) : (m.crr ?? '—'), navX + 14, barTop + tabH + 44);
+  const pillX = navX + 112;
+  const pillR = navX + navW - 30;
+  const pillCy = barTop + tabH + 24;
+  rounded(ctx, pillX, pillCy - 17, pillR - pillX, 34, 17);
+  ctx.fillStyle = 'rgba(3,8,24,0.55)';
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(pillX + 17, pillCy, 8, 0, Math.PI * 2);
+  ctx.fillStyle = '#F4F4F4';
+  ctx.fill();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = '#C8102E';
+  ctx.stroke();
+  const bowlerName = m.bowler ? m.bowler.name.toUpperCase() : m.opponent.toUpperCase();
+  const figures = m.bowler ? m.bowler.figures.replace(/[()]/g, '') : '';
+  ctx.fillStyle = p.text;
+  ctx.font = font(800, 17);
+  ctx.textAlign = 'right';
+  if (figures) ctx.fillText(figures, pillR - 10, pillCy + 6);
+  const figW = figures ? ctx.measureText(figures).width + 12 : 0;
+  ctx.textAlign = 'left';
+  ctx.fillText(fitText(ctx, bowlerName, pillR - pillX - 44 - figW), pillX + 32, pillCy + 6);
+  const row3Y = barTop + tabH + row2H;
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = font(800, 13);
+  ctx.fillText('THIS OVER', navX + 14, row3Y + 17);
+  const chips = m.chips.length > 8 ? m.chips.slice(-8) : m.chips;
+  const slots = Math.max(6, chips.length);
+  const boxS = chips.length > 6 ? 18 : 21;
+  let bx = navX + 100;
+  for (let i = 0; i < slots; i++) {
+    const c = chips[i];
+    rounded(ctx, bx, row3Y, boxS, boxS, 5);
+    if (c) {
+      ctx.fillStyle = c.kind === 'four' ? p.four : c.kind === 'six' ? p.six : c.kind === 'wicket' ? p.wicket : c.kind === 'extra' ? p.accent : 'rgba(255,255,255,0.15)';
+      ctx.fill();
+      ctx.fillStyle = c.kind === 'extra' ? readableOn(p.accent) : '#FFFFFF';
+      ctx.font = font(900, Math.round(boxS * 0.52));
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(c.label, bx + boxS / 2, row3Y + boxS / 2 + 1);
+      ctx.textBaseline = 'alphabetic';
+    } else {
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+      ctx.stroke();
+    }
+    bx += boxS + 5;
+  }
+
+  // Badges last, over the joints: shields in each side's own colour, taller
+  // than the whole assembly, the short name standing big on them.
+  const badge = (x: number, colour: string, ink: string, short: string) => {
+    rounded(ctx, x, y0, badgeW, assemblyH + badgeUp + badgeDown, 11);
+    ctx.fillStyle = colour;
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+    ctx.stroke();
+    ctx.fillStyle = ink;
+    ctx.font = font(900, 26, true);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(short.toUpperCase(), x + badgeW / 2, barTop + mainH / 2 + 1);
+    ctx.textBaseline = 'alphabetic';
+  };
+  badge(x0, m.team.colour, teamInk, m.team.short);
+  badge(x0 + w - badgeW, m.opponentColour, readableOn(m.opponentColour), m.opponent);
+}
 /**
  * Full-width sweep for FOUR / SIX / WICKET / FIFTY / HUNDRED. t runs 0 → 1 over its life: the
  * accent stripe and colour band sweep in from the left, hold with a light glint passing across,
