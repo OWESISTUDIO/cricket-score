@@ -298,6 +298,52 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     return byPath.map { (path, ranges) -> Pair(path, ranges.toList()) }
   }
 
+  /** Marker for "the recording for that moment cannot be read yet" — the scorer sees plain words, never this. */
+  private val replayNotReady = "replay-not-ready"
+
+  /**
+   * The pieces an extractor can actually read, waiting a little for any still
+   * being finished: a muxer can report a piece closed a breath before its file
+   * is a complete MP4, and a clean piece that never got frames stays an empty
+   * shell forever. Pieces that never become readable are dropped, so
+   * sourceParts falls back to the other recording for their spans.
+   */
+  private fun readablePieces(pieces: List<Triple<String, Long, Long>>, waitMs: Long): List<Triple<String, Long, Long>> {
+    val deadline = System.currentTimeMillis() + waitMs
+    val ready = ArrayList<Triple<String, Long, Long>>()
+    var pending = pieces
+    while (true) {
+      val still = ArrayList<Triple<String, Long, Long>>()
+      for (p in pending) {
+        if (Highlights.isReadable(p.first)) ready.add(p) else still.add(p)
+      }
+      if (still.isEmpty() || System.currentTimeMillis() >= deadline) return ready
+      pending = still
+      try {
+        Thread.sleep(150)
+      } catch (_: InterruptedException) {
+        return ready
+      }
+    }
+  }
+
+  /** What the scorer is told when a replay cannot be made: plain words for the
+   *  recording-not-ready cases (the raw one was "Failed to instantiate extractor."). */
+  private fun replayFailureMessage(e: Exception): String {
+    val raw = e.message ?: ""
+    val notReady = raw == replayNotReady ||
+      raw.contains("extractor", ignoreCase = true) ||
+      raw.contains("recording not found", ignoreCase = true) ||
+      raw.contains("no video", ignoreCase = true) ||
+      raw.contains("nothing in those moments", ignoreCase = true) ||
+      raw.contains("nothing recorded", ignoreCase = true)
+    return if (notReady) {
+      "The replay is not ready yet — give it a few seconds and tap Replay again."
+    } else {
+      raw.ifBlank { "The replay could not be made." }
+    }
+  }
+
   private fun cutAndPlay(seconds: Int, generation: Int) {
     try {
       val piece = lastPiece ?: throw IllegalStateException("no recording")
@@ -305,8 +351,14 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
       val start = end - seconds * 1000L
       // The clean pieces of the same span: the replay is cut from them wherever
       // they reach, so a moment an ad covered live replays as the action itself.
-      val parts = sourceParts(start, end, cleanRecorder.closedPieces(2500), listOfNotNull(previousPiece, piece))
-      if (parts.isEmpty()) throw IllegalStateException("nothing recorded for that moment")
+      // Both sets are first waited on and filtered to files an extractor can
+      // open (see readablePieces): an unreadable clean piece no longer kills
+      // the replay — its span falls back to the main piece, as designed — and
+      // an unfinished main piece gets a few seconds to become readable.
+      val mainPieces = readablePieces(listOfNotNull(previousPiece, piece), 2500)
+      val clean = readablePieces(cleanRecorder.closedPieces(2500), 1200)
+      val parts = sourceParts(start, end, clean, mainPieces)
+      if (parts.isEmpty()) throw IllegalStateException(replayNotReady)
       val out = java.io.File(context.cacheDir, "replay-${System.currentTimeMillis()}.mp4").absolutePath
       Highlights.makeMany(parts, out)
       main.post {
@@ -317,7 +369,7 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
       main.post {
         if (generation != replayGeneration) return@post
         replayBusy = false
-        onReplay(mapOf("state" to "failed", "message" to (e.message ?: "")))
+        onReplay(mapOf("state" to "failed", "message" to replayFailureMessage(e)))
       }
     }
   }
@@ -681,8 +733,21 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
                   fitAdVideo(player.videoWidth, player.videoHeight)
                   player.start()
                   // The ad's own sound goes into the stream (not the phone speaker, which stays
-                  // silent); a video-only ad simply has no sound, as before.
-                  if (fileAudio.start(path)) applyMic()
+                  // silent); a video-only ad simply has no sound, as before. An ad whose audio
+                  // track exists but cannot be decoded on this phone is NOT silent by nature:
+                  // the feed says so (onFailed), the mic is handed back, and the scorer is told
+                  // the ad is running without its sound — before this, that failure was
+                  // invisible and the stream just never got the sound (FAISAL, 2026-12-08).
+                  val audioStarted = fileAudio.start(path, onFailed = {
+                    main.post {
+                      if (player === adVideoPlayer) {
+                        fileAudio.stop()
+                        applyMic()
+                        onAdVideo(mapOf("state" to "noaudio", "message" to "The ad is playing without its sound — this phone could not read the ad's audio."))
+                      }
+                    }
+                  })
+                  if (audioStarted) applyMic()
                   onAdVideo(mapOf("state" to "playing"))
                 }
               }
@@ -1271,7 +1336,13 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
       playStreamClip("horn.wav")
     }
     val rotating = (m.optJSONArray("facts")?.length() ?: 0) > 1
-    if (!bowlerLive && !flipping && !laning && !rotating) return
+    if (!bowlerLive && !flipping && !laning && !rotating) {
+      // One last frame as the ticker stops: if a flip or a lane run just
+      // ended, this is the frame that hands the bar back to the app's own
+      // picture (repaint() draws the painter's bar only while a moment runs).
+      repaint()
+      return
+    }
     repaint()
     main.postDelayed(overlayTicker, if (flipping || laning) 50 else if (bowlerLive) 100 else 1000)
   }
@@ -1466,7 +1537,17 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
       val t = (now - laneStartedAt) / dur
       if (t < 1f) LaneFrame(kind, laneMain, laneName, t) else null
     }
-    back.paint(model, celebration, overlayBitmap, stinger, moment, showConnectionBreak, bowlerT, flipT, lane, bugBitmap, bugCorner)
+    // While a moment runs (the in-bar flip, the truck, the duck), the painter
+    // draws its OWN bar and drops the app's picture: the picture is a still —
+    // OverlayCapture renders its bar `still`, so the flip and the lane can
+    // never be inside it — while the painter mirrors the same designs with
+    // the flip and the lane drawn frame by frame. The moment the window ends,
+    // the ticker's last repaint hands the bar back to the app's picture.
+    // A graphic on air, a sponsor ad or a replay owns the frame instead: a
+    // moment never covers them (the graphic's picture IS the frame then).
+    val momentLive = (flipT >= 0f || lane != null) &&
+      graphicOnAir.isEmpty() && adVideoFilter == null && replayPlayer == null && !replayBusy
+    back.paint(model, celebration, if (momentLive) null else overlayBitmap, stinger, moment, showConnectionBreak, bowlerT, flipT, lane, bugBitmap, bugCorner)
     overlayFilter.setImage(back.bitmap)
     front = 1 - front
   }

@@ -17,6 +17,28 @@ object Highlights {
   /** segments: [startMs, endMs] from the start of the recording, in order. Returns the output path. */
   fun make(input: String, segments: List<Pair<Long, Long>>, output: String): String = makeMany(listOf(Pair(input, segments)), output)
 
+  /**
+   * True when [path] is a finished recording an extractor can actually read video
+   * from. A piece whose muxer is still writing — or never wrote, because its
+   * encoder got no frames — leaves a file that exists but has no readable MP4
+   * header, and opening it is what threw "Failed to instantiate extractor."
+   */
+  fun isReadable(path: String): Boolean {
+    val file = File(path)
+    if (!file.exists() || file.length() <= 0L) return false
+    val ex = MediaExtractor()
+    return try {
+      ex.setDataSource(path)
+      (0 until ex.trackCount).any {
+        (ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME) ?: "").startsWith("video/")
+      }
+    } catch (e: Exception) {
+      false
+    } finally {
+      ex.release()
+    }
+  }
+
   private fun integer(format: MediaFormat, key: String, fallback: Int = 0): Int =
     if (format.containsKey(key)) format.getInteger(key) else fallback
 
@@ -32,7 +54,11 @@ object Highlights {
    * one video. The tracks are set up from the first recording.
    */
   fun makeMany(parts: List<Pair<String, List<Pair<Long, Long>>>>, output: String): String {
-    val usable = parts.filter { File(it.first).exists() && it.second.isNotEmpty() }
+    // Only files an extractor can actually open: a piece that is still being
+    // finished (or never got frames) exists on disk but cannot be read, and one
+    // such file used to kill the whole cut with the extractor's raw error. Its
+    // moments are dropped; the rest of the cut still happens.
+    val usable = parts.filter { it.second.isNotEmpty() && isReadable(it.first) }
     require(usable.isNotEmpty()) { "recording not found" }
     val muxer = MediaMuxer(output, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
     var videoOut = -1
@@ -70,7 +96,13 @@ object Highlights {
       for ((input, segments) in usable) {
         val ex = MediaExtractor()
         try {
-          ex.setDataSource(input)
+          try {
+            ex.setDataSource(input)
+          } catch (e: Exception) {
+            // Passed the readiness check but still will not open (it changed
+            // underneath us): skip this file's moments, keep the rest.
+            continue
+          }
           val map = HashMap<Int, Int>()
           for (i in 0 until ex.trackCount) {
             val format = ex.getTrackFormat(i)

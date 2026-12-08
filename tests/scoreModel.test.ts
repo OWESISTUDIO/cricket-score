@@ -156,6 +156,17 @@ describe('broadcast strip and big moments', () => {
     });
     expect(momentFor(playLong([open, ball(1)]), P2)).toBeNull();
   });
+
+  it('every dismissal kind reaches the replay animation as its own how', async () => {
+    const { momentFor } = await import('../src/design/scoreModel');
+    // The native replay painter picks a wicket scene from this `how` alone
+    // (MomentTiming.kindOf): each kind must arrive spelled exactly as the
+    // engine names it, or that out would silently get the generic scene.
+    for (const kind of ['bowled', 'caught', 'lbw', 'runout', 'stumped', 'hitwicket'] as const) {
+      const wicket = kind === 'caught' ? { kind, out: 'A1', fielder: 'B3' } : { kind, out: 'A1' };
+      expect(momentFor(playLong([open, ball(0, { wicket })]), P2)).toMatchObject({ label: 'WICKET', how: kind });
+    }
+  });
 });
 
 describe('the three broadcast designs (2026-12-07)', () => {

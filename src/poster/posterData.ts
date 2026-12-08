@@ -357,14 +357,23 @@ export interface MonthlyFixturesPage {
 }
 
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const FIXTURES_PER_POSTER = 12;
+/**
+ * Fixtures per poster page: a fixture line is two text rows (teams, then
+ * date + label) at ~53pt, and the poster's header, notes and footer leave
+ * ~390pt for the card — 6 lines is the most a page holds even with a
+ * two-line title and both notes shown. 12 used to be the page size, and a
+ * full 12-line page ran ~110pt past the poster's 640pt bottom, cutting the
+ * last fixtures (and the footer) off — the same overflow as the team sheet.
+ * A dense month simply gets more pages now, never smaller text.
+ */
+const FIXTURES_PER_POSTER = 6;
 
 /**
  * The whole month's fixtures as one or more posters (item 59 — FAISAL asked
  * for the month, not the week). A fixture's date is its linked match's
  * scheduled day when one was set, else the day the match was created; a
  * fixture with no linked match has no date and is counted, not placed.
- * Dense months paginate at 12 lines a poster rather than shrinking the
+ * Dense months paginate at 6 lines a poster rather than shrinking the
  * text. With no tournament, every match on the phone is in scope.
  */
 export function monthlyFixturesPages(t: Tournament | null, matches: readonly StoredMatch[], now = new Date()): MonthlyFixturesPage[] {

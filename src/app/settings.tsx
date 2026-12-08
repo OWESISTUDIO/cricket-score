@@ -24,7 +24,7 @@ import { Screen } from '@/ui/kit';
 import { Choices, Toggle } from '@/ui/SettingsKit';
 import { usePro } from '@/pro/license';
 import { Text } from '@/ui/Text';
-import { radius, space, setThemePref, useColors, useIsDark, useThemePref, type ThemeMode } from '@/ui/tokens';
+import { radius, space, useColors } from '@/ui/tokens';
 
 const BLUE = '#1A6FD1';
 const GREEN = '#1E9E5A';
@@ -120,8 +120,6 @@ function Row({
 export default function Settings() {
   const pro = usePro();
   const c = useColors();
-  const dark = useIsDark();
-  const theme = useThemePref();
   const voice = useVoicePrefs();
   const [plan, setPlan] = useState<LivePlan | null>(null);
   const [backupNote, setBackupNote] = useState<string | null>(null);
@@ -255,7 +253,7 @@ export default function Settings() {
           page background is short and low (480–560) so the photo stays sharp and no milky
           veil sits over the content. Groups below the photo sit on the page background. */}
       <View style={{ position: 'relative', marginHorizontal: -space(5), paddingHorizontal: space(5), paddingTop: space(1), paddingBottom: space(4) }}>
-        <Image source={STADIUM} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 560, opacity: dark ? 0.22 : 1 }} contentFit="cover" />
+        <Image source={STADIUM} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 560 }} contentFit="cover" />
         <LinearGradient colors={['transparent', c.bg]} style={{ position: 'absolute', top: 480, left: 0, right: 0, height: 80 }} />
         <View>
           <Group title="Pro">
@@ -271,23 +269,6 @@ export default function Settings() {
               sub={role === 'viewer' ? 'Just Watching — live matches and your team' : 'Match Organizer — the full app'}
               value={role === 'viewer' ? 'Just Watching' : 'Organizer'}
               onPress={() => router.push('/role' as never)}
-            />
-          </Group>
-
-          <Group title="Appearance">
-            <Row
-              first
-              icon="moon-outline"
-              colour={PURPLE}
-              title="Theme"
-              right={
-                <Choices<ThemeMode>
-                  compact
-                  value={theme}
-                  options={[['light', 'Light'], ['dark', 'Dark'], ['system', 'Auto']]}
-                  onChange={setThemePref}
-                />
-              }
             />
           </Group>
 

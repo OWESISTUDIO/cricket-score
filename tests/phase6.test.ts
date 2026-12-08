@@ -121,14 +121,18 @@ describe('monthly fixtures poster (item 59)', () => {
       createdAt,
       ...(scheduledDay != null ? { scheduledDay } : {}),
     }) as unknown as StoredMatch;
-  it('paginates a dense month at 12 a page and counts unlinked fixtures', () => {
+  it('paginates a dense month at 6 a page and counts unlinked fixtures', () => {
     const linked = t.fixtures.map((f, i) => ({ ...f, matchId: `fm${String(i)}` }));
-    const big: Tournament = { ...t, fixtures: [...linked, ...rr(teams), ...rr(teams), ...rr(teams), ...rr(teams)] };
-    const matches = big.fixtures.slice(0, 6).map((f, i) => stored(f.matchId!, new Date(2026, 11, 2 + i).getTime()));
+    const extra = rr(teams)
+      .slice(0, 2)
+      .map((f, i) => ({ ...f, matchId: `fx${String(i)}` }));
+    const big: Tournament = { ...t, fixtures: [...linked, ...extra, ...rr(teams), ...rr(teams), ...rr(teams), ...rr(teams)] };
+    const matches = [...linked, ...extra].map((f, i) => stored(f.matchId!, new Date(2026, 11, 2 + i).getTime()));
     const pages = monthlyFixturesPages(big, matches, now);
-    // Only the 6 linked fixtures have dates; the other 24 are unlinked.
-    expect(pages).toHaveLength(1);
+    // 8 dated fixtures over 6-a-page → 2 pages; the other 24 are unlinked.
+    expect(pages).toHaveLength(2);
     expect(pages[0]!.lines).toHaveLength(6);
+    expect(pages[1]!.lines).toHaveLength(2);
     expect(pages[0]!.undated).toBe(24);
     expect(pages[0]!.monthText).toBe('December 2026');
   });

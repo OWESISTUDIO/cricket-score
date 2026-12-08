@@ -18,23 +18,29 @@ export function pollOverlayVisible(poll: PollSnapshot | null, now: number): bool
 }
 
 /**
- * The compact poll card for the stream picture, in the broadcast graphics' own
- * language (Graphics.tsx Panel: dark navy glass, gold kicker, white ink). It is
- * rendered by OverlayCapture into the same PNG the native stream lays over the
- * camera, so phones streaming to YouTube/Facebook show exactly this — the native
- * ScorePainter fallback does not draw it (it only paints the score bar when the
- * PNG path fails).
+ * The compact poll card for the stream picture, in the broadcast graphics' new
+ * language (FAISAL, 2026-12-08: no dark graphics left): a white body under a
+ * navy band with a gold kicker, navy ink, the results pinned to the light
+ * palette so a dark-mode phone cannot wash them out. It is rendered by
+ * OverlayCapture into the same PNG the native stream lays over the camera, so
+ * phones streaming to YouTube/Facebook show exactly this — the native
+ * ScorePainter fallback does not draw it (it only paints the score bar when
+ * the PNG path fails).
  */
 export function PollOverlayCard({ poll }: { poll: PollSnapshot }) {
   return (
-    <View style={{ width: 470, backgroundColor: 'rgba(11,18,38,0.95)', borderRadius: 18, overflow: 'hidden', borderTopWidth: 6, borderTopColor: '#FFC93C', paddingHorizontal: 20, paddingTop: 12, paddingBottom: 14 }}>
-      <Text style={{ color: '#FFC93C', fontWeight: '800', fontSize: 12, letterSpacing: 2 }}>
-        {poll.status === 'open' ? 'LIVE POLL' : 'POLL RESULT'}
-      </Text>
-      <Text style={{ color: '#FFFFFF', fontWeight: '900', fontSize: 22, marginTop: 2, marginBottom: 10 }} numberOfLines={2}>
-        {poll.question}
-      </Text>
-      <PollResults poll={poll} dark />
+    <View style={{ width: 1150, backgroundColor: '#FFFFFF', borderRadius: 20, overflow: 'hidden', shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 8 }}>
+      <View style={{ backgroundColor: '#101B3A', paddingHorizontal: 30, paddingTop: 14, paddingBottom: 12 }}>
+        <Text style={{ color: '#FFC93C', fontWeight: '800', fontSize: 17, letterSpacing: 2 }}>
+          {poll.status === 'open' ? 'LIVE POLL' : 'POLL RESULT'}
+        </Text>
+      </View>
+      <View style={{ paddingHorizontal: 30, paddingTop: 16, paddingBottom: 20 }}>
+        <Text style={{ color: '#101B3A', fontWeight: '900', fontSize: 34, marginBottom: 14 }} numberOfLines={2}>
+          {poll.question}
+        </Text>
+        <PollResults poll={poll} onLight big />
+      </View>
     </View>
   );
 }

@@ -48,14 +48,16 @@ export function SilverCap() {
   return <LinearGradient colors={[...SILVER_BAND]} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={{ height: 6 }} />;
 }
 
-/** A silver band of the panel — the summary's header and the cards' footer strips. */
-export function SilverBand({ children, center = false }: { children: ReactNode; center?: boolean }) {
+/** A silver band of the panel — the summary's header and the cards' footer strips.
+ * `big` is the stream-graphic size (item 11): the same band with the padding the
+ * profile-scale cards use; the app screens keep the base padding. */
+export function SilverBand({ children, center = false, big = false }: { children: ReactNode; center?: boolean; big?: boolean }) {
   return (
     <LinearGradient
       colors={[...SILVER_BAND]}
       start={{ x: 0, y: 0 }}
       end={{ x: 0, y: 1 }}
-      style={{ flexDirection: 'row', alignItems: 'center', justifyContent: center ? 'center' : 'flex-start', paddingHorizontal: 14, paddingVertical: 9 }}
+      style={{ flexDirection: 'row', alignItems: 'center', justifyContent: center ? 'center' : 'flex-start', paddingHorizontal: big ? 24 : 14, paddingVertical: big ? 13 : 9 }}
     >
       {children}
     </LinearGradient>

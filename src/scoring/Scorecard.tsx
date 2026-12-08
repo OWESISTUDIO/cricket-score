@@ -29,6 +29,7 @@ export function InningsCard({
   colour,
   colours,
   part = 'all',
+  big = false,
 }: {
   state: MatchState;
   inn: InningsState;
@@ -36,6 +37,15 @@ export function InningsCard({
   colours?: [string, string];
   part?: 'all' | 'batting' | 'bowling';
   animate?: boolean;
+  /**
+   * The stream-graphic size (item 11): the card drawn at the Batsman Profile's
+   * natural width with type and rows scaled to match, so the stream fit fills
+   * the frame the way the profile does. The batting rows go one-line compact
+   * (name and dismissal side by side) — eleven two-line rows cannot fit a 16:9
+   * frame at this scale. App screens and the WhatsApp pictures keep the base
+   * size and the two-line rows.
+   */
+  big?: boolean;
 }) {
   const c = useColors();
   const names = new Map(state.setup.teams.flatMap((t) => t.players.map((p) => [p.id, p.name] as const)));
@@ -50,15 +60,15 @@ export function InningsCard({
   const chase = state.innings[1]?.batting === inn.batting ? state.target : null;
   const title = `${state.setup.title.toUpperCase()}${inn.superOver ? ' · SUPER OVER' : ''}`;
 
-  const head: TextStyle = { ...cond, color: PLAIN.muted, fontSize: 11, fontWeight: '800', letterSpacing: 1 };
+  const head: TextStyle = { ...cond, color: PLAIN.muted, fontSize: big ? 17 : 11, fontWeight: '800', letterSpacing: 1 };
 
   return (
     <View style={{ marginBottom: space(4) }}>
       {part !== 'bowling' ? (
-        <TvPanel team={batTeam} colour={batColour}>
-          <SubBand colour={batColour} title={title}>
-            <Text style={[colHead(batColour, 42)]}>RUNS</Text>
-            <Text style={[colHead(batColour, 42)]}>BALLS</Text>
+        <TvPanel team={batTeam} colour={batColour} big={big}>
+          <SubBand colour={batColour} title={title} big={big}>
+            <Text style={[colHead(batColour, big ? 88 : 42, big)]}>RUNS</Text>
+            <Text style={[colHead(batColour, big ? 88 : 42, big)]}>BALLS</Text>
           </SubBand>
           {inn.batters.map((b, idx) => {
             const notOut = !b.out;
@@ -71,28 +81,57 @@ export function InningsCard({
                   flexDirection: 'row',
                   alignItems: 'center',
                   backgroundColor: bg,
-                  paddingHorizontal: 12,
-                  paddingVertical: 6,
+                  paddingHorizontal: big ? 22 : 12,
+                  paddingVertical: big ? 6 : 6,
                   borderBottomWidth: StyleSheet.hairlineWidth,
                   borderBottomColor: notOut ? 'rgba(255,255,255,0.25)' : PLAIN.line,
                 }}
               >
-                <View style={{ flex: 1, paddingRight: 8 }}>
-                  <Text style={[cond, { color: ink, fontWeight: '900', fontSize: 14.5, letterSpacing: 0.4 }]} numberOfLines={1}>
-                    {name(b.player).toUpperCase()}
-                    {notOut && b.player === inn.striker ? ' *' : ''}
-                  </Text>
-                  <Text style={{ color: ink, opacity: notOut ? 1 : 0.72, fontSize: notOut ? 11.5 : 11, fontWeight: notOut ? '800' : '500', letterSpacing: notOut ? 1.8 : 0 }} numberOfLines={1}>
-                    {notOut ? 'NOT OUT' : dismissalText(b.out!, name)}
-                  </Text>
-                </View>
-                <Text style={[cond, TABULAR, { width: 42, textAlign: 'right', color: ink, fontWeight: '900', fontSize: 16.5 }]}>{b.runs}</Text>
-                <Text style={[cond, TABULAR, { width: 42, textAlign: 'right', color: ink, fontWeight: '700', fontSize: 13.5, opacity: 0.9 }]}>{b.balls}</Text>
+                {big ? (
+                  // One line at stream size: name first (never cut), the dismissal
+                  // after it on the same line — the only way eleven batters fit
+                  // the frame at profile scale.
+                  <View style={{ flex: 1, paddingRight: 10, flexDirection: 'row', alignItems: 'baseline', gap: 12 }}>
+                    <Text style={[cond, { color: ink, fontWeight: '900', fontSize: 21, letterSpacing: 0.4 }]} numberOfLines={1}>
+                      {name(b.player).toUpperCase()}
+                      {notOut && b.player === inn.striker ? ' *' : ''}
+                    </Text>
+                    <Text style={{ flex: 1, color: ink, opacity: notOut ? 1 : 0.66, fontSize: 16, fontWeight: notOut ? '800' : '500', letterSpacing: notOut ? 1.8 : 0 }} numberOfLines={1}>
+                      {notOut ? 'NOT OUT' : dismissalText(b.out!, name)}
+                    </Text>
+                  </View>
+                ) : (
+                  <View style={{ flex: 1, paddingRight: 8 }}>
+                    <Text style={[cond, { color: ink, fontWeight: '900', fontSize: 14.5, letterSpacing: 0.4 }]} numberOfLines={1}>
+                      {name(b.player).toUpperCase()}
+                      {notOut && b.player === inn.striker ? ' *' : ''}
+                    </Text>
+                    <Text style={{ color: ink, opacity: notOut ? 1 : 0.72, fontSize: notOut ? 11.5 : 11, fontWeight: notOut ? '800' : '500', letterSpacing: notOut ? 1.8 : 0 }} numberOfLines={1}>
+                      {notOut ? 'NOT OUT' : dismissalText(b.out!, name)}
+                    </Text>
+                  </View>
+                )}
+                <Text style={[cond, TABULAR, { width: big ? 88 : 42, textAlign: 'right', color: ink, fontWeight: '900', fontSize: big ? 25 : 16.5 }]}>{b.runs}</Text>
+                <Text style={[cond, TABULAR, { width: big ? 88 : 42, textAlign: 'right', color: ink, fontWeight: '700', fontSize: big ? 19 : 13.5, opacity: 0.9 }]}>{b.balls}</Text>
               </View>
             );
           })}
-          {inn.order.length > 0 && waiting.length > 0
-            ? [
+          {inn.order.length > 0 && waiting.length > 0 ? (
+            big ? (
+              // At stream size the waiting names run as one wrapped block under
+              // their head — a row each would push the card past the frame.
+              <View style={{ backgroundColor: '#E8EDF3', paddingHorizontal: 22, paddingTop: 10, paddingBottom: 12 }}>
+                <Text style={[cond, { color: PLAIN.muted, fontWeight: '800', fontSize: 15, letterSpacing: 1.8, marginBottom: 5 }]}>YET TO BAT</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 26, rowGap: 3 }}>
+                  {waiting.map((id) => (
+                    <Text key={id} style={[cond, { color: PLAIN.ink, opacity: 0.85, fontWeight: '700', fontSize: 18, letterSpacing: 0.4 }]}>
+                      {name(id).toUpperCase()}
+                    </Text>
+                  ))}
+                </View>
+              </View>
+            ) : (
+              [
                 <View key="ytb-head" style={{ backgroundColor: '#E8EDF3', paddingHorizontal: 12, paddingTop: 7, paddingBottom: 1 }}>
                   <Text style={[cond, { color: PLAIN.muted, fontWeight: '800', fontSize: 10, letterSpacing: 1.8 }]}>YET TO BAT</Text>
                 </View>,
@@ -104,16 +143,17 @@ export function InningsCard({
                   </View>
                 )),
               ]
-            : null}
-          <TotalsFooter inn={inn} extras={extras} bpo={bpo} />
+            )
+          ) : null}
+          <TotalsFooter inn={inn} extras={extras} bpo={bpo} big={big} />
         </TvPanel>
       ) : null}
 
       {chase !== null && part !== 'bowling' ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: space(3), paddingHorizontal: 12, paddingVertical: 8, backgroundColor: PLAIN.shade, borderRadius: radius.md }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: big ? 16 : 10, marginTop: space(3), paddingHorizontal: big ? 22 : 12, paddingVertical: big ? 12 : 8, backgroundColor: PLAIN.shade, borderRadius: radius.md }}>
           <Text style={[head, { color: PLAIN.ink }]}>TARGET {chase}</Text>
           {!state.result ? (
-            <Text style={{ color: PLAIN.muted, flex: 1, fontSize: 12 }}>
+            <Text style={{ color: PLAIN.muted, flex: 1, fontSize: big ? 19 : 12 }}>
               {Math.max(0, chase - inn.runs)} needed from {Math.max(0, state.setup.overs * bpo - inn.legalBalls)} balls
             </Text>
           ) : null}
@@ -122,11 +162,11 @@ export function InningsCard({
 
       {part !== 'bowling' && inn.fallOfWickets.length ? (
         <View style={{ marginTop: space(3), paddingHorizontal: 4 }}>
-          <Text style={[head, { marginBottom: 6 }]}>FALL OF WICKETS</Text>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+          <Text style={[head, { marginBottom: big ? 8 : 6 }]}>FALL OF WICKETS</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: big ? 10 : 6 }}>
             {inn.fallOfWickets.map((f) => (
-              <View key={f.wicket} style={{ backgroundColor: PLAIN.shade, borderWidth: 1, borderColor: PLAIN.line, borderRadius: radius.sm, paddingHorizontal: 8, paddingVertical: 4 }}>
-                <Text style={[cond, TABULAR, { color: PLAIN.ink, fontSize: 12, fontWeight: '900' }]}>
+              <View key={f.wicket} style={{ backgroundColor: PLAIN.shade, borderWidth: 1, borderColor: PLAIN.line, borderRadius: big ? radius.md : radius.sm, paddingHorizontal: big ? 14 : 8, paddingVertical: big ? 7 : 4 }}>
+                <Text style={[cond, TABULAR, { color: PLAIN.ink, fontSize: big ? 19 : 12, fontWeight: '900' }]}>
                   {f.wicket}-{f.runs}
                   <Text style={{ color: PLAIN.muted, fontWeight: '500' }}>
                     {' '}
@@ -140,10 +180,10 @@ export function InningsCard({
       ) : null}
 
       {part !== 'batting' && inn.bowlers.length ? (
-        <TvPanel team={bowlTeam} colour={bowlColour}>
-          <SubBand colour={bowlColour} title={title}>
+        <TvPanel team={bowlTeam} colour={bowlColour} big={big}>
+          <SubBand colour={bowlColour} title={title} big={big}>
             {(['O', 'M', 'R', 'W', 'ECON'] as const).map((h) => (
-              <Text key={h} style={[colHead(bowlColour, h === 'ECON' ? 46 : 32)]}>
+              <Text key={h} style={[colHead(bowlColour, h === 'ECON' ? (big ? 96 : 46) : big ? 68 : 32, big)]}>
                 {h}
               </Text>
             ))}
@@ -151,7 +191,7 @@ export function InningsCard({
           {inn.bowlers.map((b, idx) => {
             const bg = idx % 2 === 0 ? '#FFFFFF' : '#F1F4F8';
             const ink = PLAIN.ink;
-            const num: TextStyle = { ...cond, ...TABULAR, textAlign: 'right', color: ink, fontWeight: '600', fontSize: 13.5, opacity: 0.9 };
+            const num: TextStyle = { ...cond, ...TABULAR, textAlign: 'right', color: ink, fontWeight: '600', fontSize: big ? 20 : 13.5, opacity: 0.9 };
             return (
               <View
                 key={b.player}
@@ -159,24 +199,24 @@ export function InningsCard({
                   flexDirection: 'row',
                   alignItems: 'center',
                   backgroundColor: bg,
-                  paddingHorizontal: 12,
-                  paddingVertical: 6,
+                  paddingHorizontal: big ? 22 : 12,
+                  paddingVertical: big ? 8 : 6,
                   borderBottomWidth: StyleSheet.hairlineWidth,
                   borderBottomColor: PLAIN.line,
                 }}
               >
-                <Text style={[cond, { flex: 1, paddingRight: 8, color: ink, fontWeight: '800', fontSize: 14.5, letterSpacing: 0.4 }]} numberOfLines={1}>
+                <Text style={[cond, { flex: 1, paddingRight: 8, color: ink, fontWeight: '800', fontSize: big ? 22 : 14.5, letterSpacing: 0.4 }]} numberOfLines={1}>
                   {name(b.player).toUpperCase()}
                 </Text>
-                <Text style={[num, { width: 32 }]}>{oversText(b.balls, bpo)}</Text>
-                <Text style={[num, { width: 32 }]}>{b.maidens}</Text>
-                <Text style={[num, { width: 32 }]}>{b.runs}</Text>
-                <Text style={[cond, TABULAR, { width: 32, textAlign: 'right', color: ink, fontWeight: '900', fontSize: 16.5 }]}>{b.wickets}</Text>
-                <Text style={[num, { width: 46 }]}>{economy(b.runs, b.balls, bpo)}</Text>
+                <Text style={[num, { width: big ? 68 : 32 }]}>{oversText(b.balls, bpo)}</Text>
+                <Text style={[num, { width: big ? 68 : 32 }]}>{b.maidens}</Text>
+                <Text style={[num, { width: big ? 68 : 32 }]}>{b.runs}</Text>
+                <Text style={[cond, TABULAR, { width: big ? 68 : 32, textAlign: 'right', color: ink, fontWeight: '900', fontSize: big ? 26 : 16.5 }]}>{b.wickets}</Text>
+                <Text style={[num, { width: big ? 96 : 46 }]}>{economy(b.runs, b.balls, bpo)}</Text>
               </View>
             );
           })}
-          <TotalsFooter inn={inn} extras={extras} bpo={bpo} />
+          <TotalsFooter inn={inn} extras={extras} bpo={bpo} big={big} />
         </TvPanel>
       ) : null}
     </View>
@@ -184,21 +224,29 @@ export function InningsCard({
 }
 
 /** The framed panel with its colour header band and the badge disc overlapping the corner. */
-function TvPanel({ team, colour, children }: { team: TeamSetup; colour: string; children: ReactNode }) {
+function TvPanel({ team, colour, children, big = false }: { team: TeamSetup; colour: string; children: ReactNode; big?: boolean }) {
   const headBg = shadeHex(colour, -0.15);
   return (
-    <View style={{ position: 'relative', marginTop: 18 }}>
+    <View style={{ position: 'relative', marginTop: big ? 30 : 18 }}>
       <ChromePanel>
         <SilverCap />
-        <View style={{ backgroundColor: headBg, paddingLeft: 94, paddingRight: 14, paddingVertical: 10 }}>
-          <Text style={[cond, { color: readableOn(headBg), fontWeight: '900', fontSize: 20, letterSpacing: 0.3 }]} numberOfLines={1}>
+        <View style={{ backgroundColor: headBg, paddingLeft: big ? 176 : 94, paddingRight: big ? 24 : 14, paddingVertical: big ? 14 : 10 }}>
+          <Text style={[cond, { color: readableOn(headBg), fontWeight: '900', fontSize: big ? 33 : 20, letterSpacing: 0.3 }]} numberOfLines={1}>
             {team.name.toUpperCase()}
           </Text>
         </View>
         {children}
       </ChromePanel>
-      <View style={{ position: 'absolute', top: -18, left: 12 }}>
-        <TeamLogoDisc team={team} colour={colour} size={64} />
+      {/* The badge disc must sit ON the panel, overlapping its top-left corner.
+          On Android, z-order between siblings is decided by elevation, not by
+          document order: ChromePanel carries elevation 12, so a plain wrapper
+          here leaves the disc painted UNDER the panel — only the 18 units
+          above the panel's edge showed, a clipped sliver (FAISAL's phone
+          screenshots, 2026-12-08). Web follows document order, which is why
+          the isolated demos looked right. The wrapper therefore out-elevates
+          the panel (and says so with zIndex for the platforms that read it). */}
+      <View style={{ position: 'absolute', top: big ? -30 : -18, left: big ? 22 : 12, zIndex: 2, elevation: 16 }}>
+        <TeamLogoDisc team={team} colour={colour} size={big ? 124 : 64} />
       </View>
     </View>
   );
@@ -207,20 +255,20 @@ function TvPanel({ team, colour, children }: { team: TeamSetup; colour: string; 
 /** The strip under the header: white like the body, the match title and the table's
  * column heads in dark ink, closed by a rule in the team's colour — the colour as an
  * accent line, not a fill. */
-function SubBand({ colour, title, children }: { colour: string; title: string; children: ReactNode }) {
+function SubBand({ colour, title, children, big = false }: { colour: string; title: string; children: ReactNode; big?: boolean }) {
   return (
     <View
       style={{
         flexDirection: 'row',
         alignItems: 'center',
         backgroundColor: '#FFFFFF',
-        paddingHorizontal: 12,
-        paddingVertical: 5,
-        borderBottomWidth: 2.5,
+        paddingHorizontal: big ? 22 : 12,
+        paddingVertical: big ? 9 : 5,
+        borderBottomWidth: big ? 3.5 : 2.5,
         borderBottomColor: colour,
       }}
     >
-      <Text style={[cond, { flex: 1, paddingRight: 8, color: PLAIN.muted, fontWeight: '700', fontSize: 11, letterSpacing: 1.2 }]} numberOfLines={1}>
+      <Text style={[cond, { flex: 1, paddingRight: 8, color: PLAIN.muted, fontWeight: '700', fontSize: big ? 18 : 11, letterSpacing: 1.2 }]} numberOfLines={1}>
         {title}
       </Text>
       {children}
@@ -228,41 +276,41 @@ function SubBand({ colour, title, children }: { colour: string; title: string; c
   );
 }
 
-const colHead = (_colour: string, width: number): TextStyle => ({
+const colHead = (_colour: string, width: number, big = false): TextStyle => ({
   ...cond,
   width,
   textAlign: 'right',
   color: PLAIN.muted,
   fontWeight: '800',
-  fontSize: 10.5,
+  fontSize: big ? 17 : 10.5,
   letterSpacing: 1,
 });
 
 /** The silver footer of the TV card: EXTRAS (with the breakdown) · OVERS · TOTAL, in three cells split by hairlines. */
-function TotalsFooter({ inn, extras, bpo }: { inn: InningsState; extras: number; bpo: number }) {
-  const label: TextStyle = { ...cond, color: SILVER_INK, opacity: 0.65, fontWeight: '800', fontSize: 10.5, letterSpacing: 1.2 };
-  const value: TextStyle = { ...cond, ...TABULAR, color: SILVER_INK, fontWeight: '900', fontSize: 16 };
-  const rule = <View style={{ width: StyleSheet.hairlineWidth, alignSelf: 'stretch', backgroundColor: SILVER_INK, opacity: 0.18, marginHorizontal: 13 }} />;
+function TotalsFooter({ inn, extras, bpo, big = false }: { inn: InningsState; extras: number; bpo: number; big?: boolean }) {
+  const label: TextStyle = { ...cond, color: SILVER_INK, opacity: 0.65, fontWeight: '800', fontSize: big ? 16 : 10.5, letterSpacing: 1.2 };
+  const value: TextStyle = { ...cond, ...TABULAR, color: SILVER_INK, fontWeight: '900', fontSize: big ? 26 : 16 };
+  const rule = <View style={{ width: StyleSheet.hairlineWidth, alignSelf: 'stretch', backgroundColor: SILVER_INK, opacity: 0.18, marginHorizontal: big ? 20 : 13 }} />;
   return (
-    <SilverBand>
+    <SilverBand big={big}>
       <View style={{ flex: 1 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 7 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: big ? 10 : 7 }}>
           <Text style={label}>EXTRAS</Text>
           <Text style={value}>{extras}</Text>
         </View>
-        <Text style={{ color: SILVER_INK, opacity: 0.6, fontSize: 9.5 }}>
+        <Text style={{ color: SILVER_INK, opacity: 0.6, fontSize: big ? 14 : 9.5 }}>
           wd{inn.extras.wide} nb{inn.extras.noball} b{inn.extras.bye} lb{inn.extras.legbye}
         </Text>
       </View>
       {rule}
-      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 7 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: big ? 10 : 7 }}>
         <Text style={label}>OVERS</Text>
         <Text style={value}>{oversText(inn.legalBalls, bpo)}</Text>
       </View>
       {rule}
-      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'baseline', gap: 7, justifyContent: 'flex-end' }}>
+      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'baseline', gap: big ? 10 : 7, justifyContent: 'flex-end' }}>
         <Text style={label}>TOTAL</Text>
-        <Text style={[value, { fontSize: 22 }]}>
+        <Text style={[value, { fontSize: big ? 36 : 22 }]}>
           {inn.runs}/{inn.wickets}
         </Text>
       </View>

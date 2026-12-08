@@ -3,9 +3,10 @@ import { ActivityIndicator, Modal, View } from 'react-native';
 import { connectFacebook, connectYouTube, disconnectFacebook, disconnectYouTube, facebookSaved, youTubeAccount } from '@/accounts/auth';
 import { accountText, AccountError } from '@/accounts/errors';
 import { isFbTargetExpired, type FbTarget } from '@/accounts/facebookApi';
-import { loadPlan, savePlan, type LivePlan } from '@/accounts/plan';
+import { loadPlan, type LivePlan } from '@/accounts/plan';
+import { saveLiveSetup } from '@/accounts/saveSetup';
 import { LiveSetup } from '@/camera/LiveSetup';
-import { loadStreamKeys, saveStreamKeys, type StreamKeys } from '@/store/streamKeys';
+import { loadStreamKeys, type StreamKeys } from '@/store/streamKeys';
 import { Group, Row, RowButton } from '@/ui/SettingsKit';
 import { Text } from '@/ui/Text';
 import { space, useColors } from '@/ui/tokens';
@@ -93,11 +94,11 @@ export function AccountsGroup() {
             title=""
             onClose={() => setEdit(false)}
             onSave={async (k, pl) => {
-              await saveStreamKeys(k);
-              await savePlan(pl);
+              const { keysWarning } = await saveLiveSetup(k, pl);
               setKeys(k);
               setPlan(pl);
               setEdit(false);
+              if (keysWarning) setNote(keysWarning);
               void youTubeAccount().then(setYt);
               void facebookSaved().then(setFb);
             }}

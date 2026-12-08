@@ -25,6 +25,10 @@ export interface PlayerStats {
   fours: number;
   sixes: number;
   outs: number;
+  /** Innings of 100+ and of 50–99, counted per innings row (the "100/50" line
+   * on a batsman profile). A hundred is never also counted as a fifty. */
+  hundreds: number;
+  fifties: number;
   highest: number;
   highestNotOut: boolean;
   wickets: number;
@@ -44,7 +48,7 @@ export function playerStats(states: readonly MatchState[]): PlayerStats[] {
     const k = playerKey(teamName, name);
     let s = all.get(k);
     if (!s) {
-      s = { name: name.trim(), team: teamName.trim(), matches: 0, innings: 0, runs: 0, balls: 0, fours: 0, sixes: 0, outs: 0, highest: 0, highestNotOut: false, wickets: 0, ballsBowled: 0, runsConceded: 0, bestWickets: 0, bestRuns: -1 };
+      s = { name: name.trim(), team: teamName.trim(), matches: 0, innings: 0, runs: 0, balls: 0, fours: 0, sixes: 0, outs: 0, hundreds: 0, fifties: 0, highest: 0, highestNotOut: false, wickets: 0, ballsBowled: 0, runsConceded: 0, bestWickets: 0, bestRuns: -1 };
       all.set(k, s);
     }
     return s;
@@ -69,6 +73,8 @@ export function playerStats(states: readonly MatchState[]): PlayerStats[] {
         s.fours += b.fours;
         s.sixes += b.sixes;
         if (b.out) s.outs += 1;
+        if (b.runs >= 100) s.hundreds += 1;
+        else if (b.runs >= 50) s.fifties += 1;
         if (b.runs > s.highest || (b.runs === s.highest && !b.out)) {
           s.highest = b.runs;
           s.highestNotOut = !b.out;

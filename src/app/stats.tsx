@@ -10,7 +10,7 @@ import { mergeLinkedStats } from '@/engine/career';
 import { usePlayerLinks } from '@/team/playerLinks';
 import { stateOf, useMatches } from '@/store/matches';
 import { Card, Empty, Screen, Segmented } from '@/ui/kit';
-import { radius, space, useColors, useIsDark } from '@/ui/tokens';
+import { radius, space, useColors } from '@/ui/tokens';
 
 /** Sharp light-blue stadium photo behind the leaderboards, like Home and My Teams. */
 const STADIUM = require('../../assets/images/stadium-blue.jpg') as number;
@@ -18,7 +18,6 @@ const STADIUM = require('../../assets/images/stadium-blue.jpg') as number;
 /** Leaderboards built from every match on this phone. */
 export default function Stats() {
   const c = useColors();
-  const dark = useIsDark();
   const matches = useMatches();
   const [tab, setTab] = useState<'bat' | 'bowl'>('bat');
   const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
@@ -50,7 +49,7 @@ export default function Stats() {
       </View>
       {/* Crisp stadium behind the leaderboards, fading into the page near the bottom only. */}
       <View style={{ position: 'relative', marginHorizontal: -space(5), paddingHorizontal: space(5), paddingTop: space(1), paddingBottom: space(4) }}>
-        <Image source={STADIUM} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 560, opacity: dark ? 0.22 : 1 }} contentFit="cover" />
+        <Image source={STADIUM} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 560 }} contentFit="cover" />
         <LinearGradient colors={['transparent', c.bg]} style={{ position: 'absolute', top: 480, left: 0, right: 0, height: 80 }} />
         <View style={{ gap: space(4) }}>
       <Text style={{ color: c.muted }}>Every match on this phone</Text>

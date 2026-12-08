@@ -1,11 +1,11 @@
 import { Stack, router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, View } from 'react-native';
 import { playClip, RecordButton } from '@/scoring/RecordButton';
 import { nameKey, removeName, setName, useClips } from '@/store/voiceClips';
 import { Text, TextInput } from '@/ui/Text';
-import { updatePlayers, useMatch } from '@/store/matches';
+import { backfillPlayers, updatePlayers, useMatch } from '@/store/matches';
 import { Button, Card, Empty, Screen, Segmented } from '@/ui/kit';
 import { radius, space, useColors } from '@/ui/tokens';
 
@@ -19,7 +19,25 @@ export default function Players() {
   const [team, setTeam] = useState<0 | 1>(0);
   const [rows, setRows] = useState<{ id: string | null; name: string }[] | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
   const clips = useClips();
+  const matchId = match?.setup.id;
+  useEffect(() => {
+    if (!matchId) return;
+    let live = true;
+    void (async () => {
+      // A side still showing only the generated "Player 1..N" placeholders (a
+      // match made from a tournament fixture before rosters were inherited)
+      // takes its saved team's players when this screen opens. The store
+      // decides per side and never overwrites a name anyone typed.
+      const a = await backfillPlayers(matchId, 0);
+      const b = await backfillPlayers(matchId, 1);
+      if (live && (a || b)) setNote('Players filled in from My Teams.');
+    })();
+    return () => {
+      live = false;
+    };
+  }, [matchId]);
   const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
   if (!match) return <Screen nav="matches"><Stack.Screen options={{ headerShown: false }} /><Empty emoji="🔎" title="Match not found" text="It may have been deleted." /></Screen>;
 
@@ -50,6 +68,7 @@ export default function Players() {
           { value: '1', label: match.setup.teams[1].name },
         ]}
       />
+      {note ? <Text style={{ color: c.muted, fontWeight: '600' }}>{note}</Text> : null}
       <Card style={{ backgroundColor: c.surface, shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 3, gap: space(2) }}>
         {current.map((p, i) => (
           <View key={p.id ?? `new-${String(i)}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>

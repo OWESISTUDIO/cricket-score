@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Text, TextInput } from '@/ui/Text';
-import { radius, useColors } from '@/ui/tokens';
+import { PALETTES, radius, useColors } from '@/ui/tokens';
 import { cleanPollInput, DEFAULT_POLL_QUESTION, MAX_POLL_OPTIONS, MIN_POLL_OPTIONS, pollPercentages, totalVotes } from './poll';
 import type { PollSnapshot } from './sync';
 
@@ -159,31 +159,39 @@ export function PollHostControls({
   );
 }
 
-/** The results bars host and viewers share: option, its % bar, and the vote count. */
-export function PollResults({ poll, dark = false }: { poll: PollSnapshot; dark?: boolean }) {
-  const c = useColors();
+/**
+ * The results bars host and viewers share: option, its % bar, and the vote count.
+ * `onLight` pins the light palette regardless of the phone's theme — the stream
+ * overlay card sits on a white body (like every broadcast graphic), so its ink
+ * must not follow a dark-mode phone into near-white. `big` is the stream-card
+ * size (item 11) for the overlay card; the host and viewer surfaces keep the
+ * base size.
+ */
+export function PollResults({ poll, dark = false, onLight = false, big = false }: { poll: PollSnapshot; dark?: boolean; onLight?: boolean; big?: boolean }) {
+  const theme = useColors();
+  const c = onLight ? PALETTES.light : theme;
   const pcts = pollPercentages(poll.counts);
   const total = totalVotes(poll.counts);
   const ink = dark ? '#FFFFFF' : c.text;
   const sub = dark ? 'rgba(255,255,255,0.65)' : c.muted;
   const track = dark ? 'rgba(255,255,255,0.16)' : c.surface2;
   return (
-    <View style={{ gap: 7 }}>
+    <View style={{ gap: big ? 12 : 7 }}>
       {poll.options.map((opt, i) => (
-        <View key={i} style={{ gap: 3 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
-            <Text style={{ color: ink, fontWeight: '700', fontSize: 13, flex: 1 }} numberOfLines={1}>
+        <View key={i} style={{ gap: big ? 5 : 3 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: big ? 12 : 8 }}>
+            <Text style={{ color: ink, fontWeight: '700', fontSize: big ? 21 : 13, flex: 1 }} numberOfLines={1}>
               {opt}
             </Text>
-            <Text style={{ color: ink, fontWeight: '800', fontSize: 13 }}>{`${String(pcts[i] ?? 0)}%`}</Text>
-            <Text style={{ color: sub, fontSize: 11 }}>{`${String(poll.counts[i] ?? 0)} votes`}</Text>
+            <Text style={{ color: ink, fontWeight: '800', fontSize: big ? 21 : 13 }}>{`${String(pcts[i] ?? 0)}%`}</Text>
+            <Text style={{ color: sub, fontSize: big ? 16 : 11 }}>{`${String(poll.counts[i] ?? 0)} votes`}</Text>
           </View>
-          <View style={{ height: 7, borderRadius: 4, backgroundColor: track, overflow: 'hidden' }}>
-            <View style={{ height: '100%', width: `${String(pcts[i] ?? 0)}%`, borderRadius: 4, backgroundColor: i === 0 ? c.primary : '#C99612' }} />
+          <View style={{ height: big ? 13 : 7, borderRadius: big ? 7 : 4, backgroundColor: track, overflow: 'hidden' }}>
+            <View style={{ height: '100%', width: `${String(pcts[i] ?? 0)}%`, borderRadius: big ? 7 : 4, backgroundColor: i === 0 ? c.primary : '#C99612' }} />
           </View>
         </View>
       ))}
-      <Text style={{ color: sub, fontSize: 11 }}>{`Total ${String(total)} votes`}</Text>
+      <Text style={{ color: sub, fontSize: big ? 16 : 11 }}>{`Total ${String(total)} votes`}</Text>
     </View>
   );
 }

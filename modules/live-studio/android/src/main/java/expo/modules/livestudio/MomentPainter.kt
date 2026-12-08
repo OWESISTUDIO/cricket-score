@@ -28,7 +28,7 @@ object MomentTiming {
 
   fun of(kind: String): FloatArray = when (kind) {
     "six" -> floatArrayOf(1.6f, 0.95f, 0.8f, 0.4f)
-    "wicket", "caught", "lbw", "runout", "stumped" -> floatArrayOf(2.0f, 1.35f, 1.0f, 0.45f)
+    "wicket", "caught", "lbw", "runout", "stumped", "hitwicket" -> floatArrayOf(2.0f, 1.35f, 1.0f, 0.45f)
     else -> floatArrayOf(1.6f, 1.05f, 0.8f, 0.38f)
   }
 
@@ -41,6 +41,7 @@ object MomentTiming {
       "lbw" -> "lbw"
       "runout" -> "runout"
       "stumped" -> "stumped"
+      "hitwicket" -> "hitwicket"
       else -> "wicket"
     }
     else -> null
@@ -311,8 +312,9 @@ class MomentPainter(private val W: Float, private val H: Float) {
   /**
    * Every wicket: its own action first — bowled (the stumps go), caught (the ball up and into a
    * fielder's hands), lbw (the ball on the pad and the tracking line to the stumps), run out (a
-   * throw from the side, the bat short of the crease), stumped (the keeper's gloves) — then the
-   * plate with its name and the screen shattering, the same for all.
+   * throw from the side, the bat short of the crease), stumped (the keeper's gloves), hit wicket
+   * (the bat itself falls back onto the stumps) — then the plate with its name and the screen
+   * shattering, the same for all.
    */
   private fun wicketIn(c: Canvas, t: Float, colour: Int, sub: String, how: String = "wicket") {
     val cover = 1.35f
@@ -387,6 +389,25 @@ class MomentPainter(private val W: Float, private val H: Float) {
         if (t > hitT) bails(c, seg(t, hitT, hitT + 0.9f) * 0.9f)
         hitY = H * 0.86f - 330f * s
       }
+      "hitwicket" -> {
+        // No ball near the stumps: the bat itself comes down on them — the
+        // batsman overbalances as he plays and his bat falls back across the
+        // tops, breaking his own wicket.
+        c.save(); c.translate(0f, rise)
+        stumps(c, seg(t, hitT, hitT + 0.35f))
+        if (t < hitT + 0.02f) {
+          val top = H * 0.86f - 338f * s
+          fill(Color.rgb(255, 246, 224)); c.drawRect(W / 2 - 53f * s, top, W / 2 - 3f * s, top + 12f * s, p); c.drawRect(W / 2 + 3f * s, top, W / 2 + 53f * s, top + 12f * s, p)
+        }
+        c.restore()
+        val fall = eIn(seg(t, 0.15f, hitT))
+        val gripX = W / 2 + 170f * s - 60f * s * fall
+        val gripY = H * 0.86f - 400f * s + rise + 90f * s * fall
+        // The bat stays where it fell, lying across the broken stumps, until
+        // the shatter takes the screen — it never pops out of existence.
+        bat(c, gripX, gripY, 1f, 0.9f + fall * 1.75f)
+        if (t > hitT) bails(c, seg(t, hitT, hitT + 0.9f) * 0.9f)
+      }
       else -> {
         c.save(); c.translate(0f, rise)
         stumps(c, seg(t, hitT, hitT + 0.35f))
@@ -404,7 +425,7 @@ class MomentPainter(private val W: Float, private val H: Float) {
     }
     flash(c, hitX, hitY, 520f, if (t > hitT) 1 - seg(t, hitT, hitT + 0.25f) else 0f)
     sparks(c, hitX, hitY, seg(t, hitT, hitT + 0.6f), 34, 5, if (how == "caught") gold else Color.WHITE, 1100f)
-    val word = when (how) { "caught" -> "CAUGHT!"; "lbw" -> "LBW!"; "runout" -> "RUN OUT!"; "stumped" -> "STUMPED!"; else -> "OUT!" }
+    val word = when (how) { "caught" -> "CAUGHT!"; "lbw" -> "LBW!"; "runout" -> "RUN OUT!"; "stumped" -> "STUMPED!"; "hitwicket" -> "HIT WICKET!"; else -> "OUT!" }
     val o = seg(t, 0.72f, 1.0f)
     if (o > 0f) {
       val b = back(o)
@@ -503,7 +524,7 @@ class MomentPainter(private val W: Float, private val H: Float) {
   fun draw(c: Canvas, f: MomentFrame) {
     when (f.kind) {
       "six" -> if (f.out) sixOut(c, f.t, f.colour) else sixIn(c, f.t, f.colour, f.sub)
-      "wicket", "caught", "lbw", "runout", "stumped" -> if (f.out) wicketOut(c, f.t, f.colour) else wicketIn(c, f.t, f.colour, f.sub, f.kind)
+      "wicket", "caught", "lbw", "runout", "stumped", "hitwicket" -> if (f.out) wicketOut(c, f.t, f.colour) else wicketIn(c, f.t, f.colour, f.sub, f.kind)
       else -> if (f.out) fourOut(c, f.t, f.colour) else fourIn(c, f.t, f.colour, f.sub)
     }
   }

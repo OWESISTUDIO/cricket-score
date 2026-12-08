@@ -20,6 +20,11 @@ import { radius, space, useColors } from '@/ui/tokens';
  * unmeasured. The switch turns the measuring off for low-end phones —
  * sampling frames costs CPU while a replay plays — and it is persisted.
  *
+ * Shown only in the camera studio's scoring sheet (FAISAL, 2026-12-08):
+ * ScoringPanel renders this panel only when the studio passes cameraOpen —
+ * scoring without a camera (the plain scoring screen, a remote phone) never
+ * sees the option, because nothing there can measure a ball.
+ *
  * The number is always an estimate (see src/engine/ballSpeed.ts): the pitch
  * is a known 22 yards, but the timing comes from motion detection.
  */

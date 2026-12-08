@@ -54,7 +54,7 @@ export interface ScoreActions {
   undo: () => Promise<string | null>;
 }
 
-export function ScoringPanel({ match, state, compact, actions, allowEndInnings, split }: { match: StoredMatch; state: MatchState; compact?: boolean; actions?: ScoreActions; allowEndInnings?: boolean; split?: boolean }) {
+export function ScoringPanel({ match, state, compact, actions, allowEndInnings, split, cameraOpen }: { match: StoredMatch; state: MatchState; compact?: boolean; actions?: ScoreActions; allowEndInnings?: boolean; split?: boolean; cameraOpen?: boolean }) {
   const act: ScoreActions = actions ?? {
     record: (event) => record(match.setup.id, event),
     undo: async () => {
@@ -199,7 +199,13 @@ export function ScoringPanel({ match, state, compact, actions, allowEndInnings, 
 
   return (
     <View style={split ? { flex: 1, gap: space(2) } : { gap: space(3) }}>
-      {!split && !state.result && inn.needs === null ? <SpeedTimer key={speedNonce} onMeasured={setPendingSpeed} /> : null}
+      {/* Ball speed belongs to the camera (FAISAL, 2026-12-08): the panel shows
+          only where the studio passes cameraOpen — its scoring sheet, with the
+          camera measuring. On the plain scoring screen and on a remote scorer's
+          phone there is no camera, so the option is hidden there entirely. The
+          split never shows it either: that pane must fit without scrolling, and
+          high-confidence speeds still attach to the ball by themselves (send). */}
+      {!split && cameraOpen && !state.result && inn.needs === null ? <SpeedTimer key={speedNonce} onMeasured={setPendingSpeed} /> : null}
       {/* Head-to-head (item 27): the all-time record between these two teams on
           this phone — wins for both sides, ties counted, no-results kept
           separate. App-only by FAISAL's ruling: never on a poster. */}

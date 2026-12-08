@@ -6,6 +6,7 @@ import type { MatchState } from '@/engine/types';
 import type { PollSnapshot } from '@/live/sync';
 import { Text } from '@/ui/Text';
 import { GraphicView, type Graphic } from './Graphics';
+import type { BatsmanProfile } from '@/engine/profile';
 import { overlaySignature, sizeChanged } from './overlaySignature';
 import { PollOverlayCard, pollOverlayVisible } from './PollOverlayCard';
 import { scaledBarLayoutWidth } from '@/design/scoreboardSize';
@@ -40,6 +41,7 @@ export function OverlayCapture({
   tournamentLogo = null,
   batterForm = null,
   pointsTable = null,
+  profiles = null,
   barScale = 1,
 }: {
   state: MatchState;
@@ -86,6 +88,8 @@ export function OverlayCapture({
   batterForm?: { name: string; innings: { runs: number; balls: number; out: boolean }[] } | null;
   /** The tournament points table (item 42), for the 'table' graphic; null when this match has no tournament. */
   pointsTable?: { name: string; rows: { name: string; played: number; won: number; lost: number; points: number; nrr: number }[] } | null;
+  /** The pair's career lines (item 9), for the 'profile' (striker) and 'profileNS' (non-striker) graphics. */
+  profiles?: { striker: BatsmanProfile | null; nonStriker: BatsmanProfile | null } | null;
   /**
    * The scoreboard size factor (item 85): 1 is Normal. The bar is laid out
    * narrower/wider by the inverse and scaled about its bottom edge, so
@@ -139,6 +143,7 @@ export function OverlayCapture({
   const tLogoShown = tournamentLogo && (graphic === 'card' || graphic === 'summary') ? tournamentLogo : null;
   const formSig = graphic === 'form' && batterForm ? JSON.stringify(batterForm) : null;
   const tableSig = graphic === 'table' && pointsTable ? JSON.stringify(pointsTable) : null;
+  const profileSig = graphic === 'profile' || graphic === 'profileNS' ? JSON.stringify(profiles?.[graphic === 'profile' ? 'striker' : 'nonStriker'] ?? null) : null;
 
   // The ticker loop (FAISAL, 2026-12-07: the patti must move, not sit still): four
   // stills — slide in, hold, hold, slide out — a fresh capture each, so the stream
@@ -180,6 +185,7 @@ export function OverlayCapture({
       tLogo: tLogoShown,
       formSig,
       tableSig,
+      profileSig,
       barScale,
     });
     // Nothing the frame shows actually changed: skip the snapshot. The signature is
@@ -206,7 +212,7 @@ export function OverlayCapture({
       turn.current += 1;
       clearTimeout(t);
     };
-  }, [state, designId, teamColours, upright, w, h, scale, graphic, natural, hideBar, badge, ticker?.text, ticker?.pos, ticker?.spot, tickerPhase, adShown, loadedImage, breakSlate?.title, breakSlate?.score, pollSig, bugSig, tLogoShown, formSig, tableSig, barScale]);
+  }, [state, designId, teamColours, upright, w, h, scale, graphic, natural, hideBar, badge, ticker?.text, ticker?.pos, ticker?.spot, tickerPhase, adShown, loadedImage, breakSlate?.title, breakSlate?.score, pollSig, bugSig, tLogoShown, formSig, tableSig, profileSig, barScale]);
 
   // The loop's still for this phase: entering slides from the left and fades in,
   // leaving slides to the right and fades out; the two middle phases hold it still.
@@ -221,21 +227,26 @@ export function OverlayCapture({
       style={{
         flexDirection: 'row',
         alignItems: 'center',
-        backgroundColor: 'rgba(16, 27, 58, 0.94)',
+        backgroundColor: 'rgba(255, 255, 255, 0.96)',
         borderRadius: 10,
         borderLeftWidth: 5,
-        borderLeftColor: '#FFC93C',
+        borderLeftColor: '#D10F25',
         paddingHorizontal: 14,
         paddingVertical: 7,
         gap: 10,
         marginVertical: 4,
+        shadowColor: '#000',
+        shadowOpacity: 0.25,
+        shadowRadius: 8,
+        shadowOffset: { width: 0, height: 3 },
+        elevation: 4,
         ...tickerAnim,
       }}
     >
       <View style={{ backgroundColor: '#D10F25', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 }}>
         <Text style={{ color: '#FFFFFF', fontWeight: '900', fontSize: 12, letterSpacing: 1 }}>LIVE</Text>
       </View>
-      <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 16, flex: ticker?.spot ? 0 : 1 }} numberOfLines={1}>
+      <Text style={{ color: '#101B3A', fontWeight: '800', fontSize: 16, flex: ticker?.spot ? 0 : 1 }} numberOfLines={1}>
         {ticker.text}
       </Text>
     </View>
@@ -243,26 +254,31 @@ export function OverlayCapture({
 
   return (
     <View pointerEvents="none" style={{ position: 'absolute', left: -10000, top: 0, width: w, height: h }}>
-      <View ref={frame} collapsable={false} style={{ width: w, height: h, backgroundColor: 'transparent', justifyContent: graphic ? 'center' : 'flex-end', alignItems: graphic ? 'center' : 'stretch', padding: 18 }}>
+      {/* The frame's bottom padding is deeper than its sides (30 vs 18): the
+          phone's preview can centre-crop the 16:9 frame on wider screens,
+          which half-clipped the scorebar's bottom fact chip (FAISAL,
+          2026-12-08) — the extra lift keeps the whole bar, chip included,
+          inside the visible zone on the preview and the stream alike. */}
+      <View ref={frame} collapsable={false} style={{ width: w, height: h, backgroundColor: 'transparent', justifyContent: graphic ? 'center' : 'flex-end', alignItems: graphic ? 'center' : 'stretch', paddingHorizontal: 18, paddingTop: 18, paddingBottom: 30 }}>
         {breakSlate ? (
-          <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: '#0A1024', alignItems: 'center', justifyContent: 'center', padding: 36, gap: 14 }}>
+          <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: '#F7F5EF', alignItems: 'center', justifyContent: 'center', padding: 36, gap: 14 }}>
             <View style={{ backgroundColor: '#D10F25', paddingHorizontal: 18, paddingVertical: 6, borderRadius: 999 }}>
               <Text style={{ color: '#FFFFFF', fontWeight: '900', fontSize: 16, letterSpacing: 2 }}>LIVE BREAK</Text>
             </View>
-            <Text style={{ color: '#FFC93C', fontWeight: '900', fontSize: 32, textAlign: 'center', letterSpacing: 1 }}>
+            <Text style={{ color: '#101B3A', fontWeight: '900', fontSize: 32, textAlign: 'center', letterSpacing: 1 }}>
               MATCH WILL BE CONTINUED SHORTLY
             </Text>
-            <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 22, textAlign: 'center' }} numberOfLines={1}>
+            <Text style={{ color: '#101B3A', fontWeight: '800', fontSize: 22, textAlign: 'center' }} numberOfLines={1}>
               {breakSlate.title}
             </Text>
             {breakSlate.score ? (
-              <View style={{ backgroundColor: 'rgba(255,255,255,0.12)', paddingHorizontal: 20, paddingVertical: 8, borderRadius: 12 }}>
-                <Text style={{ color: '#FFFFFF', fontWeight: '900', fontSize: 20 }}>{breakSlate.score}</Text>
+              <View style={{ backgroundColor: '#FFFFFF', paddingHorizontal: 20, paddingVertical: 8, borderRadius: 12, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 3 }}>
+                <Text style={{ color: '#101B3A', fontWeight: '900', fontSize: 20 }}>{breakSlate.score}</Text>
               </View>
             ) : null}
           </View>
         ) : adShown ? (
-          <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: '#05070F', alignItems: 'center', justifyContent: 'center' }}>
+          <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: '#F7F5EF', alignItems: 'center', justifyContent: 'center' }}>
             <Image
               key={adShown}
               source={{ uri: adShown }}
@@ -277,8 +293,8 @@ export function OverlayCapture({
               style={{ width: '100%', height: '100%' }}
               resizeMode="contain"
             />
-            <View style={{ position: 'absolute', top: 20, right: 20, backgroundColor: 'rgba(16,27,58,0.88)', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 8, borderWidth: 1, borderColor: '#FFC93C' }}>
-              <Text style={{ color: '#FFC93C', fontWeight: '900', fontSize: 13, letterSpacing: 1.5 }}>SPONSOR</Text>
+            <View style={{ position: 'absolute', top: 20, right: 20, backgroundColor: 'rgba(255,255,255,0.94)', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 8, borderWidth: 1, borderColor: '#FFC93C', shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 3 }}>
+              <Text style={{ color: '#101B3A', fontWeight: '900', fontSize: 13, letterSpacing: 1.5 }}>SPONSOR</Text>
             </View>
           </View>
         ) : null}
@@ -288,11 +304,11 @@ export function OverlayCapture({
           <View style={{ position: 'absolute', top: 16, left: 18, right: 18 }}>{tickerNode}</View>
         ) : null}
         {badge ? (
-          <View style={{ position: 'absolute', top: 24, left: 24, flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(11,18,38,0.88)', borderRadius: 12, overflow: 'hidden', borderBottomWidth: 4, borderBottomColor: '#FFC93C' }}>
+          <View style={{ position: 'absolute', top: 24, left: 24, flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.96)', borderRadius: 12, overflow: 'hidden', borderBottomWidth: 4, borderBottomColor: '#FFC93C', shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 4 }}>
             <View style={{ backgroundColor: '#D10F25', paddingHorizontal: 14, alignSelf: 'stretch', justifyContent: 'center' }}>
               <View style={{ width: 0, height: 0, borderTopWidth: 9, borderBottomWidth: 9, borderLeftWidth: 14, borderTopColor: 'transparent', borderBottomColor: 'transparent', borderLeftColor: '#FFFFFF' }} />
             </View>
-            <Text style={{ color: '#FFFFFF', fontWeight: '900', fontSize: 22, letterSpacing: 4, paddingHorizontal: 16, paddingVertical: 9 }}>{badge}</Text>
+            <Text style={{ color: '#101B3A', fontWeight: '900', fontSize: 22, letterSpacing: 4, paddingHorizontal: 16, paddingVertical: 9 }}>{badge}</Text>
           </View>
         ) : null}
         {bugShown ? (
@@ -334,7 +350,7 @@ export function OverlayCapture({
           >
             {/* This view is snapshotted as a single PNG for the native live stream. Keep it stable;
                 an entrance flip would be frozen halfway through inside that PNG. */}
-            <GraphicView state={state} graphic={graphic} colours={teamColours} designId={designId} animateScorecard={false} form={batterForm} table={pointsTable} />
+            <GraphicView state={state} graphic={graphic} colours={teamColours} designId={designId} animateScorecard={false} form={batterForm} table={pointsTable} profiles={profiles} />
           </View>
         ) : hideBar || breakSlate || adShown ? null : (
           // The bar at the chosen size (item 85): laid out at the inverse
