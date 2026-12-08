@@ -1,7 +1,7 @@
 import { Stack, router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
-import { Linking, Platform, Pressable, View } from 'react-native';
+import { Linking, Platform, Pressable, Share, View } from 'react-native';
 import { Text } from '@/ui/Text';
 import { ScaledScoreBar } from '@/design/ScaledScoreBar';
 import { useLive } from '@/live/useLive';
@@ -9,8 +9,12 @@ import { PollCard } from '@/live/PollCard';
 import { loadMyVote, saveMyVote, usePollVoteSender, useVoterId } from '@/live/poll';
 import { preStartDetails } from '@/live/preStart';
 import { tossText } from '@/engine/summary';
-import { youTubeVideoId } from '@/live/youtubeEmbed';
+import { youTubeVideoId, youTubeWatchUrl } from '@/live/youtubeEmbed';
 import { YouTubeEmbed } from '@/live/YouTubeEmbed';
+import { viewerShareText } from '@/live/viewerShare';
+import { liveUrl } from '@/live/links';
+import { derivedHighlights } from '@/live/highlightLinks';
+import type { SnapshotHighlight } from '@/live/sync';
 import { winProbability } from '@/engine/winProb';
 import { clashAdjustedColours } from '@/design/clash';
 import { MatchCentre, type CentreTab } from '@/scoring/MatchCentre';
@@ -116,6 +120,14 @@ export default function LiveViewer() {
     const t = setTimeout(() => setSlow(true), 120_000);
     return () => clearTimeout(t);
   }, [code]);
+  // Highlights (item 93), derived up here with the other hooks: the scorer's
+  // phone publishes the moments with their YouTube seconds inside the
+  // snapshot; a snapshot from an older app carries none, so its moments are
+  // derived from its events instead — the same list, but with no seconds
+  // (this phone cannot know them).
+  const liveSnapshot = live.status === 'live' ? live.snapshot : null;
+  const derived = useMemo(() => (liveSnapshot ? derivedHighlights(liveSnapshot.setup, liveSnapshot.events) : []), [liveSnapshot]);
+  const [embedStart, setEmbedStart] = useState(0);
 
   if (live.status === 'connecting') {
     return (
@@ -150,6 +162,26 @@ export default function LiveViewer() {
   // not web) → no embed and the page is exactly as before.
   const ytId = youTubeVideoId(watch?.[0]);
   const showEmbed = ytId !== null && Platform.OS === 'web';
+  // Highlights (item 93): the published list when the snapshot carries one,
+  // else the derived list — and only for a YouTube-streamed match at all.
+  const momentRows: SnapshotHighlight[] = snapshot.highlights ?? (ytId ? derived : []);
+  const openMoment = (m: SnapshotHighlight) => {
+    if (!ytId) return;
+    if (Platform.OS === 'web') {
+      // Seek the embed: a new start reloads the player at the moment (the
+      // viewer still presses play — no autoplay, as item 48 requires).
+      setEmbedStart(m.t ?? 0);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else {
+      void Linking.openURL(youTubeWatchUrl(ytId, m.t));
+    }
+  };
+  // The viewer's WhatsApp share (item 90): score/result text with the
+  // YouTube link when this match is streamed there, via the system sheet —
+  // the same machinery the organizer's share uses.
+  const shareScore = () => {
+    void Share.share({ message: viewerShareText(state, liveUrl(code ?? ''), ytId ? (watch?.[0] ?? null) : null, snapshot.events) }).catch(() => undefined);
+  };
   // Before the first ball, an early viewer gets the pre-start panel (when and where the
   // match starts); the first ball retires it and the normal live view takes over.
   const preStart = preStartDetails(snapshot, now);
@@ -244,7 +276,7 @@ export default function LiveViewer() {
       {!preStart ? (
       <View style={{ marginHorizontal: -space(5), paddingHorizontal: space(5), paddingTop: space(1), paddingBottom: space(4) }}>
         <View style={{ gap: space(4) }}>
-      {showEmbed && ytId ? <YouTubeEmbed videoId={ytId} /> : null}
+      {showEmbed && ytId ? <YouTubeEmbed key={`${ytId}-${String(embedStart)}`} videoId={ytId} startSeconds={embedStart} /> : null}
       {watch && (watch[0] || watch[1]) ? (
         <View style={{ flexDirection: 'row', gap: space(2) }}>
           {watch[0] && !showEmbed ? (
@@ -261,6 +293,12 @@ export default function LiveViewer() {
           ) : null}
         </View>
       ) : null}
+      {/* The viewer's own share (item 90): the score as a WhatsApp-ready
+          message, with the YouTube link when the match is streamed there. */}
+      <Pressable accessibilityRole="button" accessibilityLabel={state.result ? 'Share result on WhatsApp' : 'Share score on WhatsApp'} onPress={shareScore} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 12, borderRadius: 999, backgroundColor: '#1E7A4C', opacity: pressed ? 0.85 : 1 })}>
+        <Ionicons name="logo-whatsapp" size={18} color="#FFF" />
+        <Text style={{ color: '#FFF', fontWeight: '800' }}>{state.result ? 'Share result on WhatsApp' : 'Share score on WhatsApp'}</Text>
+      </Pressable>
       {/* Viewer poll, when the host is running one: vote once, then live results. */}
       {snapshot.poll ? <PollCard poll={snapshot.poll} myVote={myVote} onVote={castVote} /> : null}
       {/* Match-up: both sides face to face, with the state of play */}
@@ -334,6 +372,55 @@ export default function LiveViewer() {
           </View>
         );
       })()}
+      {/* Highlights (item 93): the match's big moments, each a door into the
+          YouTube video at that moment. Only for a YouTube-streamed match —
+          the highlights ARE the stream video; there is no server copy. */}
+      {momentRows.length ? (
+        <View style={{ gap: space(2) }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Text style={{ color: c.text, fontWeight: '800', fontSize: 16 }}>Highlights</Text>
+            <View style={{ backgroundColor: GOLD, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 }}>
+              <Text style={{ color: NAVY, fontWeight: '800', fontSize: 10.5, letterSpacing: 0.6 }}>ON YOUTUBE</Text>
+            </View>
+          </View>
+          <Card style={{ backgroundColor: c.surface, borderColor: c.line, borderRadius: radius.lg, shadowOpacity: 0, elevation: 0, padding: space(2), gap: 2 }}>
+            {momentRows.map((m, i) => (
+              <Pressable
+                key={`${m.over}-${String(i)}`}
+                accessibilityRole="button"
+                accessibilityLabel={`Watch highlight: ${m.text}`}
+                onPress={() => openMoment(m)}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, paddingHorizontal: space(2) }}
+              >
+                <View
+                  style={{
+                    width: 30,
+                    height: 30,
+                    borderRadius: 15,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    backgroundColor: m.kind === 'six' ? '#D62828' : m.kind === 'four' ? GOLD : NAVY,
+                  }}
+                >
+                  <Text style={{ color: m.kind === 'four' ? NAVY : '#FFF', fontWeight: '900', fontSize: 13 }}>{m.kind === 'six' ? '6' : m.kind === 'four' ? '4' : 'W'}</Text>
+                </View>
+                <Text style={{ color: c.muted, fontWeight: '800', fontSize: 12.5, width: 48 }}>{m.over} ov</Text>
+                <Text style={{ flex: 1, color: c.text, fontSize: 13.5 }} numberOfLines={2}>
+                  {m.text}
+                </Text>
+                <Ionicons name="play-circle" size={22} color="#FF0000" />
+              </Pressable>
+            ))}
+          </Card>
+          <Text style={{ color: c.muted, fontSize: 12 }}>
+            {momentRows.some((m) => m.t !== undefined) ? 'Tap a moment to jump straight to it in the video.' : 'Tap a moment to open the video.'}
+          </Text>
+        </View>
+      ) : !ytId && derived.length ? (
+        <Text style={{ color: c.muted, fontSize: 12.5 }}>
+          📼 Is match ke highlights nahi hain — highlights YouTube stream se bante hain, aur ye match YouTube par stream nahi hua.
+        </Text>
+      ) : null}
       <Segmented
         value={tab}
         onChange={setTab}

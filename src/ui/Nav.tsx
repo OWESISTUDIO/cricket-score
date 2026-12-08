@@ -3,18 +3,40 @@ import { router } from 'expo-router';
 import { Fragment } from 'react';
 import { Pressable, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useRole } from '../store/role';
 import { Squish } from './Motion';
 import { Text } from './Text';
 import { radius, space, useColors } from './tokens';
 
-export type Tab = 'home' | 'matches' | 'tournaments' | 'players' | 'settings' | 'teams';
+export type Tab = 'home' | 'matches' | 'tournaments' | 'players' | 'settings' | 'teams' | 'watch' | 'myteam';
 
-const TABS: { id: Tab; label: string; icon: keyof typeof Ionicons.glyphMap; on: keyof typeof Ionicons.glyphMap; href: string }[] = [
+type TabDef = { id: Tab; label: string; icon: keyof typeof Ionicons.glyphMap; on: keyof typeof Ionicons.glyphMap; href: string };
+
+const TABS: TabDef[] = [
   { id: 'home', label: 'Home', icon: 'home-outline', on: 'home', href: '/' },
   { id: 'matches', label: 'Matches', icon: 'baseball-outline', on: 'baseball', href: '/matches' },
   { id: 'tournaments', label: 'Tournaments', icon: 'trophy-outline', on: 'trophy', href: '/tournaments' },
   { id: 'teams', label: 'Teams', icon: 'people-outline', on: 'people', href: '/teams' },
 ];
+
+/**
+ * The viewer's bar (phase 8 polish): the same four-slot pill, but every slot is a
+ * watching place — the public live list, the public tournaments directory and the
+ * followed team's page. No Matches/Teams tabs: those are the organizer's own
+ * matches and teams, and nothing in this bar may lead to creating or scoring.
+ */
+export const VIEWER_TABS: TabDef[] = [
+  { id: 'home', label: 'Home', icon: 'home-outline', on: 'home', href: '/' },
+  { id: 'watch', label: 'Live', icon: 'eye-outline', on: 'eye', href: '/viewer' },
+  { id: 'tournaments', label: 'Tournaments', icon: 'trophy-outline', on: 'trophy', href: '/directory' },
+  { id: 'myteam', label: 'My Team', icon: 'people-outline', on: 'people', href: '/viewer/team' },
+];
+
+/** Which bar this phone shows: the viewer's when the role is Just Watching. */
+function useTabs(): TabDef[] {
+  const { role } = useRole();
+  return role === 'viewer' ? VIEWER_TABS : TABS;
+}
 
 /** Desktop and big tablets get a side rail; phones a floating bar at the bottom. */
 export const WIDE = 900;
@@ -36,7 +58,8 @@ const NAV_IDLE = '#1B2A5E';
  */
 export function BottomNav({ active }: { active: Tab }) {
   const insets = useSafeAreaInsets();
-  const item = (t: (typeof TABS)[number]) => {
+  const tabs = useTabs();
+  const item = (t: TabDef) => {
     const on = t.id === active;
     const colour = on ? NAV_ACTIVE : NAV_IDLE;
     return (
@@ -71,7 +94,7 @@ export function BottomNav({ active }: { active: Tab }) {
           elevation: 12,
         }}
       >
-        {TABS.map((t, i) => (
+        {tabs.map((t, i) => (
           <Fragment key={t.id}>
             {i > 0 ? <View style={{ width: 1, height: 40, backgroundColor: '#E3E6EC' }} /> : null}
             {item(t)}
@@ -85,12 +108,13 @@ export function BottomNav({ active }: { active: Tab }) {
 /** Desktop: a calm column on the left with the brand and the sections. No New button here either — the red NEW card on Home is the only way to create. */
 export function SideRail({ active }: { active: Tab }) {
   const c = useColors();
+  const tabs = useTabs();
   return (
     <View style={{ width: 232, paddingVertical: space(6), paddingHorizontal: space(4), gap: space(2), borderRightWidth: 1, borderRightColor: c.line }}>
       <View style={{ marginBottom: space(4) }}>
         <Brand />
       </View>
-      {TABS.map((t) => {
+      {tabs.map((t) => {
         const on = t.id === active;
         return (
           <Pressable accessibilityRole="button" accessibilityLabel={t.label}

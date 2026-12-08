@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Text } from '@/ui/Text';
 import { watchTournamentPage, type TournamentPage } from '@/live/tournamentPage';
+import { setFollowTournament, useRole, useViewerPrefs } from '@/store/role';
 import { Card, Empty, LiveBadge, Screen, Section } from '@/ui/kit';
 import { radius, space, useColors } from '@/ui/tokens';
 
@@ -11,7 +12,9 @@ import { radius, space, useColors } from '@/ui/tokens';
  * One published tournament (item 82): its points table (per group when it
  * has groups), fixtures and results as the organizer published them, and
  * its matches in progress — a tap opens the existing live viewer, where
- * the score itself is fresh by the second.
+ * the score itself is fresh by the second. A viewer can follow the whole
+ * tournament from here (item 94): it pins to the top of his directory and
+ * this page — table, fixtures, results — is the page he follows into.
  */
 export default function DirectoryTournament() {
   const c = useColors();
@@ -19,6 +22,9 @@ export default function DirectoryTournament() {
   const [page, setPage] = useState<TournamentPage | null>(null);
   const [connected, setConnected] = useState(false);
   const goBack = () => (router.canGoBack() ? router.back() : router.replace('/directory'));
+  const { role } = useRole();
+  const prefs = useViewerPrefs();
+  const following = !!code && prefs.followTournaments.includes(code.toUpperCase());
 
   useEffect(() => {
     if (!code) return;
@@ -53,6 +59,18 @@ export default function DirectoryTournament() {
             {page.teams.length} teams · {page.overs} overs{page.series ? ' · Series' : ''} · Page updated by the organizer{' '}
             {new Date(page.updatedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}
           </Text>
+
+          {role === 'viewer' ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={following ? 'Unfollow this tournament' : 'Follow this tournament'}
+              onPress={() => code && void setFollowTournament(code, !following)}
+              style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginLeft: 50, paddingVertical: 11, borderRadius: 999, backgroundColor: following ? c.surface2 : '#101B3A', borderWidth: 1, borderColor: c.line }}
+            >
+              <Ionicons name={following ? 'star' : 'star-outline'} size={17} color={following ? '#B8860B' : '#FFC93C'} />
+              <Text style={{ color: following ? c.text : '#FFF', fontWeight: '800', fontSize: 13.5 }}>{following ? 'Following — tap to unfollow' : 'Follow this tournament'}</Text>
+            </Pressable>
+          ) : null}
 
           {page.liveCodes.length ? (
             <>

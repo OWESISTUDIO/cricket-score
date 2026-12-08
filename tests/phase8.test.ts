@@ -62,8 +62,8 @@ describe('role store (phase 8)', () => {
     const role = await freshRole();
     await role.setMyName('Ahmed Raza');
     await role.setFollowTeam(' k7qx2m ');
-    expect(role.currentViewerPrefs()).toEqual({ followCode: 'K7QX2M', myName: '' });
-    expect(JSON.parse(disk.get('cwm:viewer') ?? '{}')).toEqual({ followCode: 'K7QX2M', myName: '' });
+    expect(role.currentViewerPrefs()).toEqual({ followCode: 'K7QX2M', myName: '', followTournaments: [], liveAlerts: true });
+    expect(JSON.parse(disk.get('cwm:viewer') ?? '{}')).toEqual({ followCode: 'K7QX2M', myName: '', followTournaments: [], liveAlerts: true });
   });
 
   it('keeping the name is opt-in when the followed team changes', async () => {
@@ -71,7 +71,7 @@ describe('role store (phase 8)', () => {
     await role.setFollowTeam('AAAAAA');
     await role.setMyName('Ahmed Raza');
     await role.setFollowTeam('BBBBBB', true);
-    expect(role.currentViewerPrefs()).toEqual({ followCode: 'BBBBBB', myName: 'Ahmed Raza' });
+    expect(role.currentViewerPrefs()).toEqual({ followCode: 'BBBBBB', myName: 'Ahmed Raza', followTournaments: [], liveAlerts: true });
     await role.setFollowTeam('CCCCCC');
     expect(role.currentViewerPrefs().myName).toBe('');
   });
@@ -80,7 +80,9 @@ describe('role store (phase 8)', () => {
     disk.set('cwm:viewer', JSON.stringify({ followCode: 'ZZZZ99', myName: 'Bilal Khan' }));
     const role = await freshRole();
     await role.loadViewerPrefs();
-    expect(role.currentViewerPrefs()).toEqual({ followCode: 'ZZZZ99', myName: 'Bilal Khan' });
+    // An older stored prefs object (no tournament follows, no alerts choice)
+    // loads with the new fields at their defaults.
+    expect(role.currentViewerPrefs()).toEqual({ followCode: 'ZZZZ99', myName: 'Bilal Khan', followTournaments: [], liveAlerts: true });
   });
 });
 

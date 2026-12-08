@@ -29,7 +29,20 @@ export function youTubeVideoId(watchUrl: string | null | undefined): string | nu
  * ever added: the player sits paused behind its own play button until the
  * viewer taps it, so views and watch time are genuine viewer plays that
  * count for the channel — exactly FAISAL's condition for this feature.
+ * `startSeconds` (item 93) seeks the player to a highlight moment; it is
+ * not autoplay — the viewer still presses play themselves.
  */
-export function youTubeEmbedUrl(videoId: string): string {
-  return `https://www.youtube.com/embed/${videoId}?rel=0`;
+export function youTubeEmbedUrl(videoId: string, startSeconds?: number): string {
+  const start = startSeconds && startSeconds > 0 ? `&start=${String(Math.floor(startSeconds))}` : '';
+  return `https://www.youtube.com/embed/${videoId}?rel=0${start}`;
+}
+
+/**
+ * The plain watch-page URL for a video, with a `t=` seek when a highlight's
+ * second is known (item 93) — what the phone app opens (the YouTube app or
+ * the browser) when a viewer taps a moment outside the web embed.
+ */
+export function youTubeWatchUrl(videoId: string, t?: number): string {
+  const seek = t && t > 0 ? `&t=${String(Math.floor(t))}s` : '';
+  return `https://www.youtube.com/watch?v=${videoId}${seek}`;
 }

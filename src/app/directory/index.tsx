@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Text } from '@/ui/Text';
 import { watchTournamentDirectory, type TournamentPage } from '@/live/tournamentPage';
-import { Empty, Screen } from '@/ui/kit';
+import { setFollowTournament, useRole, useViewerPrefs } from '@/store/role';
+import { Empty, Screen, Section } from '@/ui/kit';
 import { radius, space, useColors } from '@/ui/tokens';
 
 /**
@@ -12,57 +13,95 @@ import { radius, space, useColors } from '@/ui/tokens';
  * has left public, as published pages — name, teams, and whether a match is
  * live on it right now. Opening one shows its table, fixtures and results;
  * its live matches open the live viewer. Read-only, like the rest of the
- * viewer's world.
+ * viewer's world. A viewer can also FOLLOW a tournament (item 94): the
+ * star on a card pins it to the top of this list, remembered on his phone.
  */
 export default function TournamentDirectory() {
   const c = useColors();
   const [pages, setPages] = useState<TournamentPage[]>([]);
   const [connected, setConnected] = useState(false);
   const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
+  // For a viewer this page is a tab root (the Tournaments tab): it carries the
+  // viewer's bottom bar and needs no back arrow. An organizer arrives here
+  // pushed from his own Tournaments, so his page keeps the back arrow and no bar.
+  const { role } = useRole();
+  const isViewer = role === 'viewer';
+  const prefs = useViewerPrefs();
+  const followedPages = isViewer ? pages.filter((p) => prefs.followTournaments.includes(p.code)) : [];
+  const restPages = isViewer ? pages.filter((p) => !prefs.followTournaments.includes(p.code)) : pages;
 
   useEffect(() => watchTournamentDirectory(setPages, setConnected), []);
 
+  const card = (p: TournamentPage) => {
+    const followed = prefs.followTournaments.includes(p.code);
+    return (
+      <Pressable
+        key={p.code}
+        accessibilityRole="button"
+        accessibilityLabel={p.name}
+        onPress={() => router.push(`/directory/${p.code}` as never)}
+        style={{ backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, borderRadius: radius.lg, paddingHorizontal: space(4), paddingVertical: 12, gap: 3 }}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Ionicons name="trophy" size={17} color="#B8860B" />
+          <Text style={{ flex: 1, color: c.text, fontWeight: '800', fontSize: 15 }} numberOfLines={1}>
+            {p.name}
+          </Text>
+          {p.liveCodes.length ? (
+            <View style={{ backgroundColor: '#E5383B', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 }}>
+              <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 11 }}>● LIVE</Text>
+            </View>
+          ) : null}
+          {isViewer ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={followed ? `Unfollow ${p.name}` : `Follow ${p.name}`}
+              hitSlop={8}
+              onPress={() => void setFollowTournament(p.code, !followed)}
+              style={{ padding: 2 }}
+            >
+              <Ionicons name={followed ? 'star' : 'star-outline'} size={21} color={followed ? '#B8860B' : c.muted} />
+            </Pressable>
+          ) : null}
+        </View>
+        <Text style={{ color: c.muted, fontSize: 13 }} numberOfLines={1}>
+          {p.teams.length} teams · {p.overs} overs{p.series ? ' · Series' : ''}
+        </Text>
+        <Text style={{ color: c.muted, fontSize: 12 }} numberOfLines={1}>
+          {p.teams.map((tm) => tm.name).join(' · ')}
+        </Text>
+      </Pressable>
+    );
+  };
+
   return (
-    <Screen>
+    <Screen nav={isViewer ? 'tournaments' : undefined}>
       <Stack.Screen options={{ headerShown: false }} />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: space(5), marginBottom: space(2) }}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} onPress={goBack} style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}>
-          <Ionicons name="arrow-back" size={24} color={c.text} />
-        </Pressable>
+        {isViewer ? null : (
+          <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} onPress={goBack} style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}>
+            <Ionicons name="arrow-back" size={24} color={c.text} />
+          </Pressable>
+        )}
         <Text style={{ color: c.text, fontSize: 26, fontWeight: '800', letterSpacing: -0.4 }}>Tournaments</Text>
       </View>
-      <Text style={{ color: c.muted, fontSize: 15, marginBottom: space(4), marginLeft: 50 }}>
+      <Text style={{ color: c.muted, fontSize: 15, marginBottom: space(4), marginLeft: isViewer ? 0 : 50 }}>
         {connected ? 'Public tournaments from organizers everywhere' : 'Connecting…'}
       </Text>
       {pages.length ? (
-        <View style={{ gap: space(2) }}>
-          {pages.map((p) => (
-            <Pressable
-              key={p.code}
-              accessibilityRole="button"
-              accessibilityLabel={p.name}
-              onPress={() => router.push(`/directory/${p.code}` as never)}
-              style={{ backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, borderRadius: radius.lg, paddingHorizontal: space(4), paddingVertical: 12, gap: 3 }}
-            >
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <Ionicons name="trophy" size={17} color="#B8860B" />
-                <Text style={{ flex: 1, color: c.text, fontWeight: '800', fontSize: 15 }} numberOfLines={1}>
-                  {p.name}
-                </Text>
-                {p.liveCodes.length ? (
-                  <View style={{ backgroundColor: '#E5383B', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 }}>
-                    <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 11 }}>● LIVE</Text>
-                  </View>
-                ) : null}
-              </View>
-              <Text style={{ color: c.muted, fontSize: 13 }} numberOfLines={1}>
-                {p.teams.length} teams · {p.overs} overs{p.series ? ' · Series' : ''}
-              </Text>
-              <Text style={{ color: c.muted, fontSize: 12 }} numberOfLines={1}>
-                {p.teams.map((tm) => tm.name).join(' · ')}
-              </Text>
-            </Pressable>
-          ))}
+        <View style={{ gap: space(4) }}>
+          {followedPages.length ? (
+            <View style={{ gap: space(2) }}>
+              <Section title="Following" />
+              {followedPages.map(card)}
+            </View>
+          ) : null}
+          {restPages.length ? (
+            <View style={{ gap: space(2) }}>
+              {followedPages.length ? <Section title="All tournaments" /> : null}
+              {restPages.map(card)}
+            </View>
+          ) : null}
         </View>
       ) : (
         <Empty

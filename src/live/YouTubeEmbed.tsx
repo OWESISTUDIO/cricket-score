@@ -9,12 +9,12 @@ import { youTubeEmbedUrl } from './youtubeEmbed';
  * build); it is created with NO autoplay, so nothing plays — and no view
  * counts — until the viewer taps play themselves.
  */
-export function YouTubeEmbed({ videoId }: { videoId: string }) {
+export function YouTubeEmbed({ videoId, startSeconds }: { videoId: string; startSeconds?: number }) {
   if (Platform.OS !== 'web') return null;
   return (
     <View style={{ width: '100%', aspectRatio: 16 / 9, borderRadius: 14, overflow: 'hidden', backgroundColor: '#000' }}>
       {createElement('iframe', {
-        src: youTubeEmbedUrl(videoId),
+        src: youTubeEmbedUrl(videoId, startSeconds),
         title: 'Live stream',
         style: { width: '100%', height: '100%', border: 0, display: 'block' },
         allow: 'accelerometer; encrypted-media; picture-in-picture',

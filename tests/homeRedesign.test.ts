@@ -73,17 +73,20 @@ describe('teamsFromMatches', () => {
   });
 });
 
-describe('joinTarget', () => {
+describe('joinTarget (scoring only — watching needs no code)', () => {
   it('resolves a bare join code to the remote screen', () => {
     const secret = newSecret((n) => bytes(n));
     expect(joinTarget(joinCode('K7M3PX', secret))).toBe(`/remote/K7M3PX-${secret}`);
   });
 
-  it('resolves a remote link and a 6-letter watch code', () => {
+  it('resolves a remote link', () => {
     const secret = newSecret((n) => bytes(n, 2));
     expect(joinTarget(`https://owesistudio.github.io/cricket-live/remote/K7M3PX-${secret}`)).toBe(`/remote/K7M3PX-${secret}`);
-    expect(joinTarget('k7pq2m')).toBe('/live/K7PQ2M');
-    expect(joinTarget('https://example.com/live/K7PQ2M')).toBe('/live/K7PQ2M');
+  });
+
+  it('does not resolve watch codes or live links — they are not scoring codes', () => {
+    expect(joinTarget('k7pq2m')).toBeNull();
+    expect(joinTarget('https://example.com/live/K7PQ2M')).toBeNull();
   });
 
   it('rejects anything that is not a code', () => {

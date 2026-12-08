@@ -32,6 +32,9 @@ export interface TeamPagePlayer {
   matches: number;
   runs: number;
   wickets: number;
+  /** Boundary counts — carried for the viewer's own stats card (item 91). Absent on pages published by older apps. */
+  fours?: number;
+  sixes?: number;
   /** "33*" form, or "—" when he has not batted. */
   highest: string;
   /** "3/12" form, or null when he has not taken a wicket. */
@@ -55,6 +58,13 @@ export interface TeamPage {
   results: string[];
   /** Unplayed fixtures involving the team: "v Bravo Blasters · Ramadan Cup". */
   fixtures: string[];
+  /**
+   * The team's next SCHEDULED match (item 88), when the organizer has one
+   * planned with a day: the opponent line and its "Sat, 20 Dec · 5:30 PM"
+   * when-text, both worked out at publish time (tournament fixtures carry
+   * no dates, so this comes from the organizer's scheduled matches).
+   */
+  nextFixture?: { text: string; when?: string };
   updatedAt: number;
 }
 
@@ -96,7 +106,12 @@ const scoreText = (st: MatchState): string =>
  * filtered to this team, and fixtures from the tournaments the team plays
  * in. Pure — the publisher and the tests both use it.
  */
-export function teamPageData(team: StoredTeam, states: readonly MatchState[], tournaments: readonly Tournament[] = []): TeamPage {
+export function teamPageData(
+  team: StoredTeam,
+  states: readonly MatchState[],
+  tournaments: readonly Tournament[] = [],
+  nextFixture?: { text: string; when?: string },
+): TeamPage {
   const mine = states.filter((st) => st.setup.teams.some((t) => t.name.trim().toLowerCase() === team.name.trim().toLowerCase()));
   const record = teamRecord(team.name, mine);
   const rows = playerStats(mine).filter((r) => r.team.trim().toLowerCase() === team.name.trim().toLowerCase());
@@ -106,6 +121,8 @@ export function teamPageData(team: StoredTeam, states: readonly MatchState[], to
       matches: r.matches,
       runs: r.runs,
       wickets: r.wickets,
+      fours: r.fours,
+      sixes: r.sixes,
       highest: r.innings > 0 ? `${String(r.highest)}${r.highestNotOut ? '*' : ''}` : '—',
       bestBowling: r.bestWickets > 0 ? `${String(r.bestWickets)}/${String(r.bestRuns)}` : null,
       form: formLine(batsmanForm(r.name, team.name, mine)),
@@ -149,6 +166,7 @@ export function teamPageData(team: StoredTeam, states: readonly MatchState[], to
     players,
     results: finished,
     fixtures: fixtures.slice(0, 20),
+    ...(nextFixture ? { nextFixture } : {}),
     updatedAt: Date.now(),
   };
 }
@@ -168,6 +186,11 @@ export function isTeamPage(x: unknown): x is TeamPage {
     Array.isArray(p.players) &&
     Array.isArray(p.results) &&
     Array.isArray(p.fixtures) &&
+    (p.nextFixture === undefined ||
+      (!!p.nextFixture &&
+        typeof p.nextFixture.text === 'string' &&
+        p.nextFixture.text.length <= 160 &&
+        (p.nextFixture.when === undefined || (typeof p.nextFixture.when === 'string' && p.nextFixture.when.length <= 80)))) &&
     typeof p.updatedAt === 'number'
   );
 }

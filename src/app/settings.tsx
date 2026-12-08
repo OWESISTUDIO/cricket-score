@@ -17,7 +17,7 @@ import { videoFileSizes } from '@/store/videoFiles';
 import { AccountsGroup } from '@/team/AccountsCard';
 import { useDefaultDesign } from '@/design/defaultDesign';
 import { DESIGNS, designParts } from '@/design/themes';
-import { useRole } from '@/store/role';
+import { useRole, useViewerPrefs } from '@/store/role';
 import { setScoreboardSize, useScoreboardSize, type ScoreboardSize } from '@/design/scoreboardSize';
 import { APP_VERSION, installUpdate, useUpdate } from '@/update/useUpdate';
 import { Screen } from '@/ui/kit';
@@ -116,8 +116,8 @@ function Row({
   );
 }
 
-/** The app's settings: accounts, live defaults, commentary and help. Short words, one line each. */
-export default function Settings() {
+/** The organizer's settings: accounts, live defaults, commentary and help. Short words, one line each. */
+function OrganizerSettings() {
   const pro = usePro();
   const c = useColors();
   const voice = useVoicePrefs();
@@ -347,4 +347,113 @@ export default function Settings() {
       </View>
     </Screen>
   );
+}
+
+/**
+ * The viewer's settings (phase 8 polish): the same screen furniture — stadium,
+ * white groups, coloured row icons — but ONLY a watcher's rows: his role, his
+ * followed team, the privacy policy and the update check. No Pro, no stream
+ * accounts, no Live/camera/scoring settings, no backup or videos: none of
+ * that exists in his app.
+ */
+function ViewerSettings() {
+  const c = useColors();
+  const { role } = useRole();
+  const prefs = useViewerPrefs();
+
+  // The same quiet update check the organizer's About group carries.
+  const { update, checking, checkForUpdate } = useUpdate();
+  const [checkNote, setCheckNote] = useState<string | null>(null);
+  const [installing, setInstalling] = useState(false);
+  const onCheckForUpdate = async () => {
+    if (update) {
+      if (installing) return;
+      if (!update.sha256) {
+        void Linking.openURL(update.url);
+        return;
+      }
+      setInstalling(true);
+      const result = await installUpdate(update);
+      setInstalling(false);
+      if (result.status === 'blocked') {
+        Alert.alert(
+          result.reason === 'mismatch' ? 'Update blocked' : 'Could not verify update',
+          result.reason === 'mismatch'
+            ? 'The downloaded file did not match the published checksum, so it was not installed. Please try again later.'
+            : 'The update could not be checked before installing, so it was not opened. Check your connection and try again.',
+        );
+      }
+      return;
+    }
+    setCheckNote(null);
+    const result = await checkForUpdate();
+    if (result.status === 'none') setCheckNote(`You're on the latest version · v${APP_VERSION}`);
+    else if (result.status === 'error') setCheckNote('Could not check — tap to try again');
+  };
+  const updateSub = update
+    ? installing
+      ? 'Downloading & checking the file…'
+      : `Version ${update.version} is available — tap to install`
+    : (checkNote ?? `Version ${APP_VERSION}`);
+
+  const teamSub = prefs.followCode
+    ? prefs.myName
+      ? `Following team ${prefs.followCode} · You are ${prefs.myName}`
+      : `Following team ${prefs.followCode} — tap to open its page`
+    : 'Follow a team for its record, fixtures, results and your stats';
+  const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
+
+  return (
+    <Screen>
+      <Stack.Screen options={{ title: 'Settings', headerShown: false }} />
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: space(5), marginBottom: space(4) }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} onPress={goBack} style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}>
+          <Ionicons name="arrow-back" size={24} color={c.text} />
+        </Pressable>
+        <Text style={{ color: c.text, fontSize: 26, fontWeight: '800', letterSpacing: -0.4 }}>Settings</Text>
+      </View>
+
+      <View style={{ position: 'relative', marginHorizontal: -space(5), paddingHorizontal: space(5), paddingTop: space(1), paddingBottom: space(4) }}>
+        <Image source={STADIUM} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 560 }} contentFit="cover" />
+        <LinearGradient colors={['transparent', c.bg]} style={{ position: 'absolute', top: 480, left: 0, right: 0, height: 80 }} />
+        <View>
+          <Group title="Your role">
+            <Row
+              first
+              icon="people-outline"
+              colour={BLUE}
+              title="Your role"
+              sub={role === 'viewer' ? 'Just Watching — live matches and your team' : 'Match Organizer — the full app'}
+              value={role === 'viewer' ? 'Just Watching' : 'Organizer'}
+              onPress={() => router.push('/role' as never)}
+            />
+          </Group>
+
+          <Group title="My Team">
+            <Row first icon="people" colour="#1E7A4C" title="My Team" sub={teamSub} onPress={() => router.push('/viewer/team' as never)} />
+          </Group>
+
+          <Group title="Help">
+            <Row first icon="shield-checkmark-outline" colour={GREEN} title="Privacy policy" onPress={() => router.push('/privacy' as never)} />
+          </Group>
+
+          <Group title="About">
+            <Row first icon="refresh" colour={BLUE} title="Check for update" sub={checking ? 'Checking for updates…' : updateSub} onPress={() => void onCheckForUpdate()} />
+          </Group>
+
+          <Text style={{ color: c.text, fontSize: 12, textAlign: 'center', marginBottom: space(10) }}>Cricket with Moosa</Text>
+        </View>
+      </View>
+    </Screen>
+  );
+}
+
+/**
+ * Settings is one route wearing two faces: the organizer's full screen above,
+ * untouched, and the viewer's short one. The role decides — a watcher never
+ * sees a stream, camera or creation setting.
+ */
+export default function Settings() {
+  const { role } = useRole();
+  return role === 'viewer' ? <ViewerSettings /> : <OrganizerSettings />;
 }
