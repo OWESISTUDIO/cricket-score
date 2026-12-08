@@ -129,12 +129,12 @@ export function LiveSetup({
 
           <Group title="YouTube">
             <Row first icon="logo-youtube" colour="#FF0000" title="Live on YouTube" right={<Toggle value={ytOn} onChange={(on) => setP({ ...p, youtube: on ? (ytEmail ? 'account' : 'key') : 'off' })} />} />
-            {ytOn ? <Row icon="swap-horizontal-outline" colour="#8A8A93" title="Using" right={<Choices compact value={p.youtube === 'key' ? 'key' : 'account'} options={[['account', 'Account'], ['key', 'Key']]} onChange={(v) => setP({ ...p, youtube: v })} />} /> : null}
+            {ytOn ? <Row icon="swap-horizontal-outline" colour="#8A8A93" title="Using" right={<Choices value={p.youtube === 'key' ? 'key' : 'account'} options={[['account', 'Account'], ['key', 'Key']]} onChange={(v) => setP({ ...p, youtube: v })} />} /> : null}
             {p.youtube === 'account' ? (
               ytEmail ? (
                 <>
                   <Row icon="person-circle-outline" colour="#1E7A4C" title={ytEmail} sub="Connected" right={<RowButton tone="plain" label="Remove" onPress={() => void disconnectYouTube().then(() => setYtEmail(null))} />} />
-                  <Row icon="eye-outline" colour="#2F6FE4" title="Who can watch" right={<Choices compact value={p.privacy === 'unlisted' ? 'unlisted' : 'public'} options={[['public', 'Public'], ['unlisted', 'Link']]} onChange={(v) => setP({ ...p, privacy: v })} />} />
+                  <Row icon="eye-outline" colour="#2F6FE4" title="Who can watch" right={<Choices value={p.privacy === 'unlisted' ? 'unlisted' : 'public'} options={[['public', 'Public'], ['unlisted', 'Link']]} onChange={(v) => setP({ ...p, privacy: v })} />} />
                 </>
               ) : (
                 <Row icon="link-outline" colour="#FF0000" title="Connect YouTube" sub="Sign in once, no stream key" right={busy === 'yt' ? <ActivityIndicator color={c.primary} /> : <RowButton label="Connect" onPress={() => void linkYouTube()} />} />
@@ -145,7 +145,7 @@ export function LiveSetup({
 
           <Group title="Facebook">
             <Row first icon="logo-facebook" colour="#1877F2" title="Live on Facebook" right={<Toggle value={fbOn} onChange={(on) => setP({ ...p, facebook: on ? (targets.length ? 'account' : 'key') : 'off' })} />} />
-            {fbOn ? <Row icon="swap-horizontal-outline" colour="#8A8A93" title="Using" right={<Choices compact value={p.facebook === 'key' ? 'key' : 'account'} options={[['account', 'Account'], ['key', 'Key']]} onChange={(v) => setP({ ...p, facebook: v })} />} /> : null}
+            {fbOn ? <Row icon="swap-horizontal-outline" colour="#8A8A93" title="Using" right={<Choices value={p.facebook === 'key' ? 'key' : 'account'} options={[['account', 'Account'], ['key', 'Key']]} onChange={(v) => setP({ ...p, facebook: v })} />} /> : null}
             {p.facebook === 'account' ? (
               targets.length ? (
                 <>

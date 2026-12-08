@@ -3,20 +3,19 @@ import { useEffect, useMemo, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { Linking, Platform, Pressable, Share, View } from 'react-native';
 import { Text } from '@/ui/Text';
-import { ScaledScoreBar } from '@/design/ScaledScoreBar';
 import { useLive } from '@/live/useLive';
 import { PollCard } from '@/live/PollCard';
 import { loadMyVote, saveMyVote, usePollVoteSender, useVoterId } from '@/live/poll';
 import { preStartDetails } from '@/live/preStart';
 import { tossText } from '@/engine/summary';
-import { youTubeVideoId, youTubeWatchUrl } from '@/live/youtubeEmbed';
-import { YouTubeEmbed } from '@/live/YouTubeEmbed';
+import { youTubeArea, youTubeVideoId, youTubeWatchUrl } from '@/live/youtubeEmbed';
+import { YouTubePlayer } from '@/live/YouTubePlayer';
 import { viewerShareText } from '@/live/viewerShare';
 import { liveUrl } from '@/live/links';
 import { derivedHighlights } from '@/live/highlightLinks';
+import { isScoringFresh } from '@/live/staleness';
 import type { SnapshotHighlight } from '@/live/sync';
 import { winProbability } from '@/engine/winProb';
-import { clashAdjustedColours } from '@/design/clash';
 import { MatchCentre, type CentreTab } from '@/scoring/MatchCentre';
 import { Card, Empty, LiveBadge, Loading, Screen, Segmented, TeamDot } from '@/ui/kit';
 import { radius, space, useColors } from '@/ui/tokens';
@@ -120,6 +119,13 @@ export default function LiveViewer() {
     const t = setTimeout(() => setSlow(true), 120_000);
     return () => clearTimeout(t);
   }, [code]);
+  // A slow clock for the staleness note below: re-checked every minute, so a
+  // match abandoned while this page sits open is called out without a reload.
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => clearInterval(t);
+  }, []);
   // Highlights (item 93), derived up here with the other hooks: the scorer's
   // phone publishes the moments with their YouTube seconds inside the
   // snapshot; a snapshot from an older app carries none, so its moments are
@@ -128,6 +134,18 @@ export default function LiveViewer() {
   const liveSnapshot = live.status === 'live' ? live.snapshot : null;
   const derived = useMemo(() => (liveSnapshot ? derivedHighlights(liveSnapshot.setup, liveSnapshot.events) : []), [liveSnapshot]);
   const [embedStart, setEmbedStart] = useState(0);
+  // The YouTube video id (item 48), read up here with the other hooks: the
+  // snapshot's own watch link carries the broadcast's URL. A player that
+  // fails to load falls back to the external Watch button — and a new
+  // video (a restarted broadcast) earns a fresh try, reset while rendering
+  // like the poll vote above.
+  const ytId = youTubeVideoId(liveSnapshot?.watch?.[0]);
+  const [embedFailed, setEmbedFailed] = useState(false);
+  const [prevYtId, setPrevYtId] = useState(ytId);
+  if (prevYtId !== ytId) {
+    setPrevYtId(ytId);
+    setEmbedFailed(false);
+  }
 
   if (live.status === 'connecting') {
     return (
@@ -156,22 +174,29 @@ export default function LiveViewer() {
 
   const { state, snapshot } = live;
   const watch = snapshot.watch;
-  // The official YouTube player (item 48), web only: the video id travels in
-  // the snapshot's own watch link. Tap-to-play — never autoplay — so views
-  // and watch time count genuinely for the channel. No YouTube stream (or
-  // not web) → no embed and the page is exactly as before.
-  const ytId = youTubeVideoId(watch?.[0]);
-  const showEmbed = ytId !== null && Platform.OS === 'web';
+  // Abandoned-match honesty (see live/staleness): the scorer's phone stamps
+  // the snapshot with its last ball's time; past an hour with no ball, this
+  // page says so plainly instead of pulsing LIVE over a frozen score. A
+  // snapshot from an older app carries no stamp and simply shows no note.
+  const scoringStale = !state.result && snapshot.lastScoringAt != null && !isScoringFresh(snapshot.lastScoringAt, nowMs);
+  // The official YouTube player (item 48) plays IN the app on every
+  // platform now — an iframe on web, a WebView-hosted player page in the
+  // app — tap-to-play, never autoplay, so views and watch time count
+  // genuinely for the channel. The external Watch button survives only
+  // as the fallback: no embeddable video (e.g. a Facebook-only stream),
+  // or a player that failed to load.
+  const ytArea = youTubeArea(ytId, Boolean(watch?.[0]), embedFailed);
+  const showPlayer = ytArea === 'player';
   // Highlights (item 93): the published list when the snapshot carries one,
   // else the derived list — and only for a YouTube-streamed match at all.
   const momentRows: SnapshotHighlight[] = snapshot.highlights ?? (ytId ? derived : []);
   const openMoment = (m: SnapshotHighlight) => {
     if (!ytId) return;
-    if (Platform.OS === 'web') {
-      // Seek the embed: a new start reloads the player at the moment (the
+    if (showPlayer) {
+      // Seek the in-app player: a new start reloads it at the moment (the
       // viewer still presses play — no autoplay, as item 48 requires).
       setEmbedStart(m.t ?? 0);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      if (Platform.OS === 'web') window.scrollTo({ top: 0, behavior: 'smooth' });
     } else {
       void Linking.openURL(youTubeWatchUrl(ytId, m.t));
     }
@@ -276,10 +301,10 @@ export default function LiveViewer() {
       {!preStart ? (
       <View style={{ marginHorizontal: -space(5), paddingHorizontal: space(5), paddingTop: space(1), paddingBottom: space(4) }}>
         <View style={{ gap: space(4) }}>
-      {showEmbed && ytId ? <YouTubeEmbed key={`${ytId}-${String(embedStart)}`} videoId={ytId} startSeconds={embedStart} /> : null}
+      {showPlayer && ytId ? <YouTubePlayer key={`${ytId}-${String(embedStart)}`} videoId={ytId} startSeconds={embedStart} onError={() => setEmbedFailed(true)} /> : null}
       {watch && (watch[0] || watch[1]) ? (
         <View style={{ flexDirection: 'row', gap: space(2) }}>
-          {watch[0] && !showEmbed ? (
+          {watch[0] && !showPlayer ? (
             <Pressable accessibilityRole="button" accessibilityLabel="Watch on YouTube" onPress={() => void Linking.openURL(watch[0])} style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 13, borderRadius: 999, backgroundColor: '#FF0000', opacity: pressed ? 0.85 : 1 })}>
               <Ionicons name="logo-youtube" size={18} color="#FFF" />
               <Text style={{ color: '#FFF', fontWeight: '800' }}>Watch on YouTube</Text>
@@ -306,6 +331,8 @@ export default function LiveViewer() {
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           {state.result ? (
             <Text style={{ color: c.primary, fontWeight: '700', fontSize: 12, letterSpacing: 1.2 }}>RESULT</Text>
+          ) : scoringStale ? (
+            <Text style={{ color: c.muted, fontWeight: '700', fontSize: 12, letterSpacing: 1.2 }}>UPDATE RUKA HUA</Text>
           ) : live.connected ? (
             <LiveBadge small />
           ) : (
@@ -313,6 +340,9 @@ export default function LiveViewer() {
           )}
           <Text style={{ color: c.muted, fontSize: 12 }}>{snapshot.setup.overs} overs</Text>
         </View>
+        {scoringStale ? (
+          <Text style={{ color: c.muted, fontSize: 12.5 }}>Is match ka score kafi der se update nahi hua — lagta hai scoring ruk gayi hai.</Text>
+        ) : null}
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           {[0, 'vs', 1].map((s) => {
             if (s === 'vs') {
@@ -342,12 +372,11 @@ export default function LiveViewer() {
           </Text>
         ) : null}
       </Card>
-      <View style={{ marginTop: space(4), marginBottom: space(2) }}>
-        <ScaledScoreBar state={state} designId={snapshot.designId} teamColours={snapshot.teamColours} venue={snapshot.venue ?? null} />
-        {clashAdjustedColours(snapshot.teamColours).adjusted ? (
-          <Text style={{ color: c.muted, fontSize: 11.5, textAlign: 'center' }}>Kit clash — the away colour is adjusted on the graphics only, so both teams stay readable.</Text>
-        ) : null}
-      </View>
+      {/* No broadcast scoreboard on this page (FAISAL, from his phone: the
+          stream bar squeezed into portrait wraps its score and clips the
+          batsman pills) — the clean summary card in the Overview tab below
+          is the page's score face. The bar itself is untouched where it
+          belongs: on the stream. */}
       {/* Win probability during a chase: the simple estimate from engine/winProb,
           labelled as one — a two-colour bar in the teams' own colours. */}
       {(() => {

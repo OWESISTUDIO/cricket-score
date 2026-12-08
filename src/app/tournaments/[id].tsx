@@ -20,7 +20,8 @@ import {
   type Tournament,
 } from '@/engine/tournament';
 import { DEFAULT_RULES, type MatchSetup, type MatchState } from '@/engine/types';
-import { createMatch, stateOf, useMatches } from '@/store/matches';
+import { isScoringFresh, useMinuteNow } from '@/live/staleness';
+import { createMatch, lastScoringAtOf, stateOf, useMatches } from '@/store/matches';
 import { addFixtures, linkFixture, setTournamentPublic, useTournament } from '@/store/tournaments';
 import { publishTournamentPage, tournamentCodeFor, tournamentPageData, unpublishTournamentPage } from '@/live/tournamentPage';
 import { Button, Card, Empty, Screen, Segmented } from '@/ui/kit';
@@ -48,6 +49,7 @@ export default function TournamentPage() {
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const byId = useMemo(() => new Map(matches.map((m) => [m.setup.id, m])), [matches]);
+  const now = useMinuteNow();
   const goBack = () => (router.canGoBack() ? router.back() : router.replace('/tournaments' as never));
   const header = (
     <>
@@ -176,11 +178,17 @@ export default function TournamentPage() {
     const m = f.matchId ? byId.get(f.matchId) : undefined;
     const st = m ? stateOf(m) : undefined;
     const r = st?.result;
+    // The staleness rule on this page too: a linked match with no result is
+    // LIVE only while scoring is actually happening — an hour without a ball
+    // (the scorer walked away) reads as paused, never as live.
+    const stale = !!m && !r && !isScoringFresh(lastScoringAtOf(m), now);
     const pill = !m
       ? { text: 'Start', bg: c.primary, fg: c.onPrimary }
       : r
         ? { text: r.kind === 'won' ? `${st.setup.teams[r.winner].short} won` : r.kind === 'tie' ? 'Tied' : 'No result', bg: c.surface2, fg: c.text }
-        : { text: '● LIVE', bg: '#E5383B', fg: '#FFF' };
+        : stale
+          ? { text: '● PAUSED', bg: c.surface2, fg: c.muted }
+          : { text: '● LIVE', bg: '#E5383B', fg: '#FFF' };
     const side = (tid: string) => (
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
         <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: colourOf(t, tid), alignItems: 'center', justifyContent: 'center' }}>
@@ -199,7 +207,7 @@ export default function TournamentPage() {
           {side(f.away)}
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-          <Text style={{ flex: 1, color: c.muted, fontSize: 12 }}>{!m ? 'Not started' : r ? 'Scorecard, players and clips inside' : 'In progress'}</Text>
+          <Text style={{ flex: 1, color: c.muted, fontSize: 12 }}>{!m ? 'Not started' : r ? 'Scorecard, players and clips inside' : stale ? 'Scoring stopped — the match is still open' : 'In progress'}</Text>
           <View style={{ paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, backgroundColor: pill.bg }}>
             <Text style={{ color: pill.fg, fontWeight: '800', fontSize: 12 }}>{pill.text}</Text>
           </View>
@@ -262,7 +270,7 @@ export default function TournamentPage() {
         ) : null}
       </View>
 
-      <TournamentPublicSection t={t} stateFor={stateFor} liveCodeFor={(mid) => byId.get(mid)?.liveCode} />
+      <TournamentPublicSection t={t} stateFor={stateFor} liveCodeFor={(mid) => byId.get(mid)?.liveCode} scoringFor={(mid) => { const m = byId.get(mid); return m ? lastScoringAtOf(m) : undefined; }} />
 
       <Segmented<Tab>
         value={tab}
@@ -419,10 +427,12 @@ function TournamentPublicSection({
   t,
   stateFor,
   liveCodeFor,
+  scoringFor,
 }: {
   t: Tournament;
   stateFor: (matchId: string) => MatchState | undefined;
   liveCodeFor: (matchId: string) => string | undefined;
+  scoringFor: (matchId: string) => number | undefined;
 }) {
   const c = useColors();
   const [note, setNote] = useState<string | null>(null);
@@ -434,7 +444,7 @@ function TournamentPublicSection({
   // 'unchanged' (the signature guard) or 'too-large'. Never touches state,
   // so the effect below can call it.
   const publishNow = (force = false): 'published' | 'unchanged' | 'too-large' => {
-    const page = tournamentPageData(t, stateFor, liveCodeFor);
+    const page = tournamentPageData(t, stateFor, liveCodeFor, scoringFor);
     const sig = JSON.stringify({ ...page, updatedAt: 0 });
     if (!force && sig === lastSig.current) return 'unchanged';
     if (!publishTournamentPage(page)) return 'too-large';

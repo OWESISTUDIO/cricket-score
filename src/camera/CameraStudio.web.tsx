@@ -7,9 +7,7 @@ import { Text, TextInput } from '@/ui/Text';
 import { deliveries, scoreModel } from '@/design/scoreModel';
 import { useScoreboardSize } from '@/design/scoreboardSize';
 import { usePoll } from '@/live/poll';
-import { useTeamChat } from '@/live/teamChat';
 import { ScoringPanel } from '@/scoring/ScoringPanel';
-import { TeamChatPanel } from '@/team/TeamChatPanel';
 import { stateOf, type StoredMatch } from '@/store/matches';
 import { drawScore, FRAME } from './drawScore';
 import { OverlayCapture } from './OverlayCapture';
@@ -101,13 +99,6 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
   const [scoring, setScoring] = useState(true);
   const [relay, setRelay] = useState(readRelay);
   const [askRelay, setAskRelay] = useState(false);
-  // Private team chat with the scorer: its own MQTT topic, never on the stream.
-  const chat = useTeamChat(match.liveCode, 'camera');
-  const { markRead } = chat;
-  const [chatOpen, setChatOpen] = useState(false);
-  useEffect(() => {
-    if (chatOpen) markRead();
-  }, [chatOpen, markRead]);
   const [landscape, setLandscape] = useState(() => window.innerWidth > window.innerHeight);
 
   // No full-screen celebration on the live any more (FAISAL, 2026-12-07): a 4, 6
@@ -307,7 +298,6 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
           </Text>
         </View>
         <View style={{ flex: 1 }} />
-        <Ctl label={chat.unread > 0 && !chatOpen ? `Chat (${String(chat.unread)})` : 'Chat'} onPress={() => setChatOpen((v) => !v)} />
         <Ctl label="⟲ Camera" onPress={() => setFacing((f) => (f === 'environment' ? 'user' : 'environment'))} />
         {live ? <Ctl label="■ Stop live" tone="#FF3B30" onPress={stopLive} /> : <Ctl label="● Go live" tone="#1E7A4C" onPress={startLive} />}
       </View>
@@ -322,17 +312,6 @@ export function CameraStudio({ match }: { match: StoredMatch }) {
       {!split && (cameraError || status.kind === 'error') ? (
         <View style={{ position: 'absolute', top: 60, left: 10, right: 10, backgroundColor: 'rgba(194,65,45,0.92)', padding: 12, borderRadius: 12 }}>
           <Text style={{ color: '#FFF', fontWeight: '700' }}>{cameraError ?? (status.kind === 'error' ? status.message : '')}</Text>
-        </View>
-      ) : null}
-
-      {/* Scoring drawer: the stream keeps running underneath. */}
-      {chatOpen ? (
-        <View style={{ position: 'absolute', left: 14, bottom: 18, width: 340, maxWidth: '92%', maxHeight: '62%', backgroundColor: 'rgba(12,20,17,0.95)', borderRadius: 16, padding: 12 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
-            <Text style={{ color: '#ECF3EE', fontWeight: '900', fontSize: 16, flex: 1 }}>Team chat — scorer</Text>
-            <Ctl label="✕" onPress={() => setChatOpen(false)} />
-          </View>
-          <TeamChatPanel chat={chat} active={chatOpen} />
         </View>
       ) : null}
 

@@ -82,7 +82,21 @@ export function DesignFrame({ state, designId, colours, children, rounded = radi
       {w > 0 ? (
         <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, width: vw, height: vh, transform: [{ scale: s }], transformOrigin: 'top left', padding: mini ? 14 : 18, justifyContent: 'flex-end' }}>
           <ScoreBar state={state} designId={designId} teamColours={colours} still />
-          {children}
+          {/* Overlay children (the moment scenes) ride in their own layer ABOVE the bar.
+              The bar's own decorated parts — the PSL badges (zIndex 3, elevation 6), the
+              hanging batsman pills (zIndex 2, elevation 6), the in-bar flip (zIndex 5) —
+              carry zIndex/elevation so they sit proud of the bar itself; left at the
+              default level the moment layer ranked BELOW them on Android and the badges
+              and pills punched through the scene (FAISAL's design-screen photo,
+              2026-12-08). The moment is a full-frame treatment: while it plays, the bar
+              is fully covered — the same moments on the stream are the native full-frame
+              scenes, and the in-bar flip is a separate thing that never runs here
+              (the preview bar is `still`). */}
+          {children ? (
+            <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, width: vw, height: vh, zIndex: 20, elevation: 20 }}>
+              {children}
+            </View>
+          ) : null}
         </View>
       ) : null}
     </View>

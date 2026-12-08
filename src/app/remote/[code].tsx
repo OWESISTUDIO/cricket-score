@@ -95,7 +95,7 @@ export default function RemoteMatch() {
     );
   }
 
-  const remote = { actions: h.actions, cam: h.cam, askCam: h.askCam, reportAds: h.reportAds, reportSpeed: h.reportSpeed, code: code ?? '', cameraId: h.cameraId, announceCamera: h.announceCamera, reportAngle: h.reportAngle };
+  const remote = { actions: h.actions, cam: h.cam, askCam: h.askCam, reportAds: h.reportAds, reportSpeed: h.reportSpeed, code: code ?? '', cameraId: h.cameraId, announceCamera: h.announceCamera, reportAngle: h.reportAngle, feederOnly: h.role === 'score' };
   if (camera && Platform.OS !== 'web') {
     return (
       <>
@@ -131,6 +131,19 @@ export default function RemoteMatch() {
           )}
           {Platform.OS !== 'web' && !scoreToo ? <Button title="Also score from this phone" tone="secondary" onPress={() => setScoreToo(true)} /> : null}
         </View>
+      ) : null}
+
+      {h.role === 'score' ? (
+        <Card style={{ backgroundColor: c.surface, borderColor: c.line, ...flatCard, marginVertical: space(3), gap: space(2) }}>
+          {Platform.OS === 'web' ? (
+            <Text style={{ color: c.muted }}>Camera 2 (second angle) works only in the phone app.</Text>
+          ) : (
+            <Button title="Open camera — Camera 2 (second angle)" icon={<Ionicons name="videocam-outline" size={20} color="#FFFFFF" />} onPress={() => setCamera(true)} />
+          )}
+          <Text style={{ color: c.muted, fontSize: 12, lineHeight: 17 }}>
+            Ye phone sirf dusra angle (Camera 2) banega — is phone se live stream nahi hoga, stream owner ke phone se chalega. Agar is phone se hi stream karna hai, to owner ko match ki Second phone sheet mein “Score only” select karna hoga.
+          </Text>
+        </Card>
       ) : null}
 
       {canScore ? (

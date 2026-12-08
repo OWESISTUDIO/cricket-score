@@ -3,7 +3,8 @@ import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Text } from '@/ui/Text';
-import { watchTournamentPage, type TournamentPage } from '@/live/tournamentPage';
+import { useMinuteNow } from '@/live/staleness';
+import { pageLiveCodes, watchTournamentPage, type TournamentPage } from '@/live/tournamentPage';
 import { setFollowTournament, useRole, useViewerPrefs } from '@/store/role';
 import { Card, Empty, LiveBadge, Screen, Section } from '@/ui/kit';
 import { radius, space, useColors } from '@/ui/tokens';
@@ -21,6 +22,10 @@ export default function DirectoryTournament() {
   const { code } = useLocalSearchParams<{ code?: string }>();
   const [page, setPage] = useState<TournamentPage | null>(null);
   const [connected, setConnected] = useState(false);
+  const now = useMinuteNow();
+  // The staleness rule applies here too: a live code whose match stopped
+  // being scored over an hour ago is not live, however fresh the page is.
+  const liveCodes = page ? pageLiveCodes(page, now) : [];
   const goBack = () => (router.canGoBack() ? router.back() : router.replace('/directory'));
   const { role } = useRole();
   const prefs = useViewerPrefs();
@@ -72,11 +77,11 @@ export default function DirectoryTournament() {
             </Pressable>
           ) : null}
 
-          {page.liveCodes.length ? (
+          {liveCodes.length ? (
             <>
               <Section title="Live now" />
               <View style={{ gap: space(2) }}>
-                {page.liveCodes.map((liveCode) => (
+                {liveCodes.map((liveCode) => (
                   <Pressable
                     key={liveCode}
                     accessibilityRole="button"

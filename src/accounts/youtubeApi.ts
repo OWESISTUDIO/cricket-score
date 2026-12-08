@@ -7,6 +7,8 @@ export interface LiveSession {
   targetId?: string;
   url: string;
   watchUrl: string;
+  /** YouTube only: the broadcast's live chat id, when YouTube gave it at creation. */
+  liveChatId?: string;
   end: () => Promise<void>;
 }
 
@@ -54,7 +56,7 @@ type CreatedStream = { id: string; cdn: { ingestionInfo: { ingestionAddress: str
  */
 export async function startYouTube(token: string, opts: { title: string; privacy: Privacy; startTime?: string }, f: Fetch = fetch): Promise<LiveSession> {
   const title = opts.title.trim().slice(0, 100) || 'Cricket live';
-  const broadcast = await call<{ id: string }>(f, token, 'POST', '/liveBroadcasts?part=snippet,status,contentDetails', {
+  const broadcast = await call<{ id: string; snippet?: { liveChatId?: string } }>(f, token, 'POST', '/liveBroadcasts?part=snippet,status,contentDetails', {
     snippet: { title, scheduledStartTime: opts.startTime ?? new Date().toISOString() },
     status: { privacyStatus: opts.privacy, selfDeclaredMadeForKids: false },
     contentDetails: { enableAutoStart: true, enableAutoStop: false, latencyPreference: 'low', monitorStream: { enableMonitorStream: false } },
@@ -82,6 +84,11 @@ export async function startYouTube(token: string, opts: { title: string; privacy
     id: broadcast.id,
     url,
     watchUrl,
+    // The creation response already carries the chat id — in the SNIPPET
+    // (snippet.liveChatId is the only place YouTube puts it; contentDetails has
+    // no such field). Keep it so the camera screen's YouTube chat panel never
+    // has to go looking for it on a fresh live.
+    liveChatId: broadcast.snippet?.liveChatId,
     end: async () => {
       // Auto-stop is off (so a dropped connection can come back to the same live); 'Band' ends it.
       await call(f, token, 'POST', `/liveBroadcasts/transition?broadcastStatus=complete&id=${encodeURIComponent(broadcast.id)}&part=status`).catch(() => undefined);
@@ -141,15 +148,84 @@ export async function checkYouTubeResume(id: string, token: string, f: Fetch = f
 }
 
 /** Re-wraps a saved YouTube broadcast so a paused/dropped live can resume on the exact same link. */
-export function resumeYouTube(id: string, url: string, watchUrl: string, getToken: () => Promise<string>, f: Fetch = fetch): LiveSession {
+export function resumeYouTube(id: string, url: string, watchUrl: string, getToken: () => Promise<string>, f: Fetch = fetch, liveChatId?: string): LiveSession {
   return {
     platform: 'youtube',
     id,
     url,
     watchUrl,
+    liveChatId,
     end: async () => {
       const token = await getToken();
       await call(f, token, 'POST', `/liveBroadcasts/transition?broadcastStatus=complete&id=${encodeURIComponent(id)}&part=status`).catch(() => undefined);
     },
   };
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * Live chat: reading and posting on the broadcast's own YouTube chat (see src/live/youtubeChat.ts).
+ * These calls keep the API's own error reason, because the chat panel must tell "chat is off"
+ * apart from "not live yet", "quota" and "too fast" — the shared AccountError kinds cannot.
+ * ------------------------------------------------------------------------------------------- */
+
+/** A failed YouTube call with the API's own reason and words kept intact. */
+export class YouTubeApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly reason: string,
+    message: string,
+  ) {
+    super(message || reason || `YouTube error ${String(status)}`);
+  }
+}
+
+async function callRaw(f: Fetch, token: string, method: string, path: string, body?: unknown): Promise<unknown> {
+  const r = await f(`${YT}${path}`, {
+    method,
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const json: unknown = await r.json().catch(() => null);
+  if (!r.ok) {
+    const err = (json as { error?: { errors?: { reason?: string }[]; message?: string } } | null)?.error;
+    throw new YouTubeApiError(r.status, err?.errors?.[0]?.reason ?? '', err?.message ?? '');
+  }
+  return json;
+}
+
+/**
+ * The broadcast's live chat id, read back from YouTube — for broadcasts made before the
+ * id was kept at creation, or a resumed session whose save has none. The id lives in
+ * the broadcast's SNIPPET (snippet.liveChatId — contentDetails carries no chat id, and
+ * reading it there returns null forever, which once left the chat panel waiting on a
+ * plainly live stream). Null when YouTube has none to give (not created yet, already
+ * gone) or the read fails: the chat panel simply keeps waiting instead of disturbing
+ * the stream. Never throws.
+ */
+export async function youTubeLiveChatId(id: string, token: string, f: Fetch = fetch): Promise<string | null> {
+  try {
+    const json = (await callRaw(f, token, 'GET', `/liveBroadcasts?part=snippet&id=${encodeURIComponent(id)}`)) as {
+      items?: { snippet?: { liveChatId?: string } }[];
+    } | null;
+    const chatId = json?.items?.[0]?.snippet?.liveChatId;
+    return typeof chatId === 'string' && chatId ? chatId : null;
+  } catch {
+    return null;
+  }
+}
+
+/** One page of the broadcast's live chat, raw: the chat module parses and validates it. */
+export async function listYouTubeChat(token: string, liveChatId: string, pageToken?: string, f: Fetch = fetch): Promise<unknown> {
+  const page = pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : '';
+  return callRaw(f, token, 'GET', `/liveChatMessages?liveChatId=${encodeURIComponent(liveChatId)}&part=snippet,authorDetails${page}`);
+}
+
+/** The body a chat post sends: one text message to the broadcast's live chat. */
+export function youTubeChatInsertBody(liveChatId: string, text: string): { snippet: { liveChatId: string; type: 'textMessageEvent'; textMessageDetails: { messageText: string } } } {
+  return { snippet: { liveChatId, type: 'textMessageEvent', textMessageDetails: { messageText: text } } };
+}
+
+/** Posts one message to the broadcast's live chat as the signed-in channel; returns the created message, raw. */
+export async function insertYouTubeChat(token: string, liveChatId: string, text: string, f: Fetch = fetch): Promise<unknown> {
+  return callRaw(f, token, 'POST', '/liveChatMessages?part=snippet', youTubeChatInsertBody(liveChatId, text));
 }
