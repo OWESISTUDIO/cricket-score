@@ -1,5 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
+import { applyCut } from '@/engine/dls';
+import { editedEvents, sequenceProblem } from '@/engine/editBall';
 import { oversText, problemWith, replay } from '@/engine/replay';
 import { rosterChangeProblem } from '@/engine/roster';
 import { battingFirstAfter } from '@/engine/summary';
@@ -43,6 +45,13 @@ export interface StoredMatch {
   /** Where the match is played, when the creator named a ground (Create Match wizard step 3). */
   venue?: string;
   /**
+   * The tournament this match belongs to, when it was made from a tournament
+   * fixture. The fixture itself keeps the authoritative link (fixture.matchId);
+   * this copy is what lets Future Events and the match's own screens say which
+   * tournament a scheduled match is for.
+   */
+  tournament?: { id: string; name: string };
+  /**
    * The day the match is planned for, as ms at local midnight, when the creator picked
    * one (wizard step 3). A match carrying a future day waits in Future Events until it
    * is started; starting clears it — the match's day becomes the day it actually starts.
@@ -65,6 +74,14 @@ export interface StoredMatch {
     yt?: { id: string; url: string; watchUrl: string };
     fb?: { id: string; url: string; watchUrl: string; targetId: string };
   };
+  /**
+   * The playing squads picked for the day (the team sheet): player ids per
+   * side, in the order they were picked. Absent for a side = nobody has picked
+   * yet, and the sheet shows the full roster. There is deliberately NO count
+   * rule: the captain picks as many as he wants (FAISAL's ruling) — this is
+   * the announced squad, never an XI the engine enforces.
+   */
+  squads?: [string[], string[]];
 }
 
 /** `times` the same length as `events` (older matches had none). */
@@ -377,19 +394,20 @@ async function save(m: StoredMatch): Promise<void> {
 
 export async function createMatch(
   setup: MatchSetup,
-  look: { designId: string; teamColours: [string, string]; public?: boolean; venue?: string; scheduledDay?: number; scheduledTime?: string },
+  look: { designId: string; teamColours: [string, string]; public?: boolean; venue?: string; scheduledDay?: number; scheduledTime?: string; tournament?: { id: string; name: string } },
 ): Promise<StoredMatch> {
   return enqueue(async () => {
     const now = Date.now();
     // Defence in depth: the new-match flow only ever sets gallery-picked local logos,
     // but nothing else may smuggle a remote URL into a stored match either.
-    const { venue, scheduledDay, scheduledTime, ...rest } = look;
+    const { venue, scheduledDay, scheduledTime, tournament, ...rest } = look;
     const m: StoredMatch = {
       setup: sanitizedSetup(setup),
       events: [],
       liveCode: newLiveCode(),
       ...rest,
       ...(venue ? { venue } : {}),
+      ...(tournament ? { tournament } : {}),
       ...(scheduledDay != null ? { scheduledDay } : {}),
       ...(scheduledTime ? { scheduledTime } : {}),
       createdAt: now,
@@ -471,16 +489,7 @@ export async function updateLook(id: string, look: Partial<Pick<StoredMatch, 'de
  * The first problem in a whole run of events (each checked against the state before it), or null
  * when every one is allowed. One replay pass: each step's state checks the next event.
  */
-export function sequenceProblem(setup: MatchSetup, events: readonly MatchEvent[]): string | null {
-  if (events.length === 0) return null;
-  let problem = problemWith(replay(setup, []), events[0] as MatchEvent);
-  let i = 0;
-  replay(setup, events, (st) => {
-    i++;
-    if (!problem && i < events.length) problem = problemWith(st, events[i] as MatchEvent);
-  });
-  return problem;
-}
+export { sequenceProblem } from '@/engine/editBall';
 
 /**
  * Replaces one recorded event (a ball fixed after the fact), or removes it when `next` is null.
@@ -492,16 +501,16 @@ export async function editEvent(id: string, index: number, next: MatchEvent | nu
     const m = matches.get(id);
     if (!m) return 'Match not found.';
     if (index < 0 || index >= m.events.length) return 'Ball not found.';
-    const events = [...m.events];
+    const target = m.events[index];
+    if (!target || target.type !== 'ball') return 'Only a ball can be changed here.';
+    // The pure editor (engine/editBall) makes the dependent batter-event
+    // adjustments a wicket change needs, then revalidates the whole match.
+    const r = editedEvents(m.setup, m.events, index, next as Extract<MatchEvent, { type: 'ball' }> | null);
+    if ('error' in r) return `This change is not possible: ${r.error}`;
     const times = timesOf(m);
-    if (next) events[index] = next;
-    else {
-      events.splice(index, 1);
-      times.splice(index, 1);
-    }
-    const problem = sequenceProblem(m.setup, events);
-    if (problem) return `This change is not possible: ${problem}`;
-    await save({ ...m, events, times, updatedAt: Math.max(Date.now(), m.updatedAt + 1) });
+    for (const i of [...r.removed].sort((a, b) => b - a)) times.splice(i, 1);
+    if (r.insertedAt != null) times.splice(r.insertedAt, 0, timesOf(m)[index] ?? 0);
+    await save({ ...m, events: r.events, times, updatedAt: Math.max(Date.now(), m.updatedAt + 1) });
     return null;
   });
 }
@@ -514,11 +523,43 @@ export async function setOvers(id: string, overs: number): Promise<string | null
     if (!Number.isInteger(overs) || overs < 1 || overs > 100) return 'Overs must be 1 to 100.';
     const setup = { ...m.setup, overs };
     const bpo = setup.rules.ballsPerOver;
-    const most = Math.max(0, ...stateOf(m).innings.map((inn) => inn.legalBalls));
-    if (most > overs * bpo) return `${String(Math.ceil(most / bpo))} overs are already bowled. It cannot be less.`;
-    const problem = sequenceProblem(setup, m.events);
+    const st = stateOf(m);
+    // Each innings is checked against its OWN quota: a completed first innings
+    // keeps the overs it was played under (the current setup, or the recorded
+    // rain allocation), an unfinished one takes the new figure like the chase.
+    const quotaFor = (idx: number) => (idx === 0 ? (m.setup.dls?.innings1Overs ?? (st.innings[0]?.closed ? m.setup.overs : overs)) : overs);
+    const most = Math.max(0, ...st.innings.map((inn, idx) => (inn.legalBalls > quotaFor(idx) * bpo ? inn.legalBalls : 0)));
+    if (most > 0) return `${String(Math.ceil(most / bpo))} overs are already bowled. It cannot be less.`;
+    // Rain revision: changing the overs once the first innings is complete
+    // makes the chase a different length from the innings it chases, so the
+    // target is revised by the simplified par-score model (src/engine/dls.ts —
+    // a guide, not official DLS). A change during the first innings cuts both
+    // sides equally and needs no revision; giving overs back returns resource
+    // the same way, and a chase made whole again loses its revision entirely.
+    let nextSetup = setup;
+    const first = st.innings[0];
+    if (first?.closed && !st.result && overs !== m.setup.overs) {
+      const outcome = applyCut({
+        firstRuns: first.runs,
+        fromOvers: m.setup.overs,
+        toOvers: overs,
+        ballsBowled: st.innings[1]?.legalBalls ?? 0,
+        wicketsLost: st.innings[1]?.wickets ?? 0,
+        ballsPerOver: bpo,
+        ...(m.setup.dls ? { prior: m.setup.dls } : {}),
+      });
+      nextSetup =
+        outcome.team2Resource >= 100
+          ? { ...setup, targetOverride: undefined, dls: undefined }
+          : {
+              ...setup,
+              targetOverride: outcome.target,
+              dls: { innings1Overs: m.setup.dls?.innings1Overs ?? m.setup.overs, team2Resource: outcome.team2Resource },
+            };
+    }
+    const problem = sequenceProblem(nextSetup, m.events);
     if (problem) return `Overs not changed: ${problem}`;
-    await save({ ...m, setup, updatedAt: Math.max(Date.now(), m.updatedAt + 1) });
+    await save({ ...m, setup: nextSetup, updatedAt: Math.max(Date.now(), m.updatedAt + 1) });
     return null;
   });
 }
@@ -570,6 +611,24 @@ export async function setTeam(id: string, team: StoredMatch['team'] | null): Pro
     if (team) next.team = team;
     else delete next.team;
     await save(next);
+  });
+}
+
+/**
+ * Picks a side's playing squad for the day (the team sheet). Any count is
+ * allowed — there is no XI check anywhere, by the captain's ruling. Ids that
+ * are not in the side's roster are dropped, so a stale pick cannot haunt the
+ * sheet after a roster edit.
+ */
+export async function setSquad(id: string, side: 0 | 1, playerIds: string[]): Promise<void> {
+  return enqueue(async () => {
+    const m = matches.get(id);
+    if (!m) return;
+    const roster = new Set(m.setup.teams[side].players.map((p) => p.id));
+    const clean = playerIds.filter((p) => roster.has(p));
+    const squads: [string[], string[]] = m.squads ? [[...m.squads[0]], [...m.squads[1]]] : [[], []];
+    squads[side] = clean;
+    await save({ ...m, squads, updatedAt: Math.max(Date.now(), m.updatedAt + 1) });
   });
 }
 

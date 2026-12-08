@@ -58,10 +58,21 @@ describe('fixing a ball after the fact', () => {
     expect(s.stateOf(s.getMatch('e1')!).current.runs).toBe(1);
   });
 
-  it('refuses a change that would make later balls wrong, and keeps the match as it was', async () => {
-    // A wicket, then the new batter comes in: removing the wicket leaves a batter with no place.
+  it('removing a wicket takes its incoming-batter event with it (item 65)', async () => {
+    // A wicket, then the new batter comes in: editing the wicket away drops
+    // the batter event that only existed because of it — A1 was never out.
     const s = await made([open, ball(0, { wicket: { kind: 'bowled', out: 'A1' } }), { type: 'batter', player: 'A3', onStrike: true }, ball(1)]);
-    const why = await s.editEvent('e1', 1, ball(0));
+    expect(await s.editEvent('e1', 1, ball(0))).toBeNull();
+    expect(s.getMatch('e1')!.events).toHaveLength(3);
+    const st = s.stateOf(s.getMatch('e1')!);
+    expect(st.current.wickets).toBe(0);
+    expect(st.current.runs).toBe(1);
+  });
+
+  it('refuses a change that would make later balls wrong, and keeps the match as it was', async () => {
+    // The non-striker cannot be bowled: the change is impossible, nothing moves.
+    const s = await made([open, ball(0, { wicket: { kind: 'bowled', out: 'A1' } }), { type: 'batter', player: 'A3', onStrike: true }, ball(1)]);
+    const why = await s.editEvent('e1', 1, ball(0, { wicket: { kind: 'bowled', out: 'A2' } }));
     expect(why).toMatch(/not possible/);
     expect(s.getMatch('e1')!.events).toHaveLength(4);
   });

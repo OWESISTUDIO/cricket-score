@@ -1,11 +1,15 @@
 import { Ionicons } from '@expo/vector-icons';
 import { type ReactNode, useRef, useState } from 'react';
-import { Alert, Modal, Platform, Pressable, ScrollView, Vibration, View, type ViewStyle } from 'react-native';
+import { Alert, Modal, Platform, Pressable, ScrollView, Share, Vibration, View, type ViewStyle } from 'react-native';
 import { Text } from '@/ui/Text';
+import { parScore } from '@/engine/dls';
+import { batsmanForm, formLine, headToHead, matchup, matchupLine } from '@/engine/history';
+import { summaryText } from '@/engine/summary';
+import { liveUrl } from '@/live/links';
 import type { DismissalKind, Extra, MatchEvent, MatchState, NoBallRunsFrom, PlayerId } from '@/engine/types';
 import { readableOn } from '@/design/themes';
 import { clearAutoSpeed, getAutoSpeedState, SUGGESTION_FRESH_MS } from '@/live/autoSpeed';
-import { record, undo, usePersistError, type StoredMatch } from '@/store/matches';
+import { record, stateOf, undo, useMatches, usePersistError, type StoredMatch } from '@/store/matches';
 import { Button, Choice, Label } from '@/ui/kit';
 import { ResultCard } from './ResultCard';
 import { SpeedTimer } from './SpeedTimer';
@@ -22,6 +26,23 @@ const DISMISSALS: { value: DismissalKind; label: string }[] = [
 ];
 
 type Sheet = { kind: 'extra'; extra: Extra } | { kind: 'wicket' } | null;
+
+/**
+ * One tap to send the score on WhatsApp: the same text summary the match
+ * screen's share sheet sends (scores, result, live link), through the same
+ * share sheet — shown at the innings break and at the result, the two moments
+ * anyone actually wants to send it.
+ */
+function ShareScoreButton({ match, state }: { match: StoredMatch; state: MatchState }) {
+  return (
+    <Button
+      title="Share score on WhatsApp"
+      tone="secondary"
+      icon={<Ionicons name="logo-whatsapp" size={18} color="#1E7A4C" />}
+      onPress={() => void Share.share({ message: summaryText(state, liveUrl(match.liveCode), match.events) }).catch(() => undefined)}
+    />
+  );
+}
 
 /**
  * Everything the scorer touches: who comes in, the keypad, extras, wickets, undo. Used on the
@@ -54,7 +75,27 @@ export function ScoringPanel({ match, state, compact, actions, allowEndInnings, 
   const [speedNonce, setSpeedNonce] = useState(0);
   const names = new Map(match.setup.teams.flatMap((t) => t.players.map((p) => [p.id, p.name] as const)));
   const name = (p: PlayerId | null) => (p ? (names.get(p) ?? '?') : '—');
+  // History from the OTHER matches on this phone: the head-to-head line
+  // (item 27) and each incoming batter's recent form (item 28). On a phone
+  // without the history both simply stay empty and nothing extra shows.
+  const allMatches = useMatches();
+  const otherStates = allMatches
+    .filter((m) => m.setup.id !== match.setup.id)
+    .sort((a, b) => a.createdAt - b.createdAt)
+    .map(stateOf);
+  const h2h = headToHead(match.setup.teams[0].name, match.setup.teams[1].name, otherStates);
   const inn = state.current;
+  // The live pair's all-time matchup (item 37): striker vs the current bowler,
+  // across every stored match including this one so far. Null when they have
+  // never met — nothing shows rather than a line of zeros.
+  const pairNow = (() => {
+    if (!inn.striker || !inn.bowler) return null;
+    const sName = match.setup.teams.flatMap((t) => t.players).find((p) => p.id === inn.striker)?.name;
+    const bName = match.setup.teams.flatMap((t) => t.players).find((p) => p.id === inn.bowler)?.name;
+    if (!sName || !bName) return null;
+    const m = matchup(sName, bName, [...otherStates, state]);
+    return m ? { sName, bName, m } : null;
+  })();
   const batting = match.setup.teams[inn.batting];
   const bowling = match.setup.teams[inn.batting === 0 ? 1 : 0];
 
@@ -95,15 +136,36 @@ export function ScoringPanel({ match, state, compact, actions, allowEndInnings, 
 
   let main: ReactNode;
   if (state.result) {
-    main = <ResultCard state={state} colours={match.teamColours} />;
+    main = (
+      <View style={{ gap: space(3) }}>
+        <ResultCard state={state} colours={match.teamColours} />
+        {state.result.kind === 'tie' ? (
+          <Button title="Play a Super Over" onPress={() => void send({ type: 'super-over' })} />
+        ) : null}
+        <ShareScoreButton match={match} state={state} />
+      </View>
+    );
   } else if (inn.needs === 'openers') {
-    main = <PickOpeners state={state} onDone={send} />;
+    main = (
+      <View style={{ gap: space(3) }}>
+        {state.innings.length >= 2 && inn.order.length === 0 ? <ShareScoreButton match={match} state={state} /> : null}
+        <PickOpeners state={state} onDone={send} />
+      </View>
+    );
   } else if (inn.needs === 'batter') {
+    const candidates = batting.players.filter((p) => !inn.order.includes(p.id) || inn.batters.find((b) => b.player === p.id)?.out?.kind === 'retired').map((p) => p.id);
+    // Each candidate's last-five-innings form, shown under his name (item 28).
+    const subs = new Map<PlayerId, string>();
+    for (const id of candidates) {
+      const line = formLine(batsmanForm(name(id), batting.name, otherStates));
+      if (line) subs.set(id, `Last 5: ${line}`);
+    }
     main = (
       <PickOne
         title="New batter"
-        players={batting.players.filter((p) => !inn.order.includes(p.id) || inn.batters.find((b) => b.player === p.id)?.out?.kind === 'retired').map((p) => p.id)}
+        players={candidates}
         name={name}
+        subs={subs}
         askStrike={!!inn.striker || !!inn.nonStriker}
         onPick={(p, onStrike) => send({ type: 'batter', player: p, onStrike })}
       />
@@ -138,6 +200,34 @@ export function ScoringPanel({ match, state, compact, actions, allowEndInnings, 
   return (
     <View style={split ? { flex: 1, gap: space(2) } : { gap: space(3) }}>
       {!split && !state.result && inn.needs === null ? <SpeedTimer key={speedNonce} onMeasured={setPendingSpeed} /> : null}
+      {/* Head-to-head (item 27): the all-time record between these two teams on
+          this phone — wins for both sides, ties counted, no-results kept
+          separate. App-only by FAISAL's ruling: never on a poster. */}
+      {!split && h2h ? (
+        <Text style={{ color: c.muted, fontSize: 12.5, fontWeight: '700', textAlign: 'center' }}>
+          {`HEAD TO HEAD · ${match.setup.teams[0].short} ${String(h2h.wins[0])} — ${String(h2h.wins[1])} ${match.setup.teams[1].short}${h2h.tied ? ` · ${String(h2h.tied)} tied` : ''}${h2h.noResult ? ` · ${String(h2h.noResult)} no result` : ''} · ${String(h2h.played)} played`}
+        </Text>
+      ) : null}
+      {/* Matchup (item 37): the striker's record against this bowler, small and
+          quiet under the head-to-head — only when the pair has actually met. */}
+      {!split && pairNow ? (
+        <Text style={{ color: c.muted, fontSize: 12, fontWeight: '600', textAlign: 'center' }}>
+          {`${pairNow.sName} v ${pairNow.bName} · ${matchupLine(pairNow.m)}`}
+        </Text>
+      ) : null}
+      {!split && !state.result && state.setup.targetOverride != null && state.innings.length === 2
+        ? (() => {
+            const par = parScore(state);
+            return par != null ? (
+              <View style={{ backgroundColor: c.surface2, borderRadius: radius.md, padding: space(3) }}>
+                <Text style={{ color: c.text, fontWeight: '700', textAlign: 'center' }}>
+                  🌧 Rain-affected — revised target {String(state.target ?? '')} · Par score now {String(par)}
+                </Text>
+                <Text style={{ color: c.muted, fontSize: 12, textAlign: 'center', marginTop: 2 }}>A DLS-style guide, not official DLS.</Text>
+              </View>
+            ) : null;
+          })()
+        : null}
       {overlayMain ? <View style={{ flex: 1 }} /> : main}
       {!split && undone ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(3), backgroundColor: c.surface2, borderRadius: radius.md, padding: space(3) }}>
@@ -444,7 +534,7 @@ function WicketSheet({
 }
 
 /** Players as a tidy two-column list: number and name on one line, one tap each. */
-function PlayerGrid({ players, value, onPick, exclude }: { players: { id: PlayerId; name: string }[]; value?: string; onPick: (id: PlayerId) => void; exclude?: string[] }) {
+function PlayerGrid({ players, value, onPick, exclude, subs }: { players: { id: PlayerId; name: string }[]; value?: string; onPick: (id: PlayerId) => void; exclude?: string[]; subs?: Map<PlayerId, string> }) {
   const c = useColors();
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 8 }}>
@@ -473,9 +563,16 @@ function PlayerGrid({ players, value, onPick, exclude }: { players: { id: Player
             <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: on ? c.primary : c.surface2, alignItems: 'center', justifyContent: 'center' }}>
               <Text style={{ color: on ? c.onPrimary : c.muted, fontWeight: '800', fontSize: 12 }}>{i + 1}</Text>
             </View>
-            <Text style={{ flex: 1, color: c.text, fontWeight: on ? '800' : '600', fontSize: 14 }} numberOfLines={1}>
-              {p.name}
-            </Text>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: c.text, fontWeight: on ? '800' : '600', fontSize: 14 }} numberOfLines={1}>
+                {p.name}
+              </Text>
+              {subs?.get(p.id) ? (
+                <Text style={{ color: c.muted, fontSize: 11, fontWeight: '600' }} numberOfLines={1}>
+                  {subs.get(p.id)}
+                </Text>
+              ) : null}
+            </View>
           </Pressable>
         );
       })}
@@ -489,12 +586,14 @@ function PickOne({
   name,
   onPick,
   askStrike,
+  subs,
 }: {
   title: string;
   players: PlayerId[];
   name: (p: PlayerId) => string;
   onPick: (p: PlayerId, onStrike: boolean) => Promise<void>;
   askStrike?: boolean;
+  subs?: Map<PlayerId, string>;
 }) {
   const c = useColors();
   const [onStrike, setOnStrike] = useState(true);
@@ -511,7 +610,7 @@ function PickOne({
           ]}
         />
       ) : null}
-      <PlayerGrid players={players.map((id) => ({ id, name: name(id) }))} onPick={(id) => void onPick(id, onStrike)} />
+      <PlayerGrid players={players.map((id) => ({ id, name: name(id) }))} subs={subs} onPick={(id) => void onPick(id, onStrike)} />
     </View>
   );
 }

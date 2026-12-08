@@ -148,6 +148,14 @@ export interface CamOrder {
   breakSlate?: boolean;
   /** Remote ticker patti settings from the scoring phone. */
   ticker?: { on: boolean; text: string; pos: 'top' | 'bottom' };
+  /** The persistent corner sponsor logo: an image ad's id (null = no bug) and its corner. */
+  sponsorBug?: { id: string | null; corner: 'tl' | 'tr' };
+  /** Whether the end-of-over graphic auto-appears on the camera phone's stream after each over. */
+  endOfOver?: boolean;
+  /** Whether the innings break cycles from the slate into the finished innings' highlights (item 33). */
+  breakHighlights?: boolean;
+  /** Whether the ticker also carries other live matches' scores from this tournament (item 51). */
+  tickerScores?: boolean;
   /**
    * Which camera this order is for (its stable camera id). Absent means every camera
    * phone — the old orders never set it, so a single camera behaves exactly as before.
@@ -171,7 +179,7 @@ export interface CameraAdCatalog {
   active: string | null;
 }
 
-export type CameraControl = Pick<CamOrder, 'graphic' | 'replayAt' | 'replayStopAt' | 'breakSlate' | 'ticker' | 'adPick' | 'angle'>;
+export type CameraControl = Pick<CamOrder, 'graphic' | 'replayAt' | 'replayStopAt' | 'breakSlate' | 'ticker' | 'adPick' | 'angle' | 'sponsorBug' | 'endOfOver' | 'breakHighlights' | 'tickerScores'>;
 
 /** Normalize a scorer's command using the camera phone's clock. */
 export function readCameraControl(input: CameraControl | undefined, at: number): CameraControl | null {
@@ -183,12 +191,19 @@ export function readCameraControl(input: CameraControl | undefined, at: number):
   if (typeof input.replayStopAt === 'number') return { replayStopAt: at };
   if (typeof input.replayAt === 'number') return { replayAt: at };
   if (typeof input.breakSlate === 'boolean') return { breakSlate: input.breakSlate };
+  if (typeof input.endOfOver === 'boolean') return { endOfOver: input.endOfOver };
+  if (typeof input.breakHighlights === 'boolean') return { breakHighlights: input.breakHighlights };
+  if (typeof input.tickerScores === 'boolean') return { tickerScores: input.tickerScores };
   const ticker = input.ticker;
   if (ticker && typeof ticker.on === 'boolean' && typeof ticker.text === 'string' && (ticker.pos === 'top' || ticker.pos === 'bottom')) {
     return { ticker: { on: ticker.on, text: ticker.text.slice(0, 300), pos: ticker.pos } };
   }
   const id = input.adPick?.id;
   if (id === null || (typeof id === 'string' && id.length > 0 && id.length <= 80)) return { adPick: { id, at } };
+  const bug = input.sponsorBug;
+  if (bug && (bug.corner === 'tl' || bug.corner === 'tr') && (bug.id === null || (typeof bug.id === 'string' && bug.id.length > 0 && bug.id.length <= 80))) {
+    return { sponsorBug: { id: bug.id, corner: bug.corner } };
+  }
   return null;
 }
 

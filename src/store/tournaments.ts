@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
-import { roundRobin, type Tournament } from '@/engine/tournament';
+import { doubleRoundRobin, groupRoundRobin, roundRobin, seriesFixtures, type Fixture, type Tournament } from '@/engine/tournament';
 import { newUid } from '@/live/random';
 
 /** Tournaments kept on the phone. Small, so the whole list is one record. */
@@ -24,12 +24,23 @@ export function isUsableTournament(x: unknown): x is Tournament {
     !!t &&
     typeof t.id === 'string' &&
     typeof t.name === 'string' &&
+    (t.kind === undefined || t.kind === 'league' || t.kind === 'series') &&
+    (t.isPublic === undefined || typeof t.isPublic === 'boolean') &&
+    (t.format === undefined || t.format === 'league' || t.format === 'double' || t.format === 'groups') &&
     typeof t.overs === 'number' &&
     Number.isFinite(t.overs) &&
     Array.isArray(t.teams) &&
     t.teams.every((tm) => typeof tm?.id === 'string' && typeof tm?.name === 'string' && typeof tm?.short === 'string') &&
     Array.isArray(t.fixtures) &&
-    t.fixtures.every((f) => typeof f?.id === 'string' && typeof f?.round === 'number' && typeof f?.home === 'string' && typeof f?.away === 'string')
+    t.fixtures.every(
+      (f) =>
+        typeof f?.id === 'string' &&
+        typeof f?.round === 'number' &&
+        typeof f?.home === 'string' &&
+        typeof f?.away === 'string' &&
+        (f?.stage === undefined || f.stage === 'league' || f.stage === 'semi' || f.stage === 'final') &&
+        (f?.group === undefined || (typeof f.group === 'string' && f.group.length <= 2)),
+    )
   );
 }
 
@@ -116,7 +127,26 @@ function shortName(name: string): string {
   return (words[0] ?? 'T').slice(0, 3).toUpperCase();
 }
 
-export async function createTournament(name: string, overs: number, teamNames: string[]): Promise<Tournament> {
+/** Sets (or clears) the tournament's own logo — a gallery-picked local image URI, or null to remove it. */
+export async function setTournamentLogo(tournamentId: string, logoUrl: string | null): Promise<void> {
+  list = list.map((t) => (t.id === tournamentId ? { ...t, ...(logoUrl ? { logoUrl } : { logoUrl: undefined }) } : t));
+  emit();
+  await persist();
+}
+
+/** The directory off switch (item 82): false takes the tournament's public page down. */
+export async function setTournamentPublic(tournamentId: string, isPublic: boolean): Promise<void> {
+  list = list.map((t) => (t.id === tournamentId ? { ...t, isPublic } : t));
+  emit();
+  await persist();
+}
+
+export async function createTournament(
+  name: string,
+  overs: number,
+  teamNames: string[],
+  format: 'league' | 'double' | 'groups' = 'league',
+): Promise<Tournament> {
   const clean = (n: string) => n.trim().replace(/\s+/g, ' ');
   if (!clean(name)) throw new Error('Give the tournament a name.');
   if (!Number.isInteger(overs) || overs < 1 || overs > 100) throw new Error('Overs must be between 1 and 100.');
@@ -130,11 +160,51 @@ export async function createTournament(name: string, overs: number, teamNames: s
     seen.add(k);
   }
   const made = teams.map((n) => ({ id: uid(), name: n, short: shortName(n) }));
-  const t: Tournament = { id: uid(), name: clean(name), overs, teams: made, fixtures: roundRobin(made.map((x) => x.id), uid), createdAt: Date.now() };
+  const ids = made.map((x) => x.id);
+  const fixtures =
+    format === 'double' ? doubleRoundRobin(ids, uid) : format === 'groups' ? groupRoundRobin(ids, uid).fixtures : roundRobin(ids, uid);
+  const t: Tournament = { id: uid(), name: clean(name), overs, teams: made, fixtures, createdAt: Date.now(), ...(format === 'league' ? {} : { format }) };
   list = [t, ...list];
   emit();
   await persist();
   return t;
+}
+
+/** A series: two teams, a fixed number of matches, the winner the side with more wins when it ends. */
+export async function createSeries(name: string, overs: number, teamA: string, teamB: string, matchCount: number): Promise<Tournament> {
+  const clean = (n: string) => n.trim().replace(/\s+/g, ' ');
+  if (!clean(name)) throw new Error('Give the series a name.');
+  if (!Number.isInteger(overs) || overs < 1 || overs > 100) throw new Error('Overs must be between 1 and 100.');
+  if (!clean(teamA) || !clean(teamB)) throw new Error('Both teams need a name.');
+  if (clean(teamA).toLowerCase() === clean(teamB).toLowerCase()) throw new Error('The two teams must be different.');
+  if (!Number.isInteger(matchCount) || matchCount < 1 || matchCount > 15) throw new Error('A series is between 1 and 15 matches.');
+  const teams = [clean(teamA), clean(teamB)].map((n) => ({ id: uid(), name: n, short: shortName(n) }));
+  const t: Tournament = {
+    id: uid(),
+    name: clean(name),
+    overs,
+    teams,
+    fixtures: seriesFixtures(teams[0]?.id ?? '', teams[1]?.id ?? '', matchCount, uid),
+    createdAt: Date.now(),
+    kind: 'series',
+  };
+  list = [t, ...list];
+  emit();
+  await persist();
+  return t;
+}
+
+/** Adds fixtures to a tournament (the playoffs: semi-finals, then the final). Ids already present are never duplicated. */
+export async function addFixtures(tournamentId: string, fixtures: Fixture[]): Promise<void> {
+  if (fixtures.length === 0) return;
+  list = list.map((t) => {
+    if (t.id !== tournamentId) return t;
+    const have = new Set(t.fixtures.map((f) => f.id));
+    const fresh = fixtures.filter((f) => !have.has(f.id));
+    return fresh.length ? { ...t, fixtures: [...t.fixtures, ...fresh] } : t;
+  });
+  emit();
+  await persist();
 }
 
 export async function linkFixture(tournamentId: string, fixtureId: string, matchId: string): Promise<void> {

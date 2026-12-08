@@ -1,3 +1,4 @@
+import { LinearGradient } from 'expo-linear-gradient';
 import { View, type ViewStyle } from 'react-native';
 import { readableOn, shadeHex } from '@/design/themes';
 import { CONDENSED, TABULAR } from '@/design/type';
@@ -28,9 +29,12 @@ const oversLabel = (balls: number, bpo: number) => (balls % bpo === 0 ? `${Strin
 
 /**
  * The match summary as a TV graphic: a chrome-framed floating panel with a silver
- * "MATCH SUMMARY" header, one block per innings in that innings' batting team's own
- * colour (top four batters on the left, top four bowlers on the right), and the result
- * in a silver footer. Shared by the match-end card and the summary picture/graphic.
+ * "MATCH SUMMARY" header, one block per innings — the header band in that innings'
+ * batting team's own colour, the rows white under it (FAISAL, 2026-12-07: white
+ * dominant, colour as the band accent only, like the Australia/NZ graphic; top four
+ * batters on the left, top four bowlers on the right) — and the result on a gold
+ * strip, as the reference writes it. Shared by the match-end card and the summary
+ * picture/graphic. The arrangement and content are unchanged.
  */
 export function MatchSummaryPanel({ state, colours, style }: { state: MatchState; colours: [string, string]; style?: ViewStyle }) {
   const bpo = state.setup.rules.ballsPerOver;
@@ -65,14 +69,14 @@ export function MatchSummaryPanel({ state, colours, style }: { state: MatchState
                 </Text>
               </View>
               {Array.from({ length: rows }, (_, i) => {
-                const bg = i % 2 === 0 ? shadeHex(colour, 0.05) : shadeHex(colour, -0.06);
-                const ink = readableOn(bg);
+                const bg = i % 2 === 0 ? '#FFFFFF' : '#F1F4F8';
+                const ink = '#18243A';
                 const bat = bats[i];
                 const bowl = bowls[i];
                 const nm = { fontFamily: CONDENSED, color: ink, fontWeight: '700' as const, fontSize: 12, letterSpacing: 0.2 };
                 const vl = { fontFamily: CONDENSED, ...TABULAR, color: ink, textAlign: 'right' as const };
                 return (
-                  <View key={i} style={{ flexDirection: 'row', backgroundColor: bg, paddingHorizontal: 10, paddingVertical: 5.5 }}>
+                  <View key={i} style={{ flexDirection: 'row', backgroundColor: bg, paddingHorizontal: 10, paddingVertical: 5 }}>
                     <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', paddingRight: 6 }}>
                       {bat ? (
                         <>
@@ -84,7 +88,7 @@ export function MatchSummaryPanel({ state, colours, style }: { state: MatchState
                         </>
                       ) : null}
                     </View>
-                    <View style={{ width: 1, backgroundColor: ink, opacity: 0.25 }} />
+                    <View style={{ width: 1, backgroundColor: '#18243A', opacity: 0.14 }} />
                     <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', paddingLeft: 6 }}>
                       {bowl ? (
                         <>
@@ -104,11 +108,11 @@ export function MatchSummaryPanel({ state, colours, style }: { state: MatchState
             </View>
           );
         })}
-        <SilverBand center>
-          <Text style={{ fontFamily: CONDENSED, color: SILVER_INK, fontWeight: '900', fontSize: 15.5, letterSpacing: 1.2, textAlign: 'center' }} numberOfLines={2}>
+        <LinearGradient colors={['#F7C948', '#E8A90C']} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={{ paddingHorizontal: 14, paddingVertical: 9, alignItems: 'center' }}>
+          <Text style={{ fontFamily: CONDENSED, color: '#2A1E00', fontWeight: '900', fontSize: 15.5, letterSpacing: 1.2, textAlign: 'center' }} numberOfLines={2}>
             {resultHeadline(state)}
           </Text>
-        </SilverBand>
+        </LinearGradient>
       </ChromePanel>
     </View>
   );

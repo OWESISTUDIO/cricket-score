@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { celebrationFor, deliveries, lastBall, scoreModel } from '../src/design/scoreModel';
+import { celebrationFor, deliveries, duckFor, eventFor, lastBall, milestoneFor, scoreModel } from '../src/design/scoreModel';
 import { problemWith, replay } from '../src/engine/replay';
 import { DEFAULT_RULES, type MatchEvent, type MatchSetup } from '../src/engine/types';
 
@@ -197,5 +197,92 @@ describe('the three broadcast designs (2026-12-07)', () => {
     expect(m.opponentName).toBe('Team A');
     expect(m.opponentScore).toBe('36/0');
     expect(m.opponentOvers).toBe('1.0');
+  });
+});
+
+describe('in-bar event, truck milestone and duck (2026-12-07 graphics batch)', () => {
+  const setup20: MatchSetup = { ...setup, overs: 20 };
+  function play20(events: MatchEvent[]) {
+    const done: MatchEvent[] = [];
+    for (const e of events) {
+      const p = problemWith(replay(setup20, done), e);
+      if (p) throw new Error(`${p}: ${JSON.stringify(e)}`);
+      done.push(e);
+    }
+    return replay(setup20, done);
+  }
+  const four = ball(4, { boundary: true });
+  /**
+   * A1's road to a milestone: six fours in the first over, then each new over the
+   * other batsman takes a single first ball to hand the strike back (the ends swap
+   * every over), and A1 fours his way on. Ends with the crossing ball.
+   */
+  function a1Route(to: 'fifty' | 'hundred'): MatchEvent[] {
+    const ev: MatchEvent[] = [open];
+    const bowlers = ['B2', 'B1', 'B2', 'B1'];
+    let over = 1;
+    const newOver = () => {
+      over++;
+      ev.push({ type: 'bowler', player: bowlers[over - 2]! });
+      ev.push(ball(1)); // the other batsman hands A1 the strike
+    };
+    for (let i = 0; i < 6; i++) ev.push(four); // over 1: A1 = 24
+    if (to === 'fifty') {
+      newOver();
+      for (let i = 0; i < 5; i++) ev.push(four); // A1 = 44
+      newOver();
+      ev.push(four); // 48
+      ev.push(four); // 52 — the crossing ball
+    } else {
+      for (let o = 0; o < 3; o++) {
+        newOver();
+        for (let i = 0; i < 5; i++) ev.push(four); // +20 an over: 44, 64, 84
+      }
+      newOver();
+      for (let i = 0; i < 4; i++) ev.push(four); // 88, 92, 96, 100 — the crossing ball
+    }
+    return ev;
+  }
+
+  it('eventFor names the last ball only when it made an event', () => {
+    expect(eventFor(play([open, four]), P)).toEqual({ kind: 'four', label: 'FOUR', colour: '#2563a8' });
+    expect(eventFor(play([open, ball(6, { boundary: true })]), P)?.label).toBe('SIX');
+    expect(eventFor(play([open, ball(0, { wicket: { kind: 'bowled', out: 'A1' } })]), P)?.label).toBe('WICKET');
+    expect(eventFor(play([open, ball(1)]), P)).toBeNull();
+    expect(eventFor(play([open, ball(0, { wicket: { kind: 'retired', out: 'A1' } })]), P)).toBeNull();
+  });
+
+  it('milestoneFor fires on the ball that crosses 50, and only that ball', () => {
+    const route = a1Route('fifty');
+    expect(milestoneFor(play20(route))).toEqual({ runs: 50, name: 'A 1' });
+    expect(milestoneFor(play20([...route, ball(0)]))).toBeNull();
+    expect(milestoneFor(play20(route.slice(0, -1)))).toBeNull();
+  });
+
+  it('milestoneFor carries 100 when the hundred is crossed', () => {
+    expect(milestoneFor(play20(a1Route('hundred')))).toEqual({ runs: 100, name: 'A 1' });
+  });
+
+  it('duckFor walks for any batsman dismissed for 0, and no one else', () => {
+    const golden = play([open, ball(0, { wicket: { kind: 'bowled', out: 'A1' } })]);
+    expect(duckFor(golden)).toEqual({ name: 'A 1' });
+    // A1 takes a single, A2 hands the strike back, then A1 falls — for 1, not 0.
+    const scored = play([open, ball(1), ball(1), ball(0, { wicket: { kind: 'bowled', out: 'A1' } })]);
+    expect(duckFor(scored)).toBeNull();
+    // A run-out duck counts too: the non-striker has faced nothing and scored nothing.
+    const runOut = play([open, ball(0, { wicket: { kind: 'runout', out: 'A2' } })]);
+    expect(duckFor(runOut)).toEqual({ name: 'A 2' });
+  });
+
+  it('the model carries deliveries, event, milestone, duck, target and powerplay', () => {
+    const st = play([open, four]);
+    const m = scoreModel(st, 'psl', ['#38B000', '#118AB2']);
+    expect(m.deliveries).toBe(1);
+    expect(m.event?.label).toBe('FOUR');
+    expect(m.milestone).toBeNull();
+    expect(m.duck).toBeNull();
+    expect(m.target).toBeNull();
+    expect(m.powerplay).toBe(true);
+    expect(m.layout).toBe('psl');
   });
 });

@@ -265,6 +265,10 @@ function hostFor(id: string, liveCode: string, secret: string): TeamHost {
       if (adId && !state.ads.some((ad) => ad.id === adId)) {
         return Promise.resolve({ ok: false, why: 'This sponsor ad is no longer on the camera phone.' });
       }
+      const bugId = control.sponsorBug?.id;
+      if (bugId && !state.ads.some((ad) => ad.id === bugId && ad.kind === 'image')) {
+        return Promise.resolve({ ok: false, why: 'This sponsor logo is no longer on the camera phone.' });
+      }
       localControlTimes.set(id, at);
       setCam(id, { localControl: control });
       return Promise.resolve({ ok: true });
