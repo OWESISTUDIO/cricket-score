@@ -1,5 +1,7 @@
 package expo.modules.livestudio
 
+import android.content.res.AssetFileDescriptor
+import android.content.res.AssetManager
 import android.media.AudioFormat
 import android.media.MediaCodec
 import android.media.MediaExtractor
@@ -73,8 +75,10 @@ class FileAudioFeed {
   /**
    * Starts feeding [path]'s audio track into the stream. Returns false when the file has no
    * audio track or cannot be opened — the caller then just plays the video, as before.
+   * [onEnded] runs (on the decode thread) if the file's audio plays out to its natural end;
+   * callers that need the mic back at that moment use it to stop the feed.
    */
-  fun start(path: String): Boolean {
+  fun start(path: String, onEnded: (() -> Unit)? = null): Boolean {
     stop()
     val extractor = MediaExtractor()
     try {
@@ -87,6 +91,41 @@ class FileAudioFeed {
       }
       return false
     }
+    return begin(extractor, null, onEnded)
+  }
+
+  /**
+   * The same feed, from a sound bundled in the app's assets (the milestone truck's horn) —
+   * a clip the app ships rather than a file the user picked. Same contract as [start].
+   */
+  fun startAsset(assets: AssetManager, name: String, onEnded: (() -> Unit)? = null): Boolean {
+    stop()
+    val afd: AssetFileDescriptor = try {
+      assets.openFd(name)
+    } catch (e: Exception) {
+      Log.i(TAG, "no audio: asset $name not found")
+      return false
+    }
+    val extractor = MediaExtractor()
+    try {
+      extractor.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+    } catch (e: Exception) {
+      Log.i(TAG, "no audio: cannot open asset $name")
+      try {
+        extractor.release()
+      } catch (_: Exception) {
+      }
+      try {
+        afd.close()
+      } catch (_: Exception) {
+      }
+      return false
+    }
+    return begin(extractor, afd, onEnded)
+  }
+
+  /** Finds the audio track on an opened [extractor] and starts decoding it into the queue. */
+  private fun begin(extractor: MediaExtractor, afd: AssetFileDescriptor?, onEnded: (() -> Unit)?): Boolean {
     var audioTrack = -1
     var mime: String? = null
     for (i in 0 until extractor.trackCount) {
@@ -103,11 +142,15 @@ class FileAudioFeed {
         extractor.release()
       } catch (_: Exception) {
       }
-      return false // video-only file: no sound, as before
+      try {
+        afd?.close()
+      } catch (_: Exception) {
+      }
+      return false // no audio track: no sound, as before
     }
     stopRequested = false
     isActive = true
-    val thread = Thread({ decodeLoop(extractor, audioTrack, mime) }, "file-audio-feed")
+    val thread = Thread({ decodeLoop(extractor, audioTrack, mime, afd, onEnded) }, "file-audio-feed")
     decodeThread = thread
     thread.start()
     return true
@@ -147,7 +190,7 @@ class FileAudioFeed {
     }
   }
 
-  private fun decodeLoop(extractor: MediaExtractor, audioTrack: Int, mime: String) {
+  private fun decodeLoop(extractor: MediaExtractor, audioTrack: Int, mime: String, afd: AssetFileDescriptor?, onEnded: (() -> Unit)?) {
     val decoder: MediaCodec
     try {
       extractor.selectTrack(audioTrack)
@@ -160,15 +203,19 @@ class FileAudioFeed {
         extractor.release()
       } catch (_: Exception) {
       }
+      try {
+        afd?.close()
+      } catch (_: Exception) {
+      }
       isActive = false
       return
     }
     val converter = PcmConverter()
     converter.setFormat(extractor.getTrackFormat(audioTrack))
+    var outputEos = false
     try {
       val info = MediaCodec.BufferInfo()
       var inputEos = false
-      var outputEos = false
       while (!stopRequested && !outputEos) {
         if (!inputEos) {
           val inIndex = decoder.dequeueInputBuffer(10_000)
@@ -218,6 +265,18 @@ class FileAudioFeed {
       }
       try {
         extractor.release()
+      } catch (_: Exception) {
+      }
+      try {
+        afd?.close()
+      } catch (_: Exception) {
+      }
+    }
+    // The clip played out on its own (not stopped, not failed): tell the caller, so a
+    // one-shot sound (the horn) can hand the mic back instead of holding silence.
+    if (outputEos && !stopRequested) {
+      try {
+        onEnded?.invoke()
       } catch (_: Exception) {
       }
     }

@@ -37,7 +37,8 @@ import org.json.JSONObject
  *   streaming  – true to go live, false to stop
  *   facing     – "back" | "front"
  *   overlay    – JSON of the app's score model
- *   celebration– JSON {id,label,colour,sub,accent}; a new id plays the FOUR / SIX / WICKET sweep once
+ *   celebration– legacy prop, accepted and ignored: moments flip the scoreboard's own
+ *                zone now (driven by the overlay model), never a full-screen sweep
  * and reports back through onStatus.
  */
 class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(context, appContext), SurfaceHolder.Callback {
@@ -226,6 +227,25 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     if (replayPlayer != null || replayBusy) return
     if (!camera.isRecording) {
       onReplay(mapOf("state" to "failed", "message" to "Start recording (Live or Record) to show a replay."))
+      return
+    }
+    // File mode (break highlights, item 33): the app has already cut the reel
+    // with the highlights cutter, so there is nothing to cut and the recording
+    // does NOT stop — the file plays over the picture through the same play()
+    // path a cut replay uses, and the recording underneath keeps the break
+    // (slate + reel) for the full-match video.
+    val file = j.optString("file", "")
+    if (file.isNotEmpty()) {
+      if (adVideoFilter != null || lastAdVideoId.isNotEmpty()) endAdVideo()
+      replaySeconds = 0
+      replayBusy = true
+      replayGeneration++
+      onReplay(mapOf("state" to "preparing"))
+      val generation = replayGeneration
+      main.post {
+        if (generation == replayGeneration) play(file, generation)
+        else replayBusy = false
+      }
       return
     }
     // A sponsor ad never sits on top of a replay: end any showing ad now. Ending with notify
@@ -846,6 +866,23 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   private var lastBowlerKey: String? = null
   private var bowlerSeen = false
   private var bowlerChangedAt = 0L
+  /** The in-bar flip and the lane (truck / duck): started when the model's delivery
+   * count grows onto a ball the model flags as an event, a milestone or a duck.
+   * The painter draws them while their windows run and the ticker below keeps the
+   * frames coming. Full-screen moments no longer play on the live — they open the
+   * replay instead (see setCelebration). */
+  private var lastDeliveries = -1
+  private var flipStartedAt = 0L
+  private var laneKind: String? = null
+  private var laneMain = ""
+  private var laneName = ""
+  private var laneStartedAt = 0L
+  /** Whether this truck run has sounded its horn yet (it honks once, as it parks). */
+  private var laneHornFired = false
+  /** The manual graphic the app says is on the stream ("" = none), and whether its
+   * show/hide whooshes are on: only a change of the graphic plays a sound. */
+  private var graphicOnAir = ""
+  private var graphicSoundsOn = true
   private val overlayTicker = Runnable { tickOverlay() }
   /** The scoreboard as the app drew it (any design); null falls back to the native painter. */
   private var overlayBitmap: android.graphics.Bitmap? = null
@@ -1080,6 +1117,20 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     restartPreview()
   }
 
+  /** The scoreboard size factor (item 85): 1 = Normal. Applied to the
+   *  fallback painter's own bar; the app-drawn overlay image already
+   *  carries the factor inside it, so this only matters on the frames the
+   *  painter draws itself. Clamped to the app's own choice range. */
+  private var barScale = 1f
+
+  fun setBarScale(value: Float) {
+    val next = value.coerceIn(0.5f, 1.5f)
+    if (next == barScale) return
+    barScale = next
+    for (p in painters) p.barScale = next
+    repaint()
+  }
+
   private var fps = 30
 
   /** The frame rate prepare() actually achieved — the asked rate, or the fallback
@@ -1170,6 +1221,31 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
       lastBowlerKey = key
       bowlerChangedAt = System.currentTimeMillis()
     }
+    // A genuinely new ball (the count only ever grows, and only forward) can start
+    // the flip and the lane runs the model flags on it. The first overlay a view
+    // gets just sets the baseline, like the bowler above.
+    val count = model?.optInt("deliveries", -1) ?: -1
+    if (count >= 0) {
+      if (lastDeliveries >= 0 && count > lastDeliveries) {
+        val now = System.currentTimeMillis()
+        if (model?.isNull("event") == false) flipStartedAt = now
+        val ms = model?.optJSONObject("milestone")
+        val dk = model?.optJSONObject("duck")
+        if (ms != null) {
+          laneKind = "truck"
+          laneMain = ms.optInt("runs").toString()
+          laneName = ms.optString("name")
+          laneStartedAt = now
+          laneHornFired = false
+        } else if (dk != null) {
+          laneKind = "duck"
+          laneMain = "0"
+          laneName = dk.optString("name")
+          laneStartedAt = now
+        }
+      }
+      lastDeliveries = count
+    }
     repaint()
     armOverlayTicker()
   }
@@ -1180,11 +1256,24 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
    * when neither is live, and whenever the overlay goes away. */
   private fun tickOverlay() {
     val m = model ?: return
-    val animating = bowlerChangedAt > 0 && System.currentTimeMillis() - bowlerChangedAt < 800
+    val now = System.currentTimeMillis()
+    val bowlerLive = bowlerChangedAt > 0 && now - bowlerChangedAt < 800
+    val flipping = flipStartedAt > 0 && now - flipStartedAt < 2400
+    val laneMs = if (laneKind == "truck") TRUCK_LANE_MS else 3000L
+    val laning = laneKind != null && now - laneStartedAt < laneMs
+    // The truck honks as it parks on the board: the bundled horn clip goes into the
+    // stream through the same file-audio feed an ad's sound uses (the phone speaker
+    // stays silent), and the feed hands the mic back when the clip plays out. If an
+    // ad or replay already owns the feed at that moment, the honk is skipped — the
+    // truck never talks over them.
+    if (laneKind == "truck" && !laneHornFired && now - laneStartedAt >= TRUCK_HORN_AT_MS) {
+      laneHornFired = true
+      playStreamClip("horn.wav")
+    }
     val rotating = (m.optJSONArray("facts")?.length() ?: 0) > 1
-    if (!animating && !rotating) return
+    if (!bowlerLive && !flipping && !laning && !rotating) return
     repaint()
-    main.postDelayed(overlayTicker, if (animating) 100 else 1000)
+    main.postDelayed(overlayTicker, if (flipping || laning) 50 else if (bowlerLive) 100 else 1000)
   }
 
   private fun armOverlayTicker() {
@@ -1195,6 +1284,73 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   fun setOverlayImage(uri: String?) {
     overlayBitmap = try {
       if (uri.isNullOrBlank()) null else android.graphics.BitmapFactory.decodeFile(uri.removePrefix("file://"))
+    } catch (_: Exception) {
+      null
+    }
+    repaint()
+  }
+
+  /** Graphic show/hide whooshes on or off (the host's Broadcast Controls choice). */
+  fun setGraphicSounds(on: Boolean) {
+    graphicSoundsOn = on
+  }
+
+  /**
+   * The manual graphic now on the stream ("" = none). A change is the graphic's
+   * real entrance or exit — the same state change that puts its picture on the
+   * stream or takes it off, however it was asked for (the camera screen's own
+   * graphics sheet, the scorer's controls, the 10-second auto-hide) — so it gets
+   * the broadcast whoosh: in as a graphic arrives, out as it leaves. A re-send
+   * of the value already on air changes nothing and stays silent.
+   */
+  fun setGraphic(name: String) {
+    if (name == graphicOnAir) return
+    val arriving = name.isNotEmpty()
+    graphicOnAir = name
+    if (!graphicSoundsOn) return
+    playStreamClip(if (arriving) "whoosh-in.wav" else "whoosh-out.wav")
+  }
+
+  /**
+   * A bundled one-shot clip into the stream through the file-audio feed — the
+   * horn's path, shared with the graphic whooshes. The feed hands the mic back
+   * when the clip plays out; if an ad or replay already owns the feed, the clip
+   * is skipped — a one-shot sound never talks over them.
+   */
+  private fun playStreamClip(asset: String) {
+    if (fileAudio.isActive) return
+    val started = try {
+      fileAudio.startAsset(context.assets, asset) {
+        main.post {
+          fileAudio.stop()
+          applyMic()
+        }
+      }
+    } catch (e: Exception) {
+      false
+    }
+    if (started) applyMic()
+  }
+
+  /** The persistent corner sponsor logo, for the frames this painter draws itself. */
+  private var bugBitmap: android.graphics.Bitmap? = null
+  private var bugCorner: String = "tr"
+
+  /**
+   * JSON {uri, corner} of the sponsor logo bug, or blank for none. Only the
+   * native-painted frames need it: when the app-drawn overlay picture is in
+   * use, the bug already rides inside that picture.
+   */
+  fun setSponsorBug(json: String?) {
+    val parsed = try {
+      if (json.isNullOrBlank()) null else JSONObject(json)
+    } catch (_: Exception) {
+      null
+    }
+    bugCorner = if (parsed?.optString("corner") == "tl") "tl" else "tr"
+    bugBitmap = try {
+      val uri = parsed?.optString("uri")?.takeIf { it.isNotBlank() }
+      if (uri == null) null else android.graphics.BitmapFactory.decodeFile(uri.removePrefix("file://"))
     } catch (_: Exception) {
       null
     }
@@ -1270,6 +1426,13 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   }
 
   fun setCelebration(json: String?) {
+    // Full-screen moments no longer play on the live (FAISAL, 2026-12-07): a FOUR /
+    // SIX / WICKET flips the scoreboard's own zone and the truck / duck ride the
+    // lane above it — both driven from the overlay model in setOverlay — and the
+    // full-screen card now opens the replay instead (play() runs it there). The
+    // prop is still accepted (the app sends an empty string); anything that does
+    // arrive is recorded and deliberately not played, so an older app version
+    // cannot resurrect the live sweep.
     val c = try {
       if (json.isNullOrBlank()) null else JSONObject(json)
     } catch (_: Exception) {
@@ -1277,37 +1440,7 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     } ?: return
     val id = c.optString("id")
     if (id.isBlank() || id == lastCelebrationId) return
-    // The app only ever sends a moment that just happened (it starts empty when the studio
-    // opens), so every new id plays — including the very first boundary of the session.
     lastCelebrationId = id
-    val label = c.optString("label")
-    val colour = c.optString("colour")
-    val sub = c.optString("sub", "")
-    val accent = c.optString("accent", "")
-    val how = c.optString("how", "")
-    // A six, four or wicket plays the broadcast moment (bat and ball, stumps, the rope) on the
-    // live itself, the same one the replays open with; milestones keep the sweeping band.
-    val kind = MomentTiming.kindOf(label, how)
-    if (kind != null) {
-      if (replayPlayer == null && !replayBusy) runMoment(kind, false, colour, sub) {}
-      return
-    }
-    animator?.cancel()
-    animator = ValueAnimator.ofFloat(0f, 1f).apply {
-      duration = 2400
-      interpolator = LinearInterpolator()
-      addUpdateListener {
-        celebration = Celebration(label, colour, sub, accent, it.animatedValue as Float)
-        repaint()
-      }
-      addListener(object : android.animation.AnimatorListenerAdapter() {
-        override fun onAnimationEnd(animation: android.animation.Animator) {
-          celebration = null
-          repaint()
-        }
-      })
-      start()
-    }
   }
 
   // ---- drawing -------------------------------------------------------------------------------
@@ -1315,13 +1448,25 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   /** Double-buffered: paint the hidden bitmap, hand it to the GL thread, swap. */
   private fun repaint() {
     val back = painters[1 - front]
+    val now = System.currentTimeMillis()
     val bowlerT = if (bowlerChangedAt > 0) {
-      val t = (System.currentTimeMillis() - bowlerChangedAt) / 700f
+      val t = (now - bowlerChangedAt) / 700f
       if (t < 1f) t else -1f
     } else {
       -1f
     }
-    back.paint(model, celebration, overlayBitmap, stinger, moment, showConnectionBreak, bowlerT)
+    val flipT = if (flipStartedAt > 0) {
+      val t = (now - flipStartedAt) / 2400f
+      if (t < 1f) t else -1f
+    } else {
+      -1f
+    }
+    val lane = laneKind?.let { kind ->
+      val dur = if (kind == "truck") TRUCK_LANE_MS.toFloat() else 3000f
+      val t = (now - laneStartedAt) / dur
+      if (t < 1f) LaneFrame(kind, laneMain, laneName, t) else null
+    }
+    back.paint(model, celebration, overlayBitmap, stinger, moment, showConnectionBreak, bowlerT, flipT, lane, bugBitmap, bugCorner)
     overlayFilter.setImage(back.bitmap)
     front = 1 - front
   }
@@ -1354,6 +1499,7 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     size = if (hd) Pair(1920, 1080) else Pair(1280, 720)
     val k = if (hd) 1.5f else 1f
     painters = if (upright) arrayOf(ScorePainter(720, 1280, k), ScorePainter(720, 1280, k)) else arrayOf(ScorePainter(1280, 720, k), ScorePainter(1280, 720, k))
+    for (p in painters) p.barScale = barScale
     prepared = video && camera.prepareAudio(128 * 1024, 44100, true)
     if (prepared) applyMic()
     // New painters start blank: draw the scoreboard into them again.
@@ -1524,6 +1670,11 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     /** A tap is a press shorter than this (ms) that barely moves (px). */
     const val TAP_MAX_MS = 350L
     const val TAP_SLOP_PX = 24f
+    /** The truck's full journey: roll in, park on the board, honk, roll off. Matches
+     * the RN lane's timeline (LaneAnimations' TRUCK_MS) so both pictures agree. */
+    const val TRUCK_LANE_MS = 5200L
+    /** When the parked truck honks: the moment its roll-in ends (0.34 of the journey). */
+    const val TRUCK_HORN_AT_MS = 1768L
   }
 }
 

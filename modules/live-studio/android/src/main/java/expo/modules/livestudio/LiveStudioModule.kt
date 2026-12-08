@@ -62,6 +62,14 @@ class LiveStudioModule : Module() {
       Prop("facing") { view: LiveStudioView, facing: String? -> view.setFacing(facing ?: "back") }
       Prop("overlay") { view: LiveStudioView, json: String? -> view.setOverlay(json) }
       Prop("overlayImage") { view: LiveStudioView, uri: String? -> view.setOverlayImage(uri) }
+      /** The manual graphic on the stream ("" = none): a change plays its whoosh. */
+      Prop("graphic") { view: LiveStudioView, g: String? -> view.setGraphic(g ?: "") }
+      /** Graphic show/hide whooshes in the stream (default on). */
+      Prop("graphicSounds") { view: LiveStudioView, on: Boolean? -> view.setGraphicSounds(on != false) }
+      /** The scoreboard size factor (item 85) for the fallback painter's own bar. */
+      Prop("barScale") { view: LiveStudioView, v: Double? -> view.setBarScale(v?.toFloat() ?: 1f) }
+      /** JSON {uri, corner} of the persistent corner sponsor logo, or "" for none. */
+      Prop("sponsorBug") { view: LiveStudioView, json: String? -> view.setSponsorBug(json) }
       Prop("orientation") { view: LiveStudioView, o: String? -> view.setScreenWay(o ?: "") }
       Prop("mic") { view: LiveStudioView, on: Boolean? -> view.setMic(on != false) }
       Prop("quality") { view: LiveStudioView, q: Int? -> view.setQuality(q ?: 1080) }

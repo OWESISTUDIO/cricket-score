@@ -7,6 +7,7 @@ import { Platform, Pressable, View } from 'react-native';
 import { POSTER_H, POSTER_W, ResultPoster, UpcomingPoster } from '@/poster/Poster';
 import { resultPosterData, upcomingPosterData } from '@/poster/posterData';
 import { stateOf, useMatch } from '@/store/matches';
+import { useTournament } from '@/store/tournaments';
 import { Button, Empty, Screen } from '@/ui/kit';
 import { snapshot } from '@/ui/snapshot';
 import { Text } from '@/ui/Text';
@@ -22,6 +23,7 @@ export default function MatchPoster() {
   const { id, kind } = useLocalSearchParams<{ id: string; kind?: string }>();
   const c = useColors();
   const match = useMatch(id);
+  const tournament = useTournament(match?.tournament?.id ?? '');
   const state = useMemo(() => (match ? stateOf(match) : null), [match]);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -36,9 +38,9 @@ export default function MatchPoster() {
     );
   }
 
-  const result = resultPosterData(match, state);
+  const result = resultPosterData(match, state, tournament?.logoUrl, tournament?.name);
   const showResult = kind === 'result' && result !== null;
-  const upcoming = upcomingPosterData(match);
+  const upcoming = upcomingPosterData(match, tournament?.logoUrl, tournament?.name);
   const fileBase = (match.setup.title || 'match').replace(/[^\w -]+/g, '').trim() || 'match';
 
   const capture = (): Promise<string> => snapshot(shot.current, { width: POSTER_W, height: POSTER_H }, 3);

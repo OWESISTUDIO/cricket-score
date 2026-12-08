@@ -20,6 +20,8 @@ import { allMatches, loadMatches } from '@/store/matches';
 import { loadTeams } from '@/team/teams';
 import { startTeamHosts } from '@/team/host';
 import { loadTournaments } from '@/store/tournaments';
+import { loadRole, loadViewerPrefs } from '@/store/role';
+import { loadScoreboardSize } from '@/design/scoreboardSize';
 import { loadThemePref, useColors, useIsDark } from '@/ui/tokens';
 import { CreateSheet } from '@/ui/CreateSheet';
 import { LaunchIntro } from '@/ui/LaunchIntro';
@@ -56,6 +58,13 @@ export default function RootLayout() {
       })
       .catch((e: unknown) => console.error(e));
     loadTournaments().catch((e: unknown) => console.error(e));
+    // The two-role front door (phase 8): which role this phone chose, and a
+    // viewer's follow choices — the home gate reads both.
+    loadRole().catch(() => undefined);
+    loadViewerPrefs().catch(() => undefined);
+    // The scoreboard size choice (item 85): read before the camera or a live
+    // page first asks for it.
+    loadScoreboardSize().catch(() => undefined);
     // Pro: this phone's licence, and the owner's latest prices.
     refreshPro().catch(() => undefined);
     startProConfig().catch(() => undefined);
@@ -131,6 +140,11 @@ export default function RootLayout() {
         <Stack.Screen name="players/[id]" options={{ title: 'Players' }} />
         <Stack.Screen name="highlights/[id]" options={{ title: 'Highlights' }} />
         <Stack.Screen name="tournaments/[id]" options={{ title: 'Tournament' }} />
+        <Stack.Screen name="role" options={{ title: 'Choose your role', headerShown: false, animation: 'fade' }} />
+        <Stack.Screen name="viewer/index" options={{ title: 'Watch', headerShown: false, animation: 'fade' }} />
+        <Stack.Screen name="viewer/team" options={{ title: 'My Team', headerShown: false, animation: 'fade' }} />
+        <Stack.Screen name="directory/index" options={{ title: 'Tournaments', headerShown: false, animation: 'fade' }} />
+        <Stack.Screen name="directory/[code]" options={{ title: 'Tournament', headerShown: false, animation: 'fade' }} />
         <Stack.Screen name="test-live" options={{ title: 'Live test (laptop)' }} />
       </Stack>
       ) : (

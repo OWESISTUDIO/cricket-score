@@ -16,12 +16,17 @@ import org.json.JSONObject
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
+import kotlin.math.sin
 
 /** A big moment to sweep across the picture; `t` is its progress 0..1. */
 data class Celebration(val label: String, val colour: String, val sub: String, val accent: String, val t: Float)
 
 /** The replay wipe: a full-screen band sweeping across (t 0→1), covering everything at the middle. */
 data class Stinger(val label: String, val sub: String, val colour: String, val accent: String, val t: Float)
+
+/** One frame of the lane above the scoreboard: the milestone truck or the duck,
+ * `main` the number on its side (the milestone, or "0"), `name` the batsman's. */
+data class LaneFrame(val kind: String, val main: String, val name: String, val t: Float)
 
 /**
  * Paints the broadcast scoreboard into a transparent bitmap the size of the stream (1280×720 when
@@ -35,6 +40,11 @@ data class Stinger(val label: String, val sub: String, val colour: String, val a
  * a sharp scoreboard without redrawing the layout.
  */
 class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1f) {
+
+  /** The scoreboard size factor (item 85): 1 = Normal. The bar this painter
+   *  draws itself is scaled about the frame's bottom-centre, matching the
+   *  app-drawn overlay's treatment of the same choice. */
+  var barScale: Float = 1f
   companion object {
     private const val SLANT = 22f
   }
@@ -133,8 +143,13 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
    * bowler has not just changed. Set by the view, which watches the model's bowler. */
   private var bowlerT = -1f
 
-  fun paint(model: JSONObject?, celebration: Celebration?, image: Bitmap? = null, stinger: Stinger? = null, moment: MomentFrame? = null, connectionBreak: Boolean = false, bowlerT: Float = -1f) {
+  /** How far through the in-bar event flip this frame is (0..1), or -1 when no flip
+   * is running. Set by the view, which starts the window when a new ball lands. */
+  private var flipT = -1f
+
+  fun paint(model: JSONObject?, celebration: Celebration?, image: Bitmap? = null, stinger: Stinger? = null, moment: MomentFrame? = null, connectionBreak: Boolean = false, bowlerT: Float = -1f, flipT: Float = -1f, lane: LaneFrame? = null, bug: Bitmap? = null, bugCorner: String = "tr") {
     this.bowlerT = bowlerT
+    this.flipT = flipT
     canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
     canvas.save()
     canvas.scale(k, k)
@@ -149,12 +164,42 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
       paint.isFilterBitmap = true
       canvas.drawBitmap(image, null, RectF(0f, 0f, W.toFloat(), H.toFloat()), paint)
     } else if (model != null) {
-      drawBar(model)
+      // The bar at the chosen size (item 85): scaled about the bottom-centre
+      // of the frame, so it grows/shrinks in place like the app-drawn bar.
+      val barTop = if (barScale != 1f) {
+        canvas.save()
+        canvas.translate(W / 2f, H.toFloat())
+        canvas.scale(barScale, barScale)
+        canvas.translate(-W / 2f, -H.toFloat())
+        val t = drawBar(model)
+        canvas.restore()
+        // drawBar's top, mapped back out of the scaled space about the bottom edge.
+        H - (H - t) * barScale
+      } else {
+        drawBar(model)
+      }
+      // The lane rides above the native bar only: when the app's own picture is in
+      // use it already carries the truck / duck (drawn by the RN bar).
+      if (lane != null) LanePainter.draw(canvas, lane, W.toFloat(), barTop)
+      // The sponsor logo bug is drawn only on the frames painted here: when the
+      // app-drawn picture is in use, the bug already rides inside it.
+      if (bug != null) drawBug(bug, bugCorner)
     }
     if (celebration != null) drawCelebration(celebration)
     if (stinger != null) drawStinger(stinger)
     if (moment != null) moments.draw(canvas, moment)
     canvas.restore()
+  }
+
+  /** The persistent sponsor logo: a fixed, tasteful height in one top corner, aspect kept, like a TV channel bug. */
+  private fun drawBug(bug: Bitmap, corner: String) {
+    val height = 54f
+    val width = minOf(height * bug.width / bug.height.coerceAtLeast(1), 168f)
+    val left = if (corner == "tl") 20f else W - 20f - width
+    paint.reset()
+    paint.isAntiAlias = true
+    paint.isFilterBitmap = true
+    canvas.drawBitmap(bug, null, RectF(left, 20f, left + width, 20f + height), paint)
   }
 
   private fun drawConnectionBreak() {
@@ -217,16 +262,115 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
     }
   }
 
-  private fun drawBar(m: JSONObject) {
+  /** Draws the bar for the model's layout; returns the bar's top edge, so the lane
+   * (truck / duck) can ride just above whichever bar was drawn. */
+  private fun drawBar(m: JSONObject): Float {
     if (!tall) {
       when (m.optString("layout")) {
-        "tvbug" -> { drawTvBug(m); return }
-        "probug" -> { drawProBug(m); return }
-        "glassleague" -> { drawGlassLeague(m); return }
-        "grand" -> { drawGrand(m); return }
+        "tvbug" -> return drawTvBug(m)
+        "probug" -> return drawProBug(m)
+        "glassleague" -> return drawGlassLeague(m)
+        "grand" -> return drawGrand(m)
+        "psl" -> return drawPsl(m)
       }
     }
-    if (tall) drawTall(m) else drawWide(m)
+    return if (tall) drawTall(m) else drawWide(m)
+  }
+
+  /** The model's event while the flip window runs, else null. The model describes
+   * the last ball for as long as it stands, so the window's timing — not the
+   * model's content — decides how long the flip shows. */
+  private fun flipEvent(m: JSONObject): JSONObject? =
+    if (flipT < 0f || flipT > 1f || m.isNull("event")) null else m.optJSONObject("event")
+
+  /** One frame of the flip's motion: word scale, sweep-out shift and fade, the
+   * shine band's position and strength, the impact flash, and the zone fill's
+   * strength. dx/shine are fractions of the zone's width. */
+  private class FlipPose(val scale: Float, val dx: Float, val opacity: Float, val shine: Float, val shineAlpha: Float, val flash: Float, val fillAlpha: Float)
+
+  private fun flipBackOut(u: Float): Float = 1f + 2.70158f * (u - 1f).pow(3) + 1.70158f * (u - 1f).pow(2)
+
+  /** The flip's thrill at flipT — the mirror of flipPoseAt in ScoreBar.tsx: the
+   * word slams in oversized, squashes on impact and rebounds while a shine sweeps
+   * and a flash fires; it breathes through the hold; then it sweeps out to the
+   * right, fading, the second shine leading it away. Never a plain cut. */
+  private fun flipPose(): FlipPose {
+    val t = flipT
+    val scale = when {
+      t < 0.15f -> 1.78f - 0.78f * flipBackOut(t / 0.15f)
+      t < 0.78f -> {
+        val u = (t - 0.15f) / 0.63f
+        1f + 0.028f * sin(u * Math.PI.toFloat() * 3f) * (1f - u * 0.35f)
+      }
+      else -> {
+        val u = (t - 0.78f) / 0.22f
+        1f - 0.06f * u * u * u
+      }
+    }
+    val dx = if (t < 0.78f) 0f else 0.6f * ((t - 0.78f) / 0.22f).pow(3)
+    val opacity = if (t < 0.84f) 1f else 1f - (t - 0.84f) / 0.16f
+    var shine = 1.3f
+    var shineAlpha = 0f
+    if (t >= 0.03f && t < 0.27f) {
+      val u = (t - 0.03f) / 0.24f
+      shine = -0.2f + 1.4f * (1f - (1f - u).pow(3))
+      shineAlpha = 0.3f
+    } else if (t >= 0.74f && t < 0.97f) {
+      val u = (t - 0.74f) / 0.23f
+      shine = -0.2f + 1.45f * u.pow(3)
+      shineAlpha = 0.3f
+    }
+    val flash = if (t < 0.1f) 0.32f * (t / 0.1f) else max(0f, 0.32f * (1f - (t - 0.1f) / 0.14f))
+    val fillAlpha = (if (t < 0.05f) t / 0.05f else 1f) * opacity
+    return FlipPose(scale, dx, opacity, shine, shineAlpha, flash, fillAlpha)
+  }
+
+  /** The flip's flash and shine over a zone, clipped to it. */
+  private fun drawFlipEnergy(zone: RectF, pose: FlipPose) {
+    if (pose.flash > 0.01f) {
+      fill(Color.WHITE)
+      paint.alpha = (pose.flash * 255).toInt().coerceIn(0, 255)
+      canvas.drawRect(zone, paint)
+    }
+    if (pose.shineAlpha > 0.01f) {
+      canvas.save()
+      canvas.clipRect(zone)
+      val bw = zone.width() * 0.38f
+      val cx = zone.left + pose.shine * zone.width()
+      val skew = zone.height() * 0.28f
+      fill(Color.WHITE)
+      paint.alpha = (pose.shineAlpha * 255).toInt().coerceIn(0, 255)
+      canvas.drawPath(
+        Path().apply {
+          moveTo(cx - bw / 2 + skew, zone.top - 6f)
+          lineTo(cx + bw / 2 + skew, zone.top - 6f)
+          lineTo(cx + bw / 2 - skew, zone.bottom + 6f)
+          lineTo(cx - bw / 2 - skew, zone.bottom + 6f)
+          close()
+        },
+        paint,
+      )
+      canvas.restore()
+    }
+  }
+
+  /** Paints the event banner over a layout's score zone: the zone fills with the
+   * event's colour and the word (FOUR / SIX / WICKET) rides the flip's full
+   * motion. The strips and blocks around the zone stay exactly as they were. */
+  private fun flipWord(zone: RectF, ev: JSONObject) {
+    val colour = color(ev.optString("colour"), Color.rgb(215, 38, 61))
+    val pose = flipPose()
+    fill(colour)
+    paint.alpha = (pose.fillAlpha * 255).toInt().coerceIn(0, 255)
+    canvas.drawRect(zone, paint)
+    drawFlipEnergy(zone, pose)
+    val label = ev.optString("label")
+    val byHeight = zone.height() * 0.6f
+    val byWidth = if (label.isEmpty()) byHeight else zone.width() / label.length * 1.55f
+    val size = min(byHeight, byWidth) * pose.scale
+    text(size, heavyItalic, readableOn(colour), Paint.Align.CENTER)
+    paint.alpha = (pose.opacity * 255).toInt().coerceIn(0, 255)
+    canvas.drawText(label, zone.centerX() + pose.dx * zone.width(), zone.centerY() + size * 0.36f, paint)
   }
 
   /** A model string that may be JSON null (venue, the rates): null and "" both read as absent. */
@@ -382,8 +526,8 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
    * bowler's figures drop their brackets ("0-9 1.3"), and the batters show runs and balls
    * with no brackets, as in the photo. Coordinates are the 1280×720 wide frame.
    */
-  private fun drawTvBug(m: JSONObject) {
-    val p = m.optJSONObject("palette") ?: return
+  private fun drawTvBug(m: JSONObject): Float {
+    val p = m.optJSONObject("palette") ?: return 0f
     val bg = color(p.optString("bg"), Color.WHITE)
     val ink = color(p.optString("text"), Color.BLACK)
     val muted = color(p.optString("muted"), Color.GRAY)
@@ -456,6 +600,8 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
     canvas.drawText(m.optString("score"), centreX + 16f, y0 + 62f, paint)
     text(22f, heavy, Color.WHITE, Paint.Align.RIGHT)
     canvas.drawText(m.optString("overs").substringBefore(" / "), centreX + centreW - 16f, y0 + 62f, paint)
+    // The flip: the black centre block itself becomes the event banner.
+    flipEvent(m)?.let { flipWord(RectF(centreX, y0, centreX + centreW, y0 + barH), it) }
 
     // Bowler + this over, right of the centre block.
     val bx = centreX + centreW + 18f
@@ -493,6 +639,7 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
       text(16f, heavy, readableOn(accent))
       canvas.drawText(fit(bugStrip, centreW - 28f), centreX + 14f, y0 + barH + stripH / 2 + 6f, paint)
     }
+    return y0
   }
 
   /**
@@ -501,8 +648,8 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
    * batters segment, the bowler and this over on deeper navy, a thin gold line on top
    * and the rates as dark chips underneath. Flat — no gradients, no shadows.
    */
-  private fun drawProBug(m: JSONObject) {
-    val p = m.optJSONObject("palette") ?: return
+  private fun drawProBug(m: JSONObject): Float {
+    val p = m.optJSONObject("palette") ?: return 0f
     val bg = colorCss(p.optString("bg"), Color.rgb(16, 27, 58))
     val accent = color(p.optString("accent"), Color.rgb(255, 201, 60))
     val team = m.optJSONObject("team")
@@ -583,6 +730,31 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
     text(13f, heavy, Color.argb(209, Color.red(teamInk), Color.green(teamInk), Color.blue(teamInk)))
     canvas.drawText(oversLine, sx, y0 + 74f, paint)
 
+    // The flip: the slanted team block itself turns into the event banner, with
+    // the same slam, shine and sweep as every other zone.
+    flipEvent(m)?.let { ev ->
+      val colour = color(ev.optString("colour"), Color.rgb(215, 38, 61))
+      val pose = flipPose()
+      val slant = Path().apply {
+        moveTo(x0, y0)
+        lineTo(x0 + teamW, y0)
+        lineTo(x0 + teamW - 14f, y0 + barH)
+        lineTo(x0, y0 + barH)
+        close()
+      }
+      fill(colour)
+      paint.alpha = (pose.fillAlpha * 255).toInt().coerceIn(0, 255)
+      canvas.drawPath(slant, paint)
+      canvas.save()
+      canvas.clipPath(slant)
+      drawFlipEnergy(RectF(x0, y0, x0 + teamW, y0 + barH), pose)
+      canvas.restore()
+      val size = 38f * pose.scale
+      text(size, heavyItalic, readableOn(colour), Paint.Align.CENTER)
+      paint.alpha = (pose.opacity * 255).toInt().coerceIn(0, 255)
+      canvas.drawText(ev.optString("label"), x0 + teamW / 2 - 7f + pose.dx * teamW, y0 + barH / 2 + size * 0.36f, paint)
+    }
+
     // Batters.
     val batRight = bowlX - 16f
     for (i in 0 until (batters?.length() ?: 0)) {
@@ -639,6 +811,7 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
         fx += wChip + 6f
       }
     }
+    return y0
   }
 
   /**
@@ -649,8 +822,8 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
    * and bottom, the pills hugging the row above) while the content keeps its size.
    * Flat — no gradients, no shadows.
    */
-  private fun drawGlassLeague(m: JSONObject) {
-    val p = m.optJSONObject("palette") ?: return
+  private fun drawGlassLeague(m: JSONObject): Float {
+    val p = m.optJSONObject("palette") ?: return 0f
     val bg = colorCss(p.optString("bg"), Color.argb(199, 9, 15, 33))
     val panel = colorCss(p.optString("panel"), Color.argb(23, 255, 255, 255))
     val ink = color(p.optString("text"))
@@ -698,6 +871,8 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
     text(20f, heavy, muted)
     canvas.drawText(oversPart, scoreX + scoreW + 10f, top + 76f, paint)
     val oversW = paint.measureText(oversPart)
+    // The flip: the score zone (name, score, overs) becomes the event banner.
+    flipEvent(m)?.let { flipWord(RectF(scoreX - 12f, top - 4f, scoreX + scoreW + oversW + 26f, top + contentH + 4f), it) }
 
     // Batters.
     val batters = m.optJSONArray("batters")
@@ -810,6 +985,7 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
         canvas.drawText(fit(title.uppercase(), 320f), tx + 11f, py + 17f, paint)
       }
     }
+    return y0
   }
 
   /**
@@ -818,8 +994,8 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
    * over the play tier (big score and overs, batters, bowler, this over, the rates).
    * Flat — no gradients, no shadows.
    */
-  private fun drawGrand(m: JSONObject) {
-    val p = m.optJSONObject("palette") ?: return
+  private fun drawGrand(m: JSONObject): Float {
+    val p = m.optJSONObject("palette") ?: return 0f
     val bg = colorCss(p.optString("bg"), Color.rgb(13, 23, 48))
     val panel = colorCss(p.optString("panel"), Color.rgb(19, 31, 66))
     val ink = color(p.optString("text"))
@@ -883,6 +1059,8 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
     canvas.drawText(m.optString("overs"), metaX, cy + 16f, paint)
     val metaW = paint.measureText(m.optString("overs"))
     var divX = metaX + metaW + 24f
+    // The flip: the play tier's score zone becomes the event banner.
+    flipEvent(m)?.let { flipWord(RectF(16f, py, divX - 10f, py + playH), it) }
     fill(Color.argb(36, 255, 255, 255))
     canvas.drawRect(divX, py + 14f, divX + 1.5f, py + playH - 14f, paint)
 
@@ -1006,11 +1184,304 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
         canvas.drawText(fit(strip!!.getJSONObject(0).optString("text").uppercase(), 340f), w - 34f, py + 72f, paint)
       }
     }
+    return y0
   }
 
+  /** A colour mixed toward white (dl > 0) or black (dl < 0): the painter's shadeHex,
+   * for the PSL bar's gloss gradient and its darkened flip state. */
+  private fun shade(c: Int, dl: Float): Int {
+    val t = if (dl >= 0f) Color.WHITE else Color.BLACK
+    val f = (if (dl >= 0f) dl else -dl).coerceIn(0f, 1f)
+    return Color.rgb(
+      (Color.red(c) + (Color.red(t) - Color.red(c)) * f).toInt(),
+      (Color.green(c) + (Color.green(t) - Color.green(c)) * f).toInt(),
+      (Color.blue(c) + (Color.blue(t) - Color.blue(c)) * f).toInt(),
+    )
+  }
+
+  /**
+   * PSL v2, faithful to FAISAL's HK v PZ photo (v1's flat rectangle was rejected):
+   * shield BADGES taller than the bar at both ends, standing proud of it above and
+   * below; a ROUNDED main bar in the batting team's own colour under a gloss
+   * gradient — fixture at the left, the score huge in the centre, the overs and
+   * the filled circled P at the bar's right end; the two batsmen in DARK pills
+   * hanging under the bar (PSL_PILL in ScoreBar.tsx — the dark set is active, the
+   * gold set waits there for the flip); the navy block with its slanted title
+   * tab, TARGET in gold (CRR when there is no chase), the bowler on a pill, and
+   * THIS OVER as outlined boxes. While the flip window runs the bar darkens and
+   * the word rides the flip's full energy inside it. Mirrors the RN PslBar.
+   */
+  private fun drawPsl(m: JSONObject): Float {
+    val p = m.optJSONObject("palette") ?: return 0f
+    val bg = color(p.optString("bg"), Color.rgb(11, 27, 63))
+    val panel = color(p.optString("panel"), Color.rgb(18, 41, 92))
+    val ink = color(p.optString("text"))
+    val muted = color(p.optString("muted"), Color.rgb(159, 176, 201))
+    val accent = color(p.optString("accent"), Color.rgb(255, 201, 60))
+    val team = m.optJSONObject("team")
+    val teamColour = color(team?.optString("colour"), Color.RED)
+    val teamInk = readableOn(teamColour)
+    val oppColour = color(m.optString("opponentColour"), Color.RED)
+
+    val x0 = 40f
+    val w = W - 80f
+    val badgeW = 88f
+    val badgeUp = 14f
+    val badgeDown = 18f
+    val spacerW = 66f
+    val mainH = 64f
+    val pillH = 34f
+    val pillOverlap = 6f
+    val navW = 336f
+    val tabH = 24f
+    val row2H = 48f
+    val row3H = 27f
+    val navyH = tabH + row2H + row3H + 7f
+    val centreH = mainH + pillH - pillOverlap
+    val assemblyH = max(centreH, navyH)
+    // Room for the rotating-fact chip under the assembly when the model carries facts.
+    val factH = if ((m.optJSONArray("facts")?.length() ?: 0) > 0) 28f else 0f
+    val totalH = badgeUp + assemblyH + factH
+    val y0 = H - 24f - totalH
+    val barTop = y0 + badgeUp
+    val assemblyBottom = barTop + assemblyH
+    val mainX = x0 + spacerW
+    val navX = x0 + w - spacerW - navW
+    val mainW = navX - mainX
+
+    // Main bar — or the same bar darkened, with the event word riding the flip's
+    // full energy inside it, while the flip window runs.
+    val ev = flipEvent(m)
+    val barRect = RectF(mainX, barTop, mainX + mainW, barTop + mainH)
+    paint.reset()
+    paint.isAntiAlias = true
+    paint.shader = LinearGradient(
+      mainX, barTop, mainX, barTop + mainH,
+      if (ev != null) intArrayOf(shade(teamColour, -0.18f), shade(teamColour, -0.30f), shade(teamColour, -0.36f))
+      else intArrayOf(shade(teamColour, 0.13f), teamColour, shade(teamColour, -0.06f)),
+      null,
+      Shader.TileMode.CLAMP,
+    )
+    canvas.drawRoundRect(barRect, 12f, 12f, paint)
+    paint.shader = null
+    if (ev != null) {
+      val pose = flipPose()
+      drawFlipEnergy(barRect, pose)
+      val label = ev.optString("label")
+      val wordC = if (label == "WICKET") Color.rgb(255, 107, 91) else shade(teamColour, 0.38f)
+      val size = 40f * pose.scale
+      text(size, heavyItalic, wordC)
+      paint.alpha = (pose.opacity * 255).toInt().coerceIn(0, 255)
+      canvas.drawText(label, mainX + 30f + pose.dx * mainW, barTop + mainH / 2 + size * 0.36f, paint)
+    } else {
+      // The gloss sweep across the bar's face, clipped to its rounded shape.
+      canvas.save()
+      canvas.clipPath(Path().apply { addRoundRect(barRect, 12f, 12f, Path.Direction.CW) })
+      paint.reset()
+      paint.isAntiAlias = true
+      paint.shader = LinearGradient(
+        mainX + mainW * 0.10f, barTop + mainH, mainX + mainW * 0.42f, barTop,
+        intArrayOf(Color.argb(0, 255, 255, 255), Color.argb(26, 255, 255, 255), Color.argb(0, 255, 255, 255)),
+        floatArrayOf(0f, 0.5f, 1f),
+        Shader.TileMode.CLAMP,
+      )
+      canvas.drawRect(barRect, paint)
+      paint.shader = null
+      canvas.restore()
+      text(20f, heavy, teamInk)
+      val fixture = "${team?.optString("short") ?: ""} v ${m.optString("opponent")}".uppercase()
+      canvas.drawText(fit(fixture, mainW * 0.30f), mainX + 30f, barTop + 40f, paint)
+      text(42f, heavy, teamInk, Paint.Align.CENTER)
+      canvas.drawText(m.optString("score").replace('-', '–'), mainX + mainW / 2, barTop + 52f, paint)
+      text(21f, heavy, teamInk, Paint.Align.RIGHT)
+      canvas.drawText(m.optString("overs").substringBefore(" / "), mainX + mainW - 56f, barTop + 52f, paint)
+      if (m.optBoolean("powerplay")) {
+        val px = mainX + mainW - 28f
+        val py = barTop + mainH / 2
+        fill(teamInk)
+        canvas.drawCircle(px, py, 13f, paint)
+        text(15f, heavy, teamColour, Paint.Align.CENTER)
+        canvas.drawText("P", px, py + 5.5f, paint)
+      }
+    }
+
+    // Batsmen: two dark pills hanging under the bar, tucked against its bottom edge.
+    val batters = m.optJSONArray("batters")
+    val pillY = barTop + mainH - pillOverlap
+    val pillW = (mainW - 8f) / 2
+    for (i in 0 until min(2, batters?.length() ?: 0)) {
+      val b = batters!!.getJSONObject(i)
+      val px = mainX + i * (pillW + 8f)
+      val pillRect = RectF(px, pillY, px + pillW, pillY + pillH)
+      fill(Color.rgb(10, 18, 48))
+      canvas.drawRoundRect(pillRect, pillH / 2, pillH / 2, paint)
+      paint.reset()
+      paint.isAntiAlias = true
+      paint.style = Paint.Style.STROKE
+      paint.strokeWidth = 1.5f
+      paint.color = Color.argb(41, 255, 255, 255)
+      canvas.drawRoundRect(pillRect, pillH / 2, pillH / 2, paint)
+      var tx = px + 14f
+      if (b.optBoolean("onStrike")) {
+        // The little slanted bat before the striker's name.
+        canvas.save()
+        canvas.translate(tx + 2f, pillY + pillH / 2)
+        canvas.rotate(24f)
+        fill(Color.rgb(255, 201, 60))
+        canvas.drawRect(-2f, -8f, 2f, 8f, paint)
+        canvas.restore()
+        tx += 12f
+      }
+      text(19f, heavyItalic, Color.WHITE)
+      canvas.drawText(fit(b.optString("name").uppercase(), pillW - 116f), tx, pillY + 23f, paint)
+      text(16f, heavy, Color.argb(158, 255, 255, 255), Paint.Align.RIGHT)
+      val ballsText = b.optInt("balls").toString()
+      canvas.drawText(ballsText, px + pillW - 14f, pillY + 22f, paint)
+      val ballsW = paint.measureText(ballsText)
+      text(21f, heavy, Color.WHITE, Paint.Align.RIGHT)
+      canvas.drawText(b.optInt("runs").toString(), px + pillW - 22f - ballsW, pillY + 23f, paint)
+    }
+
+    // Navy block: slanted title tab, TARGET (or CRR) in gold, the bowler on a
+    // pill, THIS OVER as outlined boxes. Its left edge squares where it joins
+    // the bar; the right end rounds and slides under the badge.
+    val navRect = RectF(navX, barTop, navX + navW, barTop + navyH)
+    fill(bg)
+    canvas.drawRoundRect(navRect, 12f, 12f, paint)
+    fill(bg)
+    canvas.drawRect(navX, barTop, navX + 12f, barTop + navyH, paint)
+    val tab = Path().apply {
+      moveTo(navX, barTop)
+      lineTo(navX + navW - 64f, barTop)
+      lineTo(navX + navW - 88f, barTop + tabH)
+      lineTo(navX, barTop + tabH)
+      close()
+    }
+    fill(panel)
+    canvas.drawPath(tab, paint)
+    text(14f, heavyItalic, Color.rgb(232, 238, 249))
+    canvas.drawText(fit((optStr(m, "title") ?: "LIVE MATCH").uppercase(), navW - 130f), navX + 14f, barTop + 17f, paint)
+    val target = if (m.isNull("target")) 0 else m.optInt("target")
+    text(13f, heavy, muted)
+    canvas.drawText(if (target > 0) "TARGET" else "CRR", navX + 14f, barTop + tabH + 17f, paint)
+    text(26f, heavy, accent)
+    canvas.drawText(if (target > 0) target.toString() else (optStr(m, "crr") ?: "—"), navX + 14f, barTop + tabH + 44f, paint)
+    // The bowler on his own dark pill, the ball before his name.
+    val bowler = m.optJSONObject("bowler")
+    val pillX = navX + 112f
+    val pillR = navX + navW - 30f
+    val pillCy = barTop + tabH + 24f
+    val pSlide = if (bowlerT >= 0f && bowlerT < 1f) (1f - bowlerT) * 26f else 0f
+    bowlerPulse(pillX + pSlide, pillCy - 17f, pillR - pillX, 34f, accent)
+    paint.reset()
+    paint.isAntiAlias = true
+    paint.color = Color.argb(140, 3, 8, 24)
+    canvas.drawRoundRect(RectF(pillX + pSlide, pillCy - 17f, pillR, pillCy + 17f), 17f, 17f, paint)
+    fill(Color.rgb(244, 244, 244))
+    canvas.drawCircle(pillX + pSlide + 17f, pillCy, 8f, paint)
+    paint.reset()
+    paint.isAntiAlias = true
+    paint.style = Paint.Style.STROKE
+    paint.strokeWidth = 1.5f
+    paint.color = Color.rgb(200, 16, 46)
+    canvas.drawCircle(pillX + pSlide + 17f, pillCy, 8f, paint)
+    val bowlerName = (bowler?.optString("name") ?: m.optString("opponent")).uppercase()
+    val figures = (bowler?.optString("figures") ?: "").replace("(", "").replace(")", "")
+    text(17f, heavy, ink, Paint.Align.RIGHT)
+    if (figures.isNotEmpty()) canvas.drawText(figures, pillR - 10f, pillCy + 6f, paint)
+    val figW = if (figures.isNotEmpty()) paint.measureText(figures) + 12f else 0f
+    text(17f, heavy, ink)
+    canvas.drawText(fit(bowlerName, pillR - pillX - 44f - figW), pillX + pSlide + 32f, pillCy + 6f, paint)
+    // THIS OVER: outlined rounded boxes, filled per ball as they come.
+    val row3Y = barTop + tabH + row2H
+    text(13f, heavy, Color.WHITE)
+    canvas.drawText("THIS OVER", navX + 14f, row3Y + 17f, paint)
+    val chips = m.optJSONArray("chips")
+    val nAll = chips?.length() ?: 0
+    val from = max(0, nAll - 8)
+    val nBowled = nAll - from
+    val slots = max(6, nBowled)
+    val boxS = if (nBowled > 6) 18f else 21f
+    var bx = navX + 100f
+    for (i in 0 until slots) {
+      val boxRect = RectF(bx, row3Y, bx + boxS, row3Y + boxS)
+      if (i < nBowled) {
+        val c = chips!!.getJSONObject(from + i)
+        val kind = c.optString("kind")
+        val bgc = when (kind) {
+          "four" -> color(p.optString("four"), Color.rgb(37, 99, 168))
+          "six" -> color(p.optString("six"), Color.rgb(126, 63, 216))
+          "wicket" -> color(p.optString("wicket"), Color.rgb(215, 38, 61))
+          "extra" -> accent
+          else -> Color.argb(38, 255, 255, 255)
+        }
+        fill(bgc)
+        canvas.drawRoundRect(boxRect, 5f, 5f, paint)
+        text(boxS * 0.52f, heavy, if (kind == "extra") readableOn(bgc) else Color.WHITE, Paint.Align.CENTER)
+        canvas.drawText(c.optString("label"), bx + boxS / 2, row3Y + boxS * 0.72f, paint)
+      } else {
+        paint.reset()
+        paint.isAntiAlias = true
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 1.5f
+        paint.color = Color.argb(128, 255, 255, 255)
+        canvas.drawRoundRect(boxRect, 5f, 5f, paint)
+      }
+      bx += boxS + 5f
+    }
+
+    // Badges last, over the joints: shields in each side's own colour, taller
+    // than the whole assembly — the gallery logo large on a white plate, the
+    // short name beneath; with no logo, the short name stands big instead.
+    fun badge(x: Float, colour: Int, short: String, logoPath: String?) {
+      val rect = RectF(x, y0, x + badgeW, assemblyBottom + badgeDown)
+      fill(colour)
+      canvas.drawRoundRect(rect, 11f, 11f, paint)
+      paint.reset()
+      paint.isAntiAlias = true
+      paint.style = Paint.Style.STROKE
+      paint.strokeWidth = 1.5f
+      paint.color = Color.argb(102, 255, 255, 255)
+      canvas.drawRoundRect(rect, 11f, 11f, paint)
+      val bmp = logoBitmap(logoPath)
+      if (bmp != null) {
+        val iw = badgeW * 0.70f
+        val plate = RectF(x + (badgeW - iw) / 2, barTop + 4f, x + (badgeW + iw) / 2, barTop + 4f + iw)
+        fill(Color.WHITE)
+        canvas.drawRoundRect(plate, 6f, 6f, paint)
+        canvas.save()
+        canvas.clipRect(plate)
+        paint.reset()
+        paint.isAntiAlias = true
+        paint.isFilterBitmap = true
+        canvas.drawBitmap(bmp, null, plate, paint)
+        canvas.restore()
+        text(12f, heavy, readableOn(colour), Paint.Align.CENTER)
+        canvas.drawText(fit(short.uppercase(), badgeW - 8f), x + badgeW / 2, assemblyBottom + badgeDown - 7f, paint)
+      } else {
+        text(26f, heavyItalic, readableOn(colour), Paint.Align.CENTER)
+        canvas.drawText(fit(short.uppercase(), badgeW - 10f), x + badgeW / 2, barTop + mainH / 2 + 9f, paint)
+      }
+    }
+    badge(x0, teamColour, team?.optString("short") ?: "", team?.optString("logo"))
+    badge(x0 + w - badgeW, oppColour, m.optString("opponent"), m.optString("opponentLogo"))
+
+    // One rotating fact under the assembly, when the model carries facts.
+    val fact = rotFacts(m, 1)
+    if (fact != null && fact.length() > 0) {
+      val t = fact.getJSONObject(0).optString("text")
+      val fy = assemblyBottom + 8f
+      text(13f, heavy, Color.WHITE)
+      val fw = factW(t, 13f) + 18f
+      fill(Color.argb(217, 10, 16, 34))
+      canvas.drawRoundRect(RectF(mainX, fy, mainX + fw, fy + 20f), 4f, 4f, paint)
+      drawFact(t, mainX + 9f, fy + 14.5f, 13f, Color.rgb(232, 238, 248), accent)
+    }
+    return y0
+  }
   /** Upright stream (720 wide): team + score + this over on top, batters and bowler below, strip under. */
-  private fun drawTall(m: JSONObject) {
-    val p = m.optJSONObject("palette") ?: return
+  private fun drawTall(m: JSONObject): Float {
+    val p = m.optJSONObject("palette") ?: return 0f
     val bg = color(p.optString("bg"), Color.BLACK)
     val panel = color(p.optString("panel"), Color.DKGRAY)
     val ink = color(p.optString("text"))
@@ -1073,6 +1544,8 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
       val size = if (i == n - 1) 28f else 26f
       cx += chip(chips!!.getJSONObject(i), cx, y0 + topH / 2 - size / 2, size) + 5f
     }
+    // The flip: the top row's score zone becomes the event banner.
+    flipEvent(m)?.let { flipWord(RectF(x0 + teamW, y0, x0 + w, y0 + topH), it) }
 
     // Lower row on the panel: two batters left, bowler right
     val ly = y0 + topH
@@ -1115,6 +1588,7 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
 
     val tallFacts = factsAsStrip(m, 3)
     drawStrip(tallFacts ?: strip, tallFacts?.length() ?: stripCount, x0, y0 + barH + 6f, stripH - 6f, w, bg, panel, ink, accent)
+    return y0
   }
 
   /** The information strip; on a narrow frame only what fits is shown, most important first. */
@@ -1157,8 +1631,8 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
     }
   }
 
-  private fun drawWide(m: JSONObject) {
-    val p = m.optJSONObject("palette") ?: return
+  private fun drawWide(m: JSONObject): Float {
+    val p = m.optJSONObject("palette") ?: return 0f
     val bg = color(p.optString("bg"), Color.BLACK)
     val panel = color(p.optString("panel"), Color.DKGRAY)
     val ink = color(p.optString("text"))
@@ -1215,6 +1689,10 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
     val overs = "${m.optString("overs")} OV · v ${m.optString("opponent").uppercase()}"
     canvas.drawText(overs, x, y0 + 72f, paint)
     x += max(scoreW, paint.measureText(overs)) + 26f
+
+    // The flip: the score zone itself becomes the event banner (the light-from-above
+    // wash below still passes over it, as it does over the score).
+    flipEvent(m)?.let { flipWord(RectF(x0 + teamW, y0, x - 16f, y0 + barH), it) }
 
     // Batters panel
     val bowlerW = 340f
@@ -1284,6 +1762,7 @@ class ScorePainter(val W: Int = 1280, val H: Int = 720, private val k: Float = 1
 
     val wideFacts = factsAsStrip(m, 3)
     drawStrip(wideFacts ?: strip, wideFacts?.length() ?: stripCount, x0, y0 + barH + 6f, stripH - 6f, w, bg, panel, ink, accent)
+    return y0
   }
 
   private fun chipWidth(c: JSONObject, size: Float): Float {

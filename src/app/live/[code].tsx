@@ -1,20 +1,25 @@
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
-import { Linking, Pressable, View } from 'react-native';
+import { Linking, Platform, Pressable, View } from 'react-native';
 import { Text } from '@/ui/Text';
-import { ScoreBar } from '@/design/ScoreBar';
+import { ScaledScoreBar } from '@/design/ScaledScoreBar';
 import { useLive } from '@/live/useLive';
 import { PollCard } from '@/live/PollCard';
 import { loadMyVote, saveMyVote, usePollVoteSender, useVoterId } from '@/live/poll';
 import { preStartDetails } from '@/live/preStart';
 import { tossText } from '@/engine/summary';
+import { youTubeVideoId } from '@/live/youtubeEmbed';
+import { YouTubeEmbed } from '@/live/YouTubeEmbed';
+import { winProbability } from '@/engine/winProb';
+import { clashAdjustedColours } from '@/design/clash';
 import { MatchCentre, type CentreTab } from '@/scoring/MatchCentre';
 import { Card, Empty, LiveBadge, Loading, Screen, Segmented, TeamDot } from '@/ui/kit';
 import { radius, space, useColors } from '@/ui/tokens';
 
 /** The app's navy (AppHeader, MatchCards) — the pre-start panel's header band. */
 const NAVY = '#101B3A';
+const GOLD = '#FFC93C';
 
 /** One team in the pre-start face-off: ringed badge in the team's colour, name under it. */
 function PreStartTeam({ name, colour, logoUrl }: { name: string; colour: string; logoUrl?: string }) {
@@ -129,7 +134,7 @@ export default function LiveViewer() {
           title={`Match ${code ?? ''} abhi shuru nahi hua`}
           text={
             slow
-              ? 'Nothing for a while. Check the 6-letter code, or ask the scorer if scoring has started and they are online.'
+              ? 'Nothing for a while. Check the 6-letter code, or ask the scorer if scoring has started and they are online. If the match is finished, its final page only lives while the scorer keeps the match — a deleted match\'s page is gone.'
               : 'The score appears here as soon as the first ball is scored.'
           }
         />
@@ -139,6 +144,12 @@ export default function LiveViewer() {
 
   const { state, snapshot } = live;
   const watch = snapshot.watch;
+  // The official YouTube player (item 48), web only: the video id travels in
+  // the snapshot's own watch link. Tap-to-play — never autoplay — so views
+  // and watch time count genuinely for the channel. No YouTube stream (or
+  // not web) → no embed and the page is exactly as before.
+  const ytId = youTubeVideoId(watch?.[0]);
+  const showEmbed = ytId !== null && Platform.OS === 'web';
   // Before the first ball, an early viewer gets the pre-start panel (when and where the
   // match starts); the first ball retires it and the normal live view takes over.
   const preStart = preStartDetails(snapshot, now);
@@ -153,6 +164,24 @@ export default function LiveViewer() {
           {snapshot.setup.teams[0].short} vs {snapshot.setup.teams[1].short}
         </Text>
       </View>
+      {/* Match archive (item 44): a finished match's link stays a page — the
+          final snapshot is retained on the brokers, so this same screen shows
+          the final scorecard under a finished banner instead of going dead.
+          It lasts while the retained snapshot does: until the scorer deletes
+          the match or the broker drops it. There is no backend copy. */}
+      {state.result ? (
+        <View style={{ backgroundColor: NAVY, borderRadius: radius.lg, paddingHorizontal: space(4), paddingVertical: space(3), marginBottom: space(4), gap: 2 }}>
+          <Text style={{ color: GOLD, fontWeight: '900', fontSize: 12, letterSpacing: 1.5 }}>🏁 MATCH FINISHED · FINAL PAGE</Text>
+          <Text style={{ color: '#FFF', fontWeight: '700', fontSize: 14.5 }}>
+            {state.result.kind === 'won'
+              ? `${snapshot.setup.teams[state.result.winner].name} won by ${String(state.result.margin)} ${state.result.by === 'runs' ? 'runs' : 'wickets'}${state.result.superOver ? ' (Super Over)' : ''}`
+              : state.result.kind === 'tie'
+                ? 'Match tied'
+                : 'No result'}
+          </Text>
+          <Text style={{ color: 'rgba(255,255,255,0.7)', fontSize: 12 }}>Is match ka final scorecard — neeche poori scorecard aur summary maujood hai.</Text>
+        </View>
+      ) : null}
       {preStart ? (
         <View
           style={{
@@ -215,9 +244,10 @@ export default function LiveViewer() {
       {!preStart ? (
       <View style={{ marginHorizontal: -space(5), paddingHorizontal: space(5), paddingTop: space(1), paddingBottom: space(4) }}>
         <View style={{ gap: space(4) }}>
+      {showEmbed && ytId ? <YouTubeEmbed videoId={ytId} /> : null}
       {watch && (watch[0] || watch[1]) ? (
         <View style={{ flexDirection: 'row', gap: space(2) }}>
-          {watch[0] ? (
+          {watch[0] && !showEmbed ? (
             <Pressable accessibilityRole="button" accessibilityLabel="Watch on YouTube" onPress={() => void Linking.openURL(watch[0])} style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 13, borderRadius: 999, backgroundColor: '#FF0000', opacity: pressed ? 0.85 : 1 })}>
               <Ionicons name="logo-youtube" size={18} color="#FFF" />
               <Text style={{ color: '#FFF', fontWeight: '800' }}>Watch on YouTube</Text>
@@ -275,8 +305,35 @@ export default function LiveViewer() {
         ) : null}
       </Card>
       <View style={{ marginTop: space(4), marginBottom: space(2) }}>
-        <ScoreBar state={state} designId={snapshot.designId} teamColours={snapshot.teamColours} venue={snapshot.venue ?? null} />
+        <ScaledScoreBar state={state} designId={snapshot.designId} teamColours={snapshot.teamColours} venue={snapshot.venue ?? null} />
+        {clashAdjustedColours(snapshot.teamColours).adjusted ? (
+          <Text style={{ color: c.muted, fontSize: 11.5, textAlign: 'center' }}>Kit clash — the away colour is adjusted on the graphics only, so both teams stay readable.</Text>
+        ) : null}
       </View>
+      {/* Win probability during a chase: the simple estimate from engine/winProb,
+          labelled as one — a two-colour bar in the teams' own colours. */}
+      {(() => {
+        const wp = winProbability(state);
+        if (!wp) return null;
+        const batSide = state.current.batting;
+        const bowlSide = batSide === 0 ? 1 : 0;
+        return (
+          <View style={{ marginBottom: space(3), gap: 6 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+              <Text style={{ color: c.text, fontWeight: '800', fontSize: 12.5 }}>
+                {snapshot.setup.teams[batSide].short} {wp.batting}%
+              </Text>
+              <Text style={{ color: c.muted, fontWeight: '700', fontSize: 11, letterSpacing: 1 }}>WIN PROBABILITY · ESTIMATE</Text>
+              <Text style={{ color: c.text, fontWeight: '800', fontSize: 12.5 }}>
+                {wp.bowling}% {snapshot.setup.teams[bowlSide].short}
+              </Text>
+            </View>
+            <View style={{ flexDirection: 'row', height: 9, borderRadius: 5, overflow: 'hidden', backgroundColor: snapshot.teamColours[bowlSide] }}>
+              <View style={{ width: `${String(wp.batting)}%`, backgroundColor: snapshot.teamColours[batSide] }} />
+            </View>
+          </View>
+        );
+      })()}
       <Segmented
         value={tab}
         onChange={setTab}

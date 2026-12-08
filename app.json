@@ -2,7 +2,7 @@
   "expo": {
     "name": "Cricket with Moosa",
     "slug": "cricket-with-moosa",
-    "version": "1.0.25",
+    "version": "1.0.26",
     "orientation": "default",
     "icon": "./assets/images/icon.png",
     "scheme": [
@@ -28,7 +28,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.owesistudio.cricketwithmoosa",
-      "versionCode": 25,
+      "versionCode": 26,
       "permissions": [
         "android.permission.CAMERA",
         "android.permission.RECORD_AUDIO",
