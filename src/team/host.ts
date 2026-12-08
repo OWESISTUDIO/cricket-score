@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { getRandomBytes } from 'expo-crypto';
-import { loadPlan } from '@/accounts/plan';
+import { facebookSaved, youTubeAccount } from '@/accounts/auth';
+import { hasDestination, loadPlan } from '@/accounts/plan';
 import { prepareLive, resumePrepared, serializeSessions } from '@/accounts/prepare';
 import type { LiveSession } from '@/accounts/youtubeApi';
 import { FEED_PORT, clearLiveAngle, setLiveAngle, type CameraAngle } from '@/live/cameraAngles';
@@ -48,8 +49,13 @@ export interface CameraPresence {
   local?: boolean;
 }
 
-/** A camera not heard from for this long has left; it stops being offered as an angle. */
-const CAMERA_STALE_MS = 120_000;
+/**
+ * A camera not heard from for this long has left; it stops being offered as an angle.
+ * Cameras announce every 20 s while their screen is open, so 45 s is two missed
+ * announcements — a closed camera frees its role quickly, but one slow announce
+ * never flaps the roles mid-match.
+ */
+const CAMERA_STALE_MS = 45_000;
 
 const localCameras = new Set<string>();
 const localControlTimes = new Map<string, number>();
@@ -95,7 +101,16 @@ function noteCamera(id: string, presence: Omit<CameraPresence, 'role'>): void {
   const now = Date.now();
   let list = liveCameras(id).filter((c) => c.id !== presence.id);
   const wasMain = list.some((c) => c.role === 'main');
-  if (presence.local) {
+  if (!presence.local && getMatch(id)?.team?.ownerRole === 'both') {
+    // "Stream + score": the owner's phone films, so a joined phone is only ever
+    // the second angle — never Camera 1 and never the streamer, no matter who
+    // announced first. (A remote phone made main before the role was set is
+    // demoted here too.) Its tailored order carries no stream addresses, so it
+    // settles as the feeder and stays there.
+    list = list.map((c) => (c.role === 'main' && !c.local ? { ...c, role: 'second' as const } : c));
+    if (list.some((c) => c.role === 'second')) return; // the angle is taken — this phone is a spare
+    list.push({ ...presence, role: 'second', seenAt: now });
+  } else if (presence.local) {
     // The owner's phone takes Camera 1; a remote Camera 1 becomes Camera 2.
     list = list.map((c) => (c.role === 'main' ? { ...c, role: 'second' as const } : c));
     list.unshift({ ...presence, role: 'main', seenAt: now });
@@ -189,7 +204,14 @@ export function sendCameraControl(
     setCam(id, { angle: patch.angle });
   }
   lastOrders.set(id, next);
-  publishOrder(id, next);
+  // Per-camera, never plain: a plain order carries the stream addresses to EVERY
+  // camera phone, so the second phone would start streaming on it — and stop
+  // again on the next tailored feeder order, flip-flopping between streaming and
+  // "connecting…" on every control tap and announce cycle (FAISAL's two-phone
+  // test). publishCameraOrders gives Camera 1 the addresses and Camera 2 the
+  // feeder order; with no camera known yet it falls back to the plain order, so
+  // a lone camera phone still picks controls up before it announces.
+  publishCameraOrders(id);
 }
 
 /**
@@ -209,7 +231,23 @@ export async function startCameraLive(id: string, startNew = false): Promise<voi
   setCam(id, { preparing: true, problems: [] });
   try {
     const keys = await loadStreamKeys();
-    const plan = await loadPlan({ youtube: !!keys.youtube.trim(), facebook: !!keys.facebook.trim() });
+    let plan = await loadPlan({ youtube: !!keys.youtube.trim(), facebook: !!keys.facebook.trim() });
+    if (!hasDestination(plan)) {
+      // The destination trap: the plan says "nowhere" but an account IS
+      // connected — the owner connected YouTube/Facebook and never picked it as
+      // the destination, so preparing used to produce no address and no error.
+      // Fall back to the connected account instead of failing in silence.
+      const [ytAccount, fbTargets] = await Promise.all([
+        youTubeAccount().catch(() => null),
+        facebookSaved().catch(() => []),
+      ]);
+      plan = {
+        ...plan,
+        youtube: ytAccount ? 'account' : plan.youtube,
+        facebook: fbTargets.length ? 'account' : plan.facebook,
+        fbTargetId: plan.fbTargetId || (fbTargets[0]?.id ?? ''),
+      };
+    }
     const title = `${m.setup.teams[0].name} vs ${m.setup.teams[1].name}`;
     const p = m.liveSession && !startNew ? await resumePrepared(m.liveSession, plan, keys) : await prepareLive(plan, keys, title);
     const any = !!(p.urls[0] || p.urls[1]);
@@ -271,6 +309,13 @@ function hostFor(id: string, liveCode: string, secret: string): TeamHost {
       }
       localControlTimes.set(id, at);
       setCam(id, { localControl: control });
+      if (control.angle === 1 || control.angle === 2) {
+        // The scorer's angle switch: the owner's own camera reads the switch off
+        // camState.angle (its local-control effect), the same bookkeeping
+        // sendCameraControl does for a remote main camera.
+        setLiveAngle(id, control.angle);
+        setCam(id, { angle: control.angle });
+      }
       return Promise.resolve({ ok: true });
     }
     if (c.op === 'ads') {
@@ -288,6 +333,12 @@ function hostFor(id: string, liveCode: string, secret: string): TeamHost {
       record: (ev) => record(id, ev),
       undo: () => undo(id),
       camera: (ask) => {
+        if (getMatch(id)?.team?.ownerRole === 'both') {
+          // "Stream + score": this phone streams from its own camera screen, and
+          // a joined phone is only the second angle — its go-live ask can never
+          // start a live here. (Its camera screen explains this; see remote/.)
+          return;
+        }
         setCam(id, { asked: ask });
         // The camera phone asks; this phone (which has the accounts) makes the live and answers.
         if (ask === 'request') void startCameraLive(id);

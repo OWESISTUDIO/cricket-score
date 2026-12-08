@@ -3,6 +3,7 @@ import type { MatchState } from '@/engine/types';
 import { BROKERS } from './brokers';
 import { MqttClient } from './mqtt';
 import { randomId } from './random';
+import { isScoringFresh } from './staleness';
 
 /**
  * Published tournament pages (item 82) — the same publication model as the
@@ -18,9 +19,12 @@ import { randomId } from './random';
  * Freshness, honestly: a page is exactly as fresh as the organizer's last
  * publish — the tournament screen republishes when the page's contents
  * change while it is open, and the live codes on it go stale the moment a
- * match ends unless the organizer opens the tournament again. Scores
- * themselves are never carried here; a live match is followed through its
- * own live page, which is fresh by the second.
+ * match ends unless the organizer opens the tournament again. Each live
+ * code also carries its match's last-scoring stamp, and readers apply the
+ * staleness rule to it (pageLiveCodes): a match abandoned mid-game stops
+ * showing as live an hour after its last ball, page republish or not.
+ * Scores themselves are never carried here; a live match is followed
+ * through its own live page, which is fresh by the second.
  *
  * Topics: `cricketwithmoosa/v1/tournaments/<CODE>` per tournament, the
  * directory reads `cricketwithmoosa/v1/tournaments/+`. (The plural family
@@ -58,6 +62,13 @@ export interface TournamentPage {
   fixtures: string[];
   /** Live codes of this tournament's matches in progress right now. */
   liveCodes: string[];
+  /**
+   * Per live code, when that match last had a ball scored (the staleness
+   * rule's stamp, derived from ball times only — see live/staleness).
+   * Optional: pages published by older builds carry none, and readers then
+   * fall back to the page's own publish time for those codes.
+   */
+  liveScoring?: Record<string, number>;
   updatedAt: number;
 }
 
@@ -101,6 +112,8 @@ export function tournamentPageData(
   t: Tournament,
   stateFor: (matchId: string) => MatchState | undefined,
   liveCodeFor: (matchId: string) => string | undefined = () => undefined,
+  /** When each match last had a ball scored — stamped beside its live code. */
+  scoringFor: (matchId: string) => number | undefined = () => undefined,
 ): TournamentPage {
   const row = (r: { team: { name: string }; played: number; won: number; lost: number; tied: number; noResult: number; points: number; nrr: number }): TournamentPageRow => ({
     name: r.team.name,
@@ -126,6 +139,7 @@ export function tournamentPageData(
   const results: string[] = [];
   const fixtures: string[] = [];
   const liveCodes: string[] = [];
+  const liveScoring: Record<string, number> = {};
   for (const f of t.fixtures) {
     const st = f.matchId ? stateFor(f.matchId) : undefined;
     if (st?.result) {
@@ -142,7 +156,12 @@ export function tournamentPageData(
       // In progress: a linked match with balls bowled and no result yet.
       if (f.matchId && st && st.innings.some((inn) => inn.order.length > 0)) {
         const code = liveCodeFor(f.matchId);
-        if (code) liveCodes.push(code.toUpperCase());
+        if (code) {
+          const up = code.toUpperCase();
+          liveCodes.push(up);
+          const scored = scoringFor(f.matchId);
+          if (typeof scored === 'number' && scored > 0) liveScoring[up] = scored;
+        }
       }
     }
   }
@@ -159,8 +178,20 @@ export function tournamentPageData(
     results: results.slice(0, 30),
     fixtures: fixtures.slice(0, 40),
     liveCodes,
+    ...(Object.keys(liveScoring).length ? { liveScoring } : {}),
     updatedAt: Date.now(),
   };
+}
+
+/**
+ * The page's live codes that are still live under the staleness rule: a match
+ * whose scoring stopped over an hour ago (its creator walked away) must not
+ * wear a LIVE badge here either — the same rule the Live list applies. Codes
+ * without a stamp (older publishers) age from the page's own publish time,
+ * exactly as unstamped directory cards do.
+ */
+export function pageLiveCodes(page: TournamentPage, now: number): string[] {
+  return page.liveCodes.filter((code) => isScoringFresh(page.liveScoring?.[code] ?? page.updatedAt, now));
 }
 
 export function isTournamentPage(x: unknown): x is TournamentPage {
@@ -187,6 +218,10 @@ export function isTournamentPage(x: unknown): x is TournamentPage {
     Array.isArray(p.results) &&
     Array.isArray(p.fixtures) &&
     Array.isArray(p.liveCodes) &&
+    (p.liveScoring === undefined ||
+      (!!p.liveScoring &&
+        typeof p.liveScoring === 'object' &&
+        Object.values(p.liveScoring).every((v) => typeof v === 'number' && Number.isFinite(v)))) &&
     typeof p.updatedAt === 'number'
   );
 }
