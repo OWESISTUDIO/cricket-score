@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Stack, router } from 'expo-router';
 import { useState } from 'react';
 import { Image, Pressable, View } from 'react-native';
+import { logoImageSource } from '@/team/defaultLogos';
 import { pickTeamLogo } from '@/team/logoPicker';
 import { createSeries, createTournament, setTournamentLogo } from '@/store/tournaments';
 import { useTeams } from '@/team/teams';
@@ -116,7 +117,7 @@ export default function NewTournament() {
           <Text style={{ color: c.text, fontSize: 13, fontWeight: '700' }}>Tournament logo (optional)</Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: space(2) }}>
             {logo ? (
-              <Image source={{ uri: logo }} style={{ width: 52, height: 52, borderRadius: 12 }} />
+              <Image source={logoImageSource(logo)} style={{ width: 52, height: 52, borderRadius: 12 }} />
             ) : (
               <View style={{ width: 52, height: 52, borderRadius: 12, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}>
                 <Ionicons name="trophy-outline" size={24} color={c.muted} />

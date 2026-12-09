@@ -23,7 +23,7 @@ export async function pickTeamLogo(): Promise<LogoPickResult> {
     });
     if (res.canceled || !res.assets?.[0]?.uri) return { ok: false, reason: 'cancelled' };
     const uri = res.assets[0].uri;
-    if (Platform.OS === 'web') return { ok: true, uri };
+    if (Platform.OS === 'web') return { ok: true, uri: await cleanPickedLogo(uri) };
     try {
       // Same pattern as voice clips: the legacy file-system module, loaded lazily.
       const FS = await import('expo-file-system/legacy');
@@ -31,12 +31,37 @@ export async function pickTeamLogo(): Promise<LogoPickResult> {
       await FS.makeDirectoryAsync(dir, { intermediates: true }).catch(() => undefined);
       const to = `${dir}logo-${newUid()}.jpg`;
       await FS.copyAsync({ from: uri, to });
-      return { ok: true, uri: to };
+      return { ok: true, uri: await cleanPickedLogo(to) };
     } catch {
       // The copy is a durability nicety, not the pick: a picker URI still shows the logo.
       return { ok: true, uri };
     }
   } catch {
     return { ok: false, reason: 'failed' };
+  }
+}
+
+/**
+ * A picked logo's background comes off at import (FAISAL, 2026-12-09): the
+ * cleaned PNG is stored beside the original as `logo-<uid>-clean.png`, so
+ * the white box never reaches a badge or the sponsor bug. A logo that cannot
+ * be cleaned — a photo-like background, or a platform without a cleaner —
+ * is kept as picked; the pick never fails over it.
+ */
+async function cleanPickedLogo(uri: string): Promise<string> {
+  try {
+    const { cleanLogoBackground, cleanedNameFor } = await import('./logoBgClean');
+    const cleaned = await cleanLogoBackground(uri);
+    if (cleaned === uri) return uri;
+    if (!cleaned.startsWith('file://')) return cleaned;
+    if (Platform.OS === 'web') return cleaned;
+    const FS = await import('expo-file-system/legacy');
+    const dir = `${FS.documentDirectory ?? ''}team-logos/`;
+    await FS.makeDirectoryAsync(dir, { intermediates: true }).catch(() => undefined);
+    const to = `${dir}${cleanedNameFor(cleaned)}`;
+    await FS.copyAsync({ from: cleaned, to });
+    return to;
+  } catch {
+    return uri;
   }
 }

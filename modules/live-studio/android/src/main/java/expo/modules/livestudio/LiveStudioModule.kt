@@ -30,6 +30,15 @@ class LiveStudioModule : Module() {
       BallSpeedDetect.sampleMotion(path, windowMs.toLong(), stepMs.toLong())
     }
 
+    // Removes a solid-colour background from a logo at import time (LogoBg.kt):
+    // a file:// PNG with the background transparent, or null when there is
+    // nothing to clean, the background is not one solid colour, or the image
+    // cannot be read. Android only — iOS has no such module yet, so the TS
+    // caller keeps the original logo there instead of failing the pick.
+    AsyncFunction("removeLogoBackground") { uri: String ->
+      appContext.reactContext?.let { LogoBg.removeBackground(uri, it) }
+    }
+
     // This phone's LAN address (WiFi or hotspot), for the second camera's feed.
     // Null when there is no local network — on mobile data alone the two camera
     // phones cannot reach each other, so two angles do not work.

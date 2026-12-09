@@ -163,3 +163,15 @@ export function sampleMotion(path: string, windowMs = 3000, stepMs = 100): Promi
   const m = requireNativeModule<{ sampleMotion: (p: string, w: number, s: number) => Promise<string> }>('LiveStudio');
   return m.sampleMotion(path, windowMs, stepMs);
 }
+
+/**
+ * Removes a solid-colour background from a logo at import time (LogoBg.kt):
+ * a file:// PNG with the background transparent, or null when there is
+ * nothing to clean, the background is not one solid colour, or the image
+ * cannot be read. Android only; the caller keeps the original logo when the
+ * module is missing (web, iOS) or returns null.
+ */
+export function removeLogoBackground(uri: string): Promise<string | null> {
+  const m = requireNativeModule<{ removeLogoBackground: (uri: string) => Promise<string | null> }>('LiveStudio');
+  return m.removeLogoBackground(uri);
+}
