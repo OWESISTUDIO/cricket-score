@@ -43,7 +43,47 @@ export type Layout =
   | 'probug'
   | 'glassleague'
   | 'grand'
-  | 'psl';
+  | 'psl'
+  | 'depth3d'
+  | 'glassstack'
+  | 'metalshield'
+  | 'clay'
+  | 'anglesteps'
+  | 'waves'
+  | 'versus'
+  | 'cardstack'
+  | 'equation'
+  | 'proud'
+  | 'neumorph'
+  | 'glassmorph'
+  | 'skeuo'
+  | 'brutal'
+  | 'slim'
+  | 'maximal'
+  | 'bento'
+  | 'y2k'
+  | 'retrofuture'
+  | 'swiss'
+  | 'memphis'
+  | 'cyberpunk'
+  | 'flat3d'
+  | 'isometric'
+  | 'liquid'
+  | 'organic'
+  | 'holographic'
+  | 'metallic3d'
+  | 'hud'
+  | 'material'
+  | 'artdeco'
+  | 'vaporwave'
+  | 'synthwave'
+  | 'neobrutal'
+  | 'glassneon'
+  | 'editorial'
+  | 'retrobroadcast'
+  | 'modernbroadcast'
+  | 'led'
+  | 'arrow';
 
 export interface Design {
   id: string;
@@ -253,6 +293,479 @@ export const DESIGNS: Design[] = [
     shape: 'sharp',
     layout: 'psl',
     palette: { bg: '#0B1B3F', panel: '#12295C', text: '#FFFFFF', muted: '#9FB0C9', accent: '#FFC93C', four: '#2563A8', six: '#7E3FD8', wicket: '#D7263D' },
+  },
+  {
+    // 3D Depth (FAISAL's ask, 2026-12-08 — "depth dikhai de"): a layered, physical
+    // bar, built like a solid broadcast object rather than a flat strap. The main
+    // bar is a raised slab (lit top edge, shaded foot, soft shadow under it); the
+    // score sits sunk in a recessed well (the palette's panel); the two team badges
+    // are thick extruded discs standing proud of the slab at both ends, each with
+    // its own shadow; the batsmen ride on floating pills below the slab. The
+    // renderers derive the slab's lit and shaded faces from bg by shade, so a
+    // colour theme still drives the whole construction.
+    id: '3d-depth',
+    name: '3D Depth',
+    shape: 'soft',
+    layout: 'depth3d',
+    palette: { bg: '#101E3C', panel: '#0A1328', text: '#FFFFFF', muted: '#A9BAD6', accent: '#FFC93C', four: '#2563A8', six: '#7E3FD8', wicket: '#D7263D' },
+  },
+  {
+    // Glass Stack (3D set, 2026-12-09): three glass plates with air between them —
+    // a back plate peeking above, the main plate carrying the play, and the score
+    // on its own smaller plate lifted in front of both, every plate edged with a
+    // chrome light line and casting its own shadow. Translucent like the glass
+    // designs (the ratios in the theme test skip rgba, as they do for Glass).
+    id: 'glass-stack',
+    name: 'Glass Stack',
+    shape: 'soft',
+    layout: 'glassstack',
+    palette: { bg: 'rgba(10,16,30,0.66)', panel: 'rgba(255,255,255,0.10)', text: '#FFFFFF', muted: '#C7D0E0', accent: '#FFC93C', four: '#2563A8', six: '#B76BFF', wicket: '#FF5C5C' },
+  },
+  {
+    // Metal Shield (3D set, 2026-12-09): a brushed-steel slab with a team-colour
+    // inlay stripe, the score engraved on a dark plate rimmed in metal, and true
+    // shield badges — steel rim, team-colour face — standing proud of the slab at
+    // both ends. The slab's faces are shades of the steel bg in the renderers.
+    id: 'metal-shield',
+    name: 'Metal Shield',
+    shape: 'soft',
+    layout: 'metalshield',
+    palette: { bg: '#2E3440', panel: '#1C212B', text: '#FFFFFF', muted: '#B9C2D0', accent: '#FFC93C', four: '#2563A8', six: '#7E3FD8', wicket: '#D7263D' },
+  },
+  {
+    // Clay (3D set, 2026-12-09 — built in place of the Prism FAISAL rejected,
+    // which itself replaced the Hover Card): a claymorphism bar. The slab is
+    // a chunky, generously rounded lump of clay in the batting team's colour
+    // softened a pastel step — a bright inner highlight along its top edge, a
+    // soft deep shade along its foot. The team badges are thick clay discs
+    // pressed INTO the slab's ends; the score rides a popped-out clay panel
+    // in the full team colour (the flip zone); the batters and bowler hang
+    // below on clay capsules and the facts on small clay tablets. The type
+    // is a clear step bigger than the other 3D designs — FAISAL's explicit
+    // demand for this one. The palette below only backs the picker thumbnail
+    // and the shared chips; the bar itself is team-coloured in the renderers.
+    id: 'clay',
+    name: 'Clay',
+    shape: 'soft',
+    layout: 'clay',
+    palette: { bg: '#2B2140', panel: '#3E2F5C', text: '#FFFFFF', muted: '#C9BCE6', accent: '#FFC93C', four: '#2563A8', six: '#7E3FD8', wicket: '#D7263D' },
+  },
+  {
+    // Angle Steps (3D set, 2026-12-09): slanted segments on a receding back plate,
+    // each segment stepped a few pixels lower than the one before it and throwing
+    // its own shadow, so the bar reads as panels laid over one another in depth.
+    id: 'angle-steps',
+    name: 'Angle Steps',
+    shape: 'sharp',
+    layout: 'anglesteps',
+    palette: { bg: '#0E2233', panel: '#17334A', text: '#FFFFFF', muted: '#9CC9DE', accent: '#4DE8C2', four: '#4CC9F0', six: '#F72585', wicket: '#EF476F' },
+  },
+  {
+    // Waves (2026-12-09, from FAISAL's reference photo): batters on the
+    // batting side's colour left, a white centre plate with the team and the
+    // big score, overs and run rate, the bowler on the bowling side's colour
+    // right — the zones parted by wave curves, not straight cuts. The photo's
+    // green and red are the two teams' colours there, not the design's.
+    id: 'waves',
+    name: 'Waves',
+    shape: 'soft',
+    layout: 'waves',
+    palette: { bg: '#FFFFFF', panel: '#EDF0F4', text: '#111318', muted: '#5D6675', accent: '#FFC93C', four: '#2563A8', six: '#7E3FD8', wicket: '#D93025' },
+  },
+  {
+    // Versus (2026-12-09, from FAISAL's reference photo): a split bar — the
+    // batting side's colour left with the team, the big score, "v opponent"
+    // and the overs plus both batters; a black TARGET block in the centre;
+    // the bowling side's colour right with the bowler and this-over boxes.
+    // The photo's red and blue are the two teams' colours there.
+    id: 'versus',
+    name: 'Versus',
+    shape: 'sharp',
+    layout: 'versus',
+    palette: { bg: '#0B0D10', panel: '#1E2128', text: '#FFFFFF', muted: '#A3A9B6', accent: '#FFC93C', four: '#2F80ED', six: '#7E3FD8', wicket: '#EB5757' },
+  },
+  {
+    // Card Stack (2026-12-09, from FAISAL's reference photo, his layout):
+    // one long card on top with the teams, the big score and the total overs;
+    // below it two cards for the two players; on the right one long card with
+    // the bowler's name and figures; below that This Over; below everything a
+    // centre dark strip with RUN RATE. The cards sit in the batting side's
+    // colour; the middle strip stays dark.
+    id: 'card-stack',
+    name: 'Card Stack',
+    shape: 'soft',
+    layout: 'cardstack',
+    palette: { bg: '#10182E', panel: '#1E2A45', text: '#FFFFFF', muted: '#9FB0C9', accent: '#FFC93C', four: '#2563A8', six: '#7E3FD8', wicket: '#D7263D' },
+  },
+  {
+    // Equation (2026-12-09, from FAISAL's reference photo): the first batter
+    // plain, the striker in a dark pill, a dark centre block with the team,
+    // the big score and the overs, a gold line under it with the equation
+    // ("NEED 95 OFF 65"), round discs with the real team badges at both
+    // edges, and the bowler with figures plus the venue on the right. The
+    // side zones sit in the batting side's colour; the centre block stays
+    // dark and the gold line is kept.
+    id: 'equation',
+    name: 'Equation',
+    shape: 'soft',
+    layout: 'equation',
+    palette: { bg: '#0F1626', panel: '#1B2742', text: '#FFFFFF', muted: '#9FB0C9', accent: '#FFC93C', four: '#2563A8', six: '#7E3FD8', wicket: '#D7263D' },
+  },
+  {
+    // Proud (2026-12-09, from FAISAL's reference photo): big team logos
+    // PROTRUDING out of the bar at both edges — the design's signature — the
+    // score on a light plate on the left, a "v opponent + venue" strip under
+    // it, the batters with a tick on the striker, TARGET in the middle, the
+    // bowler with the balls boxes under him on the right. On a FOUR or a SIX
+    // a band with the word repeated scrolls past UNDERNEATH the card (the
+    // card stays on top); a wicket keeps the in-bar flip.
+    id: 'proud',
+    name: 'Proud',
+    shape: 'soft',
+    layout: 'proud',
+    palette: { bg: '#10182E', panel: '#1B2742', text: '#FFFFFF', muted: '#9FB0C9', accent: '#FFC93C', four: '#2563A8', six: '#7E3FD8', wicket: '#D7263D' },
+  },
+  {
+    // Neumorphism (30-design batch, 2026-12-09): a matte embossed strip in
+    // one soft neutral stuff — sections raised out of the slab or pressed
+    // into it, told apart only by the dual light (pale above-left, soft
+    // shade below-right). The play carries the colour: the score in a
+    // recessed well in the batting colour, the team colours seated inside
+    // raised discs, raised pills for the players underneath.
+    id: 'neumorphism',
+    name: 'Neumorphism',
+    shape: 'soft',
+    layout: 'neumorph',
+    palette: { bg: '#E4E7EF', panel: '#D9DDE9', text: '#232946', muted: '#5A6076', accent: '#B98A1C', four: '#2563A8', six: '#7E3FD8', wicket: '#D7263D' },
+  },
+  {
+    // Glassmorphism (30-design batch, 2026-12-09): one translucent
+    // frosted-glass strip with a thick bright rim and a diagonal reflection,
+    // the play floating inside it as separate glass sections — score,
+    // batters, bowler, fielding — and the facts as glass tablets underneath.
+    id: 'glassmorphism',
+    name: 'Glassmorphism',
+    shape: 'soft',
+    layout: 'glassmorph',
+    palette: { bg: '#1B2B4A', panel: '#24365C', text: '#FFFFFF', muted: '#B9C8E4', accent: '#7ED0FF', four: '#2563A8', six: '#7E3FD8', wicket: '#D7263D' },
+  },
+  {
+    // Skeuomorphism (30-design batch, 2026-12-09): a physical scoreboard —
+    // dark leather body with a stitched seam, a brushed-steel rail with the
+    // title engraved between two screws, the score engraved on a brass
+    // plate, steel-ringed enamel badges, riveted leather tabs for the players.
+    id: 'skeuomorphism',
+    name: 'Skeuomorphism',
+    shape: 'soft',
+    layout: 'skeuo',
+    palette: { bg: '#2E1D14', panel: '#4A3226', text: '#F5E9D3', muted: '#C9AE8C', accent: '#E8C96A', four: '#3D8BFD', six: '#B76BFF', wicket: '#FF6B5B' },
+  },
+  {
+    // Brutalism (30-design batch, 2026-12-09): chunky rectangular blocks in
+    // thick black frames, hard offset shadows, oversized extruded numbers —
+    // the score in the batting colour, batters in a white block, the bowler
+    // in a black block with loud yellow figures, facts in the yellow block.
+    id: 'brutalism',
+    name: 'Brutalism',
+    shape: 'sharp',
+    layout: 'brutal',
+    palette: { bg: '#141414', panel: '#262626', text: '#FFFFFF', muted: '#BDBDBD', accent: '#FFD21F', four: '#3D8BFD', six: '#B76BFF', wicket: '#FF6B5B' },
+  },
+  {
+    // Minimalism (30-design batch, 2026-12-09): a slim premium strip — one
+    // off-white pill, hairline dividers, whispered labels, floating numbers;
+    // the team colours only as hairline badge rings and the stroke under
+    // the score. The facts whisper underneath in spaced capitals.
+    id: 'minimalism',
+    name: 'Minimalism',
+    shape: 'pill',
+    layout: 'slim',
+    palette: { bg: '#FAFAF7', panel: '#EFEDE8', text: '#16181D', muted: '#7A7E87', accent: '#B98A1C', four: '#2563A8', six: '#7E3FD8', wicket: '#D7263D' },
+  },
+  {
+    // Maximalism (30-design batch, 2026-12-09): a hazard-striped crown in
+    // the batting colour, a glowing deep-violet bar packed with framed
+    // zones, and a facts band underneath carrying three facts at once.
+    id: 'maximalism',
+    name: 'Maximalism',
+    shape: 'soft',
+    layout: 'maximal',
+    palette: { bg: '#12081F', panel: '#241040', text: '#FFFFFF', muted: '#C4B0E8', accent: '#FF2E88', four: '#2EE6A8', six: '#FFD21F', wicket: '#FF4757' },
+  },
+  {
+    // Bento Grid (30-design batch, 2026-12-09): one soft backing plate
+    // holding separate rounded compartments — badge tile, score tile, a
+    // target / fact tile, the fielding tile — over a batters tile and a
+    // bowler tile. Each compartment keeps its own soft shadow, like the
+    // tiles of a bento box laid in one connected strip.
+    id: 'bento',
+    name: 'Bento Grid',
+    shape: 'soft',
+    layout: 'bento',
+    palette: { bg: '#E9EBEF', panel: '#FFFFFF', text: '#171A21', muted: '#5C6270', accent: '#C24E02', four: '#2563A8', six: '#7E3FD8', wicket: '#D7263D' },
+  },
+  {
+    // Y2K (30-design batch, 2026-12-09): a chrome frame around deep
+    // space-blue glossy panels — silvered team names and score, an
+    // iridescent rainbow strip between the rows, cyan for what matters.
+    id: 'y2k',
+    name: 'Y2K',
+    shape: 'soft',
+    layout: 'y2k',
+    palette: { bg: '#10131F', panel: '#1B2138', text: '#FFFFFF', muted: '#B9C2DC', accent: '#7DF9FF', four: '#3D8BFD', six: '#FF71CE', wicket: '#FF3860' },
+  },
+  {
+    // Retrofuturism (30-design batch, 2026-12-09): a deep-teal capsule
+    // with cream pinstripes and double-ringed badges; the score glows
+    // amber like the digital lettering of a vintage-future broadcast,
+    // the facts read out in a dark digital window.
+    id: 'retrofuturism',
+    name: 'Retrofuturism',
+    shape: 'pill',
+    layout: 'retrofuture',
+    palette: { bg: '#123332', panel: '#1B4A47', text: '#FFF6E5', muted: '#A8C8BE', accent: '#FFB347', four: '#3D8BFD', six: '#B76BFF', wicket: '#FF6B5B' },
+  },
+  {
+    // Swiss Style (30-design batch, 2026-12-09): International Typographic
+    // Style — a precise grid of white panels raised on a grey backing
+    // plate, black grotesque type, hairline rules, and one red accent:
+    // the rule under the score and the small tracked labels. Shallow but
+    // real dimension (FAISAL's no-flat rule): the slab sits on the offset
+    // backing plate with a deep shadow.
+    id: 'swiss',
+    name: 'Swiss Style',
+    shape: 'sharp',
+    layout: 'swiss',
+    palette: { bg: '#FFFFFF', panel: '#F1F1ED', text: '#111111', muted: '#5A5A5A', accent: '#E30613', four: '#2563A8', six: '#7E3FD8', wicket: '#D7263D' },
+  },
+  {
+    // Memphis Design (30-design batch, 2026-12-09): the 80s Memphis Group
+    // look — a warm cream stage scattered with confetti geometry (dots,
+    // squiggles, triangles, crosses), the play in bold 3D blocks with
+    // hard offset shadows: the score in a team-colour block, the fact in
+    // a coral block, the players in white blocks edged black.
+    id: 'memphis',
+    name: 'Memphis Design',
+    shape: 'soft',
+    layout: 'memphis',
+    palette: { bg: '#FFF3E0', panel: '#FFFFFF', text: '#1D1D1B', muted: '#6B6259', accent: '#FF5964', four: '#2563A8', six: '#7E3FD8', wicket: '#D7263D' },
+  },
+  {
+    // Cyberpunk (30-design batch, 2026-12-09): a dark gunmetal bar with
+    // clipped corners, neon cyan and pink lighting — glowing score
+    // numerals, illuminated borders, angular hazard notches. Team
+    // colours ride the badge rings and the score glow.
+    id: 'cyberpunk',
+    name: 'Cyberpunk',
+    shape: 'sharp',
+    layout: 'cyberpunk',
+    palette: { bg: '#0B0B12', panel: '#16161F', text: '#FFFFFF', muted: '#9BA3B4', accent: '#00F0FF', four: '#3D8BFD', six: '#FF2E88', wicket: '#FF3860' },
+  },
+  {
+    // Flat Design 3D (30-design batch, 2026-12-09): flat-design colour
+    // blocks given an UNMISTAKABLE extrusion — every block is a stack of
+    // offset layers stepping down-right in deepening shades, so the bar
+    // reads as thick coloured slabs piled on the picture. Big raised
+    // type throughout (FAISAL's rules: no flat, big raised text).
+    id: 'flat-design-3d',
+    name: 'Flat Design 3D',
+    shape: 'soft',
+    layout: 'flat3d',
+    palette: { bg: '#2D4059', panel: '#3A5173', text: '#FFFFFF', muted: '#B9C6DA', accent: '#FFD166', four: '#3D8BFD', six: '#B76BFF', wicket: '#FF6B5B' },
+  },
+  {
+    // Isometric Design (30-design batch, 2026-12-09): the bar built as
+    // isometric blocks — top faces lit, left faces mid, right faces in
+    // shade, the whole strip stepped like a 3D model on a grid. Slate
+    // and mint, big raised type.
+    id: 'isometric',
+    name: 'Isometric Design',
+    shape: 'sharp',
+    layout: 'isometric',
+    palette: { bg: '#1E2A38', panel: '#2A3A4E', text: '#FFFFFF', muted: '#A7B8C8', accent: '#4DE8C2', four: '#3D8BFD', six: '#B76BFF', wicket: '#FF6B5B' },
+  },
+  {
+    // Liquid Design (30-design batch, 2026-12-09): deep-violet glass
+    // with liquid blobs — soft organic highlights drifting behind the
+    // panes, glossy wet edges, the play floating in rounded liquid
+    // cells. Big raised type with a wet sheen.
+    id: 'liquid',
+    name: 'Liquid Design',
+    shape: 'pill',
+    layout: 'liquid',
+    palette: { bg: '#1B1035', panel: '#2A1B52', text: '#FFFFFF', muted: '#BDB0E8', accent: '#4DE8FF', four: '#3D8BFD', six: '#FF71CE', wicket: '#FF5C5C' },
+  },
+  {
+    // Organic Design (30-design batch, 2026-12-09): a sculpted bar of
+    // deep moss and leaf — pebble cells with big uneven rounding, a
+    // warm ochre light on the score, bone-white type. Earthy materials,
+    // soft flowing shapes, nothing straight or sharp. Big raised type.
+    id: 'organic',
+    name: 'Organic Design',
+    shape: 'pill',
+    layout: 'organic',
+    palette: { bg: '#22331C', panel: '#31482A', text: '#F7F2DF', muted: '#BCC7A4', accent: '#E3B341', four: '#3D8BFD', six: '#B76BFF', wicket: '#FF6B5B' },
+  },
+  {
+    // Holographic Design (30-design batch, 2026-12-09): iridescent
+    // panels on near-black indigo — a rainbow sheen drifting across
+    // the bar, a prismatic light line along the top, holographic
+    // badge rings, and the score in bright prismatic type over a
+    // spectrum rule. Big raised type throughout.
+    id: 'holographic',
+    name: 'Holographic Design',
+    shape: 'soft',
+    layout: 'holographic',
+    palette: { bg: '#0C0C1D', panel: '#171730', text: '#FFFFFF', muted: '#B9B9D9', accent: '#7DF9FF', four: '#3D8BFD', six: '#FF71CE', wicket: '#FF5C5C' },
+  },
+  {
+    // Metallic 3D (30-design batch, 2026-12-09): heavy polished
+    // chrome — a bright mirror-metal slab bolted at the corners, the
+    // play on black-glass plates rimmed in chrome, the numerals
+    // extruded with a hard metal shadow. Not the dark brushed steel
+    // of Metal Shield: this is the bright chrome machine. Big raised
+    // type throughout.
+    id: 'metallic-3d',
+    name: 'Metallic 3D',
+    shape: 'soft',
+    layout: 'metallic3d',
+    palette: { bg: '#3A3F47', panel: '#22262D', text: '#FFFFFF', muted: '#C3CAD4', accent: '#FFC93C', four: '#2563A8', six: '#7E3FD8', wicket: '#D7263D' },
+  },
+  {
+    // Futuristic HUD (30-design batch, 2026-12-09): sci-fi data
+    // panels — deep-space translucent cells framed by targeting
+    // corner brackets, tick-ringed badges, a thin scanline of light
+    // under the score, glowing cyan statistics. Big raised type.
+    id: 'futuristic-hud',
+    name: 'Futuristic HUD',
+    shape: 'sharp',
+    layout: 'hud',
+    palette: { bg: '#06121F', panel: '#0B2136', text: '#E8FBFF', muted: '#8FB8CC', accent: '#38E1FF', four: '#3D8BFD', six: '#B76BFF', wicket: '#FF5C5C' },
+  },
+  {
+    // Material Design (30-design batch, 2026-12-09): Google Material —
+    // a primary surface in the batting side's colour carrying elevated
+    // white cards, each with its own soft elevation shadow and clear
+    // hierarchy: the score huge in the primary colour, labels tracked
+    // in grey, the facts as their own card. Big raised type.
+    id: 'material-design',
+    name: 'Material Design',
+    shape: 'soft',
+    layout: 'material',
+    palette: { bg: '#EDEDF2', panel: '#FFFFFF', text: '#17181C', muted: '#5C6270', accent: '#0A66C2', four: '#2563A8', six: '#7E3FD8', wicket: '#D7263D' },
+  },
+  {
+    // Art Deco (30-design batch, 2026-12-09): gold geometric framing
+    // on near-black green — double gold rules, sunburst fans at the
+    // centre, diamond ornaments, symmetrical double-framed panels,
+    // champagne type with wide tracking. Big raised type.
+    id: 'art-deco',
+    name: 'Art Deco',
+    shape: 'sharp',
+    layout: 'artdeco',
+    palette: { bg: '#0C1210', panel: '#16211C', text: '#F5E9C8', muted: '#B8A888', accent: '#D4AF37', four: '#3D8BFD', six: '#B76BFF', wicket: '#FF6B5B' },
+  },
+  {
+    // Vaporwave (30-design batch, 2026-12-09): a dusk-indigo body
+    // under a sunset strip (pink, amber, cyan), panels framed in
+    // neon pink and cyan, chrome-white type with a cyan glow. Big
+    // raised type.
+    id: 'vaporwave',
+    name: 'Vaporwave',
+    shape: 'soft',
+    layout: 'vaporwave',
+    palette: { bg: '#1B1035', panel: '#2B1055', text: '#FFFFFF', muted: '#C4B5FD', accent: '#FF71CE', four: '#3D8BFD', six: '#B76BFF', wicket: '#FF5C5C' },
+  },
+  {
+    // Synthwave (30-design batch, 2026-12-09): outrun chrome — a
+    // near-black violet body with a perspective grid floor, italic
+    // chrome type with a magenta misregistration shadow, and a
+    // slatted sun disc glowing in the score panel. Big raised type.
+    id: 'synthwave',
+    name: 'Synthwave',
+    shape: 'soft',
+    layout: 'synthwave',
+    palette: { bg: '#0D0221', panel: '#1B0B38', text: '#FFFFFF', muted: '#B8A9E8', accent: '#FF2975', four: '#3D8BFD', six: '#B76BFF', wicket: '#FF5C5C' },
+  },
+  {
+    // Neobrutalism (30-design batch, 2026-12-09): cream paper, thick
+    // black borders, hard offset shadows with no blur, and clashing
+    // candy blocks — yellow score, cyan fact, pink bowler — with
+    // chunky black type. Big raised type.
+    id: 'neobrutalism',
+    name: 'Neobrutalism',
+    shape: 'sharp',
+    layout: 'neobrutal',
+    palette: { bg: '#FFF6E9', panel: '#FFFFFF', text: '#111111', muted: '#4A4A44', accent: '#FF6B35', four: '#2563A8', six: '#7E3FD8', wicket: '#D7263D' },
+  },
+  {
+    // Glass Neon (30-design batch, 2026-12-09): transparent glass —
+    // the panels barely tint what's behind them, each outlined in a
+    // different neon (cyan score, magenta fact, green batters, violet
+    // bowler) with glowing white type. Big raised type.
+    id: 'glass-neon',
+    name: 'Glass Neon',
+    shape: 'soft',
+    layout: 'glassneon',
+    palette: { bg: '#0A0A14', panel: '#14142B', text: '#FFFFFF', muted: '#C9C9E8', accent: '#00F5FF', four: '#3D8BFD', six: '#B76BFF', wicket: '#FF5C5C' },
+  },
+  {
+    // Editorial (30-design batch, 2026-12-09): newspaper style —
+    // newsprint white, serif headlines, black hairline rules and
+    // double-ruled panels, one spot red. The score set like a front
+    // page headline. Big raised type.
+    id: 'editorial',
+    name: 'Editorial',
+    shape: 'sharp',
+    layout: 'editorial',
+    palette: { bg: '#FAF7F0', panel: '#FFFFFF', text: '#141310', muted: '#5A574E', accent: '#B03A2E', four: '#2563A8', six: '#7E3FD8', wicket: '#D7263D' },
+  },
+  {
+    // Retro Sports Broadcast (30-design batch, 2026-12-09): 80s/90s
+    // TV — bold primary blocks (royal blue score, red fact, yellow
+    // bowler) with thick white keylines on a navy body under a
+    // three-stripe rainbow band, chrome italic type. Big raised
+    // type.
+    id: 'retro-broadcast',
+    name: 'Retro Sports Broadcast',
+    shape: 'sharp',
+    layout: 'retrobroadcast',
+    palette: { bg: '#101E3C', panel: '#1D3461', text: '#FFFFFF', muted: '#B9C8E8', accent: '#FFD23F', four: '#3D8BFD', six: '#B76BFF', wicket: '#FF3B30' },
+  },
+  {
+    // Modern Sports Broadcast (30-design batch, 2026-12-09): sleek
+    // charcoal glass panels with coloured underlines and skewed
+    // accent tabs, a team-colour gradient hairline, dynamic
+    // contemporary type. Big raised type.
+    id: 'modern-broadcast',
+    name: 'Modern Sports Broadcast',
+    shape: 'sharp',
+    layout: 'modernbroadcast',
+    palette: { bg: '#0E1116', panel: '#1A2027', text: '#FFFFFF', muted: '#A7B0BC', accent: '#FF4D2E', four: '#2563A8', six: '#7E3FD8', wicket: '#FF3B30' },
+  },
+  {
+    // LED Stadium Display (30-design batch, 2026-12-09): a stadium
+    // LED board — near-black panels textured with a dot matrix,
+    // type glowing in LED green, amber and cyan. Big raised type.
+    id: 'led-stadium',
+    name: 'LED Stadium Display',
+    shape: 'sharp',
+    layout: 'led',
+    palette: { bg: '#05070A', panel: '#0B0F14', text: '#FFFFFF', muted: '#9FB4C0', accent: '#39FF6A', four: '#3D8BFD', six: '#B76BFF', wicket: '#FF3B30' },
+  },
+  {
+    // Arrow (FAISAL's reference photo, 2026-12-09, built EXACTLY like
+    // it): one angular bar with pointed hexagonal end-caps in the
+    // two teams' colours (logo + short code), glossy bevels and gold
+    // pinstripes, a raised "This Over" tab on the top edge with the
+    // over's balls beneath it, and a gold Target tab hanging below
+    // the centre (the rotating fact when there is no chase). Big
+    // raised type.
+    id: 'arrow',
+    name: 'Arrow',
+    shape: 'sharp',
+    layout: 'arrow',
+    palette: { bg: '#0A1420', panel: '#101E30', text: '#FFFFFF', muted: '#A9BCD4', accent: '#E3B341', four: '#2563A8', six: '#7E3FD8', wicket: '#D7263D' },
   },
 ];
 
