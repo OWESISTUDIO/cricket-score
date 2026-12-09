@@ -211,6 +211,53 @@ describe('the three broadcast designs (2026-12-07)', () => {
   });
 });
 
+describe('the five 3D designs (2026-12-09)', () => {
+  it('are registered with their own layouts', async () => {
+    const { designById } = await import('../src/design/themes');
+    expect(designById('3d-depth').layout).toBe('depth3d');
+    expect(designById('3d-depth').name).toBe('3D Depth');
+    expect(designById('glass-stack').layout).toBe('glassstack');
+    expect(designById('glass-stack').name).toBe('Glass Stack');
+    expect(designById('metal-shield').layout).toBe('metalshield');
+    expect(designById('metal-shield').name).toBe('Metal Shield');
+    expect(designById('clay').layout).toBe('clay');
+    expect(designById('clay').name).toBe('Clay');
+    expect(designById('neumorphism').layout).toBe('neumorph');
+    expect(designById('neumorphism').name).toBe('Neumorphism');
+    expect(designById('glassmorphism').layout).toBe('glassmorph');
+    expect(designById('glassmorphism').name).toBe('Glassmorphism');
+    expect(designById('skeuomorphism').layout).toBe('skeuo');
+    expect(designById('skeuomorphism').name).toBe('Skeuomorphism');
+    expect(designById('brutalism').layout).toBe('brutal');
+    expect(designById('brutalism').name).toBe('Brutalism');
+    expect(designById('minimalism').layout).toBe('slim');
+    expect(designById('minimalism').name).toBe('Minimalism');
+    expect(designById('maximalism').layout).toBe('maximal');
+    expect(designById('maximalism').name).toBe('Maximalism');
+    expect(designById('angle-steps').layout).toBe('anglesteps');
+    expect(designById('angle-steps').name).toBe('Angle Steps');
+  });
+
+  it('the model carries each layout through to all three renderers', () => {
+    const st = play([open, ball(4, { boundary: true }), ball(1)]);
+    for (const [id, layout] of [
+      ['3d-depth', 'depth3d'],
+      ['glass-stack', 'glassstack'],
+      ['metal-shield', 'metalshield'],
+      ['clay', 'clay'],
+      ['neumorphism', 'neumorph'],
+      ['glassmorphism', 'glassmorph'],
+      ['skeuomorphism', 'skeuo'],
+      ['brutalism', 'brutal'],
+      ['minimalism', 'slim'],
+      ['maximalism', 'maximal'],
+      ['angle-steps', 'anglesteps'],
+    ] as const) {
+      expect(scoreModel(st, id, ['#1e7a4c', '#2563a8']).layout).toBe(layout);
+    }
+  });
+});
+
 describe('in-bar event, truck milestone and duck (2026-12-07 graphics batch)', () => {
   const setup20: MatchSetup = { ...setup, overs: 20 };
   function play20(events: MatchEvent[]) {

@@ -165,8 +165,41 @@ export async function addBroadcastAd(ad: Omit<BroadcastAd, 'id'>): Promise<void>
   const ext = /\.[a-z\d]{1,8}$/i.exec(ad.name)?.[0] ?? '';
   const file = new File(directory, id + ext);
   new File(ad.uri).copy(file);
-  const created: BroadcastAd = { ...ad, id, uri: file.uri };
+  // A sponsor image's background comes off at import, like a team logo
+  // (FAISAL, 2026-12-09) — the cleaned PNG is stored beside it as
+  // `<id>-clean.png`, so the corner bug never shows as a white box. A video,
+  // a photo-like background, or a platform without a cleaner keeps the file
+  // as picked; the add never fails over it.
+  let uri = file.uri;
+  if (ad.kind === 'image') {
+    try {
+      const { cleanLogoBackground } = await import('../team/logoBgClean');
+      const cleaned = await cleanLogoBackground(uri);
+      if (cleaned !== uri) {
+        if (cleaned.startsWith('file://')) {
+          const cleanFile = new File(directory, `${id}-clean.png`);
+          new File(cleaned).copy(cleanFile);
+          new File(uri).delete();
+          uri = cleanFile.uri;
+        } else {
+          new File(uri).delete();
+          uri = cleaned;
+        }
+      }
+    } catch {
+      // Keep the file as picked.
+    }
+  }
+  const created: BroadcastAd = { ...ad, id, uri };
   state = { ...state, ads: [created, ...state.ads] };
+  emit();
+  persist();
+}
+
+/** Swaps one saved ad's image for another (the logo-background migration). */
+export function updateBroadcastAdUri(id: string, uri: string): void {
+  if (!state.ads.some((a) => a.id === id)) return;
+  state = { ...state, ads: state.ads.map((a) => (a.id === id ? { ...a, uri } : a)) };
   emit();
   persist();
 }

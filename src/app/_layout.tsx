@@ -56,6 +56,15 @@ export default function RootLayout() {
         // Teams load after matches so a first run can import the teams already in them.
         return loadTeams(allMatches());
       })
+      .then(() => {
+        // Saved logos get one background-removal pass (FAISAL, 2026-12-09):
+        // a gallery logo saved before the cleaner existed has its white box
+        // taken off in the background, once — already-cleaned files are
+        // skipped, and a failure never surfaces here.
+        import('@/team/logoBgClean')
+          .then((m) => m.cleanStoredLogos())
+          .catch(() => undefined);
+      })
       .catch((e: unknown) => console.error(e));
     loadTournaments().catch((e: unknown) => console.error(e));
     // The two-role front door (phase 8): which role this phone chose, and a
