@@ -68,6 +68,8 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   private var replaySlow = true
   private var replayFilter: SurfaceFilterRender? = null
   private var replayPlayer: MediaPlayer? = null
+  private var replaySurface: Surface? = null
+  private var replayTempPath: String? = null
 
   fun setRecord(on: Boolean) {
     recordOn = on
@@ -362,7 +364,10 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
       val out = java.io.File(context.cacheDir, "replay-${System.currentTimeMillis()}.mp4").absolutePath
       Highlights.makeMany(parts, out)
       main.post {
-        if (generation == replayGeneration) play(out, generation)
+        if (generation == replayGeneration) {
+          replayTempPath = out
+          play(out, generation)
+        }
         else java.io.File(out).delete()
       }
     } catch (e: Exception) {
@@ -400,32 +405,41 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
           try {
             val player = MediaPlayer()
             replayPlayer = player
-            player.setSurface(Surface(texture))
+            val surface = Surface(texture)
+            replaySurface = surface
+            player.setSurface(surface)
             player.setDataSource(path)
             player.setVolume(0f, 0f)
+            player.setOnPreparedListener { ready ->
+              if (generation != replayGeneration || replayPlayer !== ready) {
+                try { ready.release() } catch (_: Exception) {}
+                return@setOnPreparedListener
+              }
+              try {
+                if (replaySlow) ready.playbackParams = PlaybackParams().setSpeed(0.5f)
+                ready.start()
+                if (!replaySlow && fileAudio.start(path)) applyMic()
+                onReplay(mapOf("state" to "playing", "path" to path))
+              } catch (e: Exception) {
+                endReplay(e.message ?: "Replay video could not be started.")
+              }
+            }
             // At the end the wipe comes back, and the camera returns under it.
             player.setOnCompletionListener {
+              if (generation != replayGeneration || replayPlayer !== it) return@setOnCompletionListener
               val kind = MomentTiming.kindOf(replayLabel, replayHow)
               if (kind != null) runMoment(kind, true) { endReplay() }
               else runStinger(replayLabel, "", replayColour, replayAccent, atCover = { endReplay() })
             }
-            player.setOnErrorListener { _, _, _ ->
-              endReplay()
+            player.setOnErrorListener { _, what, extra ->
+              if (generation == replayGeneration && replayPlayer === player) {
+                endReplay("Replay video could not be played (error $what/$extra).")
+              }
               true
             }
-            player.prepare()
-            if (replaySlow) player.playbackParams = PlaybackParams().setSpeed(0.5f)
-            player.start()
-            // The replay's own recorded sound goes into the stream the same way an ad's does,
-            // except in slow motion: the picture runs at half speed and file audio at full speed
-            // would finish early and out of sync, so slow replays stay silent as before.
-            if (!replaySlow && fileAudio.start(path)) applyMic()
-            // The clip path goes to JS with the event so the camera phone can run
-            // automatic ball-speed detection on the delivery it just replayed.
-            onReplay(mapOf("state" to "playing", "path" to path))
+            player.prepareAsync()
           } catch (e: Exception) {
-            endReplay()
-            onReplay(mapOf("state" to "failed", "message" to (e.message ?: "")))
+            endReplay(e.message ?: "Replay video could not be prepared.")
           }
         }
         }
@@ -439,17 +453,24 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
       filter.setScale(100f, 100f)
       filter.setPosition(0f, 0f)
     } catch (e: Exception) {
-      endReplay()
-      onReplay(mapOf("state" to "failed", "message" to (e.message ?: "")))
+      endReplay(e.message ?: "Replay video could not be started.")
     }
   }
 
-  private fun endReplay() {
+  private fun endReplay(failure: String? = null) {
     try {
       replayPlayer?.release()
     } catch (_: Exception) {
     }
     replayPlayer = null
+    try {
+      replaySurface?.release()
+    } catch (_: Exception) {
+    }
+    replaySurface = null
+    val tempPath = replayTempPath
+    replayTempPath = null
+    if (tempPath != null) main.postDelayed({ java.io.File(tempPath).delete() }, 10_000)
     fileAudio.stop()
     applyMic()
     if (restoreFeedAfterReplay && feedAngle == 2 && feedConnected) feedFilter?.alpha = 1f
@@ -462,7 +483,8 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     }
     replayFilter = null
     replayBusy = false
-    onReplay(mapOf("state" to "ended"))
+    if (failure == null) onReplay(mapOf("state" to "ended"))
+    else onReplay(mapOf("state" to "failed", "message" to failure))
   }
   private var brightnessFilter = BrightnessFilterRender()
   private var brightnessOffset = 0f

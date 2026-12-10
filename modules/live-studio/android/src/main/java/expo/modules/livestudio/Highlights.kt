@@ -65,34 +65,40 @@ object Highlights {
     var audioOut = -1
     val formats = HashMap<Int, MediaFormat>()
     var maxInput = 4 * 1024 * 1024
-    run {
-      val first = MediaExtractor()
-      first.setDataSource(usable[0].first)
-      for (i in 0 until first.trackCount) {
-        val f = first.getTrackFormat(i)
-        val mime = f.getString(MediaFormat.KEY_MIME) ?: continue
-        if (mime.startsWith("video/") && videoOut < 0) {
-          videoOut = muxer.addTrack(f)
-          formats[videoOut] = f
-          muxer.setOrientationHint(integer(f, MediaFormat.KEY_ROTATION))
-        }
-        if (mime.startsWith("audio/") && audioOut < 0) {
-          audioOut = muxer.addTrack(f)
-          formats[audioOut] = f
-        }
-        if (f.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) maxInput = maxOf(maxInput, f.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE))
-      }
-      first.release()
-    }
-    require(videoOut >= 0) { "no video in recording" }
-    muxer.start()
-    val buf = ByteBuffer.allocate(maxInput)
-    val info = MediaCodec.BufferInfo()
-    var outBase = 0L
-    val lastPts = HashMap<Int, Long>()
-    val frameDurationUs = 1_000_000L / integer(formats.getValue(videoOut), MediaFormat.KEY_FRAME_RATE, 30).coerceAtLeast(1)
+    var started = false
+    var released = false
     var wrote = false
     try {
+      run {
+        val first = MediaExtractor()
+        try {
+          first.setDataSource(usable[0].first)
+          for (i in 0 until first.trackCount) {
+            val f = first.getTrackFormat(i)
+            val mime = f.getString(MediaFormat.KEY_MIME) ?: continue
+            if (mime.startsWith("video/") && videoOut < 0) {
+              videoOut = muxer.addTrack(f)
+              formats[videoOut] = f
+              muxer.setOrientationHint(integer(f, MediaFormat.KEY_ROTATION))
+            }
+            if (mime.startsWith("audio/") && audioOut < 0) {
+              audioOut = muxer.addTrack(f)
+              formats[audioOut] = f
+            }
+            if (f.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) maxInput = maxOf(maxInput, f.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE))
+          }
+        } finally {
+          first.release()
+        }
+      }
+      require(videoOut >= 0) { "no video in recording" }
+      val buf = ByteBuffer.allocate(maxInput)
+      val info = MediaCodec.BufferInfo()
+      val frameDurationUs = 1_000_000L / integer(formats.getValue(videoOut), MediaFormat.KEY_FRAME_RATE, 30).coerceAtLeast(1)
+      muxer.start()
+      started = true
+      var outBase = 0L
+      val lastPts = HashMap<Int, Long>()
       for ((input, segments) in usable) {
         val ex = MediaExtractor()
         try {
@@ -176,14 +182,24 @@ object Highlights {
           ex.release()
         }
       }
-    } finally {
-      try {
-        if (wrote) muxer.stop()
-      } catch (_: Exception) {
-      }
+      if (wrote) muxer.stop()
       muxer.release()
+      released = true
+      require(wrote) { "nothing in those moments" }
+      return output
+    } catch (e: Throwable) {
+      if (!released) {
+        try {
+          if (started && wrote) muxer.stop()
+        } catch (_: Exception) {
+        }
+        try {
+          muxer.release()
+        } catch (_: Exception) {
+        }
+      }
+      File(output).delete()
+      throw e
     }
-    require(wrote) { "nothing in those moments" }
-    return output
   }
 }

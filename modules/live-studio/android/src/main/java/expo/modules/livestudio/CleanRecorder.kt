@@ -122,7 +122,11 @@ class CleanRecorder {
     // muxer per piece needs it again, the way the stock controller keeps it across pieces.
     audioFormat?.let { m.setAudioFormat(it) }
     val enc = VideoEncoder(videoData)
+    // Own the resources before preparation, which may allocate a codec and then fail.
+    muxer = m
+    activeEncoder = enc
     if (!enc.prepareVideoEncoder(cfg.width, cfg.height, cfg.fps, cfg.bitrate, cfg.rotation, 2, FormatVideoEncoder.SURFACE, -1, -1)) {
+      teardown()
       startFailure = "this phone could not start a second video encoder"
       return
     }
@@ -141,8 +145,6 @@ class CleanRecorder {
         if (activePath == cleanPath) failPiece(e?.message ?: "clean recording write error")
       }
     }
-    muxer = m
-    activeEncoder = enc
     failed = false
     m.startRecord(cleanPath, listener, tracks)
     enc.start(TimeUtils.getCurrentTimeMicro())

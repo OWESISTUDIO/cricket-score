@@ -92,7 +92,7 @@ export function InningsCard({
                   // after it on the same line — the only way eleven batters fit
                   // the frame at profile scale.
                   <View style={{ flex: 1, paddingRight: 10, flexDirection: 'row', alignItems: 'baseline', gap: 12 }}>
-                    <Text style={[cond, { color: ink, fontWeight: '900', fontSize: 21, letterSpacing: 0.4 }]} numberOfLines={1}>
+                    <Text style={[cond, { flexShrink: 1, minWidth: 0, color: ink, fontWeight: '900', fontSize: 21, letterSpacing: 0.4 }]} numberOfLines={1}>
                       {name(b.player).toUpperCase()}
                       {notOut && b.player === inn.striker ? ' *' : ''}
                     </Text>
@@ -102,11 +102,11 @@ export function InningsCard({
                   </View>
                 ) : (
                   <View style={{ flex: 1, paddingRight: 8 }}>
-                    <Text style={[cond, { color: ink, fontWeight: '900', fontSize: 14.5, letterSpacing: 0.4 }]} numberOfLines={1}>
+                    <Text style={[cond, { color: ink, fontWeight: '900', fontSize: 14.5, letterSpacing: 0.4 }]}>
                       {name(b.player).toUpperCase()}
                       {notOut && b.player === inn.striker ? ' *' : ''}
                     </Text>
-                    <Text style={{ color: ink, opacity: notOut ? 1 : 0.72, fontSize: notOut ? 11.5 : 11, fontWeight: notOut ? '800' : '500', letterSpacing: notOut ? 1.8 : 0 }} numberOfLines={1}>
+                    <Text style={{ color: ink, opacity: notOut ? 1 : 0.72, fontSize: notOut ? 11.5 : 11, fontWeight: notOut ? '800' : '500', letterSpacing: notOut ? 1.8 : 0 }}>
                       {notOut ? 'NOT OUT' : dismissalText(b.out!, name)}
                     </Text>
                   </View>
@@ -137,7 +137,7 @@ export function InningsCard({
                 </View>,
                 ...waiting.map((id, i) => (
                   <View key={id} style={{ backgroundColor: '#E8EDF3', paddingHorizontal: 12, paddingTop: 3.5, paddingBottom: i === waiting.length - 1 ? 8 : 3.5 }}>
-                    <Text style={[cond, { color: PLAIN.ink, opacity: 0.85, fontWeight: '700', fontSize: 13.5, letterSpacing: 0.4 }]} numberOfLines={1}>
+                    <Text style={[cond, { color: PLAIN.ink, opacity: 0.85, fontWeight: '700', fontSize: 13.5, letterSpacing: 0.4 }]}>
                       {name(id).toUpperCase()}
                     </Text>
                   </View>
@@ -205,7 +205,7 @@ export function InningsCard({
                   borderBottomColor: PLAIN.line,
                 }}
               >
-                <Text style={[cond, { flex: 1, paddingRight: 8, color: ink, fontWeight: '800', fontSize: big ? 22 : 14.5, letterSpacing: 0.4 }]} numberOfLines={1}>
+                <Text style={[cond, { flex: 1, minWidth: 0, paddingRight: 8, color: ink, fontWeight: '800', fontSize: big ? 22 : 14.5, letterSpacing: 0.4 }]} numberOfLines={big ? 1 : undefined}>
                   {name(b.player).toUpperCase()}
                 </Text>
                 <Text style={[num, { width: big ? 68 : 32 }]}>{oversText(b.balls, bpo)}</Text>
@@ -231,7 +231,7 @@ function TvPanel({ team, colour, children, big = false }: { team: TeamSetup; col
       <ChromePanel>
         <SilverCap />
         <View style={{ backgroundColor: headBg, paddingLeft: big ? 176 : 94, paddingRight: big ? 24 : 14, paddingVertical: big ? 14 : 10 }}>
-          <Text style={[cond, { color: readableOn(headBg), fontWeight: '900', fontSize: big ? 33 : 20, letterSpacing: 0.3 }]} numberOfLines={1}>
+          <Text style={[cond, { color: readableOn(headBg), fontWeight: '900', fontSize: big ? 33 : 20, letterSpacing: 0.3 }]} numberOfLines={big ? 1 : undefined}>
             {team.name.toUpperCase()}
           </Text>
         </View>

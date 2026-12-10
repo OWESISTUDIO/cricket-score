@@ -285,10 +285,10 @@ export function CameraStudio({ match, remote }: { match: StoredMatch; remote?: R
   const runAutoSpeed = async (clipPath: string) => {
     if (autoSpeedRun.current === clipPath) return;
     autoSpeedRun.current = clipPath;
-    await loadAutoSpeedSetting();
-    if (!isAutoSpeedEnabled()) return;
-    setAutoSpeedMeasuring();
     try {
+      await loadAutoSpeedSetting();
+      if (!isAutoSpeedEnabled()) return;
+      setAutoSpeedMeasuring();
       const raw = await sampleMotion(clipPath, DETECTION_WINDOW_MS, SAMPLE_STEP_MS);
       const samples = parseMotionSamples(raw);
       if (!samples) {
