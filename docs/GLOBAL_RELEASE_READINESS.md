@@ -6,6 +6,39 @@ The owner currently prohibits APK builds. Native compilation, device validation 
 performance measurements remain outstanding. Changes are published to `main` in both
 `OWESISTUDIO/cricket-with-moosa` and `OWESISTUDIO/cricket-score`.
 
+## Owner constraints and zero-budget prototype
+
+- Target selected by owner: **100 simultaneous matches / 10,000 score viewers**.
+- Current backend spend budget: **zero**. No paid service or infrastructure purchase authorized.
+- This is a design/load-test target, not verified capacity. Video stays on the streaming
+  platforms; these viewer numbers refer to score delivery.
+- Prototype candidate: Cloudflare Workers with SQLite Durable Objects and hibernating
+  WebSockets, one match room per object. This has not been implemented or deployed.
+  Official limits checked 2026-12-10: 100,000 DO requests/day, 13,000 GB-s/day,
+  100,000 SQLite rows written/day. Incoming WebSocket messages have a 20:1 billing
+  ratio; outgoing messages are not charged as requests. Exceeding free limits causes
+  operations to fail. Workers limits, storage, duration and abuse traffic also count.
+  Source: https://developers.cloudflare.com/durable-objects/platform/pricing/
+- Illustrative workload, not a quote: 100 matches updating every 10 seconds for four
+  hours produce 144,000 score updates. Writing one row per update alone exceeds the
+  free daily write allowance. Persistence cadence/event strategy must be measured;
+  a free account is not evidence that this target is sustainably free.
+- Required prototype controls: server-bound owner identity, role-scoped expiring write
+  credentials, monotonic revisions, bounded room payloads, admission/rate limits,
+  coalesced updates, latest-state reconnect, authenticated paginated directory and
+  visible quota-exhaustion/offline states. Never expose write credentials in viewer links.
+- Validate locally first, then in a free account owned by the user. No production traffic
+  migration until authenticity, expiry/revocation, offline recovery and quota tests pass.
+
+## Verified hosted source checks
+
+For commit `7ef6449`, both GitHub source-check runs succeeded:
+- https://github.com/OWESISTUDIO/cricket-with-moosa/actions/runs/48593056428
+- https://github.com/OWESISTUDIO/cricket-score/actions/runs/48593080543
+
+Hosted success covers dependency installation, TypeScript, lint and tests, not APK/native
+compilation, video playback, production authentication or load capacity.
+
 ## Confirmed launch blockers
 
 | Area | Repository evidence | Required release evidence |
