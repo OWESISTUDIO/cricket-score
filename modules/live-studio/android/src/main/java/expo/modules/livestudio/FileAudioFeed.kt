@@ -47,10 +47,10 @@ class FileAudioFeed {
   private var leftover: ByteArray? = null
   private var leftoverPos = 0
 
+  @Volatile
   private var decodeThread: Thread? = null
 
-  @Volatile
-  private var stopRequested = false
+  private fun isCurrentWorker(): Boolean = decodeThread === Thread.currentThread()
 
   /** The effect LiveStudioView installs once with camera.setCustomAudioEffect(). */
   val effect = object : CustomAudioEffect() {
@@ -60,7 +60,11 @@ class FileAudioFeed {
       var pos = 0
       synchronized(lock) {
         while (pos < out.size) {
-          val chunk = leftover ?: queue.removeFirstOrNull()?.also { leftover = it; leftoverPos = 0 } ?: break
+          val chunk = leftover ?: queue.removeFirstOrNull()?.also {
+            queuedBytes -= it.size
+            leftover = it
+            leftoverPos = 0
+          } ?: break
           val take = minOf(chunk.size - leftoverPos, out.size - pos)
           chunk.copyInto(out, pos, leftoverPos, leftoverPos + take)
           leftoverPos += take
@@ -152,27 +156,22 @@ class FileAudioFeed {
       }
       return false // no audio track: no sound, as before
     }
-    stopRequested = false
-    isActive = true
     val thread = Thread({ decodeLoop(extractor, audioTrack, mime, afd, onEnded, onFailed) }, "file-audio-feed")
-    decodeThread = thread
+    synchronized(lock) {
+      isActive = true
+      decodeThread = thread
+    }
     thread.start()
     return true
   }
 
   /** Stops any feeding, releases the decoder and hands the mic back. Safe to call repeatedly. */
   fun stop() {
-    stopRequested = true
-    isActive = false
-    val thread = decodeThread
-    decodeThread = null
-    if (thread != null && thread.isAlive) {
-      try {
-        thread.join(1000)
-      } catch (_: InterruptedException) {
-      }
-    }
     synchronized(lock) {
+      // Retire this worker immediately. It releases its own codec in finally;
+      // the UI must not wait for a codec thread to finish during a replay switch.
+      decodeThread = null
+      isActive = false
       queue.clear()
       queuedBytes = 0
       leftover = null
@@ -183,6 +182,8 @@ class FileAudioFeed {
   private fun offer(bytes: ByteArray) {
     if (bytes.isEmpty()) return
     synchronized(lock) {
+      // A retired decoder may finish a buffer after a new file has started.
+      if (!isCurrentWorker()) return
       queue.addLast(bytes)
       queuedBytes += bytes.size
       // The consumer (mic thread) drains in real time; if it ever falls behind, drop the
@@ -196,13 +197,19 @@ class FileAudioFeed {
 
   private fun decodeLoop(extractor: MediaExtractor, audioTrack: Int, mime: String, afd: AssetFileDescriptor?, onEnded: (() -> Unit)?, onFailed: (() -> Unit)?) {
     val decoder: MediaCodec
+    var preparingDecoder: MediaCodec? = null
     try {
       extractor.selectTrack(audioTrack)
       decoder = MediaCodec.createDecoderByType(mime)
+      preparingDecoder = decoder
       decoder.configure(extractor.getTrackFormat(audioTrack), null, null, 0)
       decoder.start()
     } catch (e: Exception) {
       Log.i(TAG, "audio decode failed to start: ${e.message}")
+      try {
+        preparingDecoder?.release()
+      } catch (_: Exception) {
+      }
       try {
         extractor.release()
       } catch (_: Exception) {
@@ -211,11 +218,12 @@ class FileAudioFeed {
         afd?.close()
       } catch (_: Exception) {
       }
-      isActive = false
       // The file has an audio track but this phone could not decode it (a codec
       // it lacks, or the ad's own player holding the only decoder): say so,
       // instead of the feed dying in silence after start() promised sound.
-      if (!stopRequested) {
+      synchronized(lock) {
+        if (!isCurrentWorker()) return
+        isActive = false
         try {
           onFailed?.invoke()
         } catch (_: Exception) {
@@ -224,15 +232,15 @@ class FileAudioFeed {
       return
     }
     val converter = PcmConverter()
-    converter.setFormat(extractor.getTrackFormat(audioTrack))
     var outputEos = false
     // How much sound actually reached the queue: a feed that ends (or dies)
     // having produced nothing is a failure the caller should hear about.
     var offeredBytes = 0L
     try {
+      converter.setFormat(extractor.getTrackFormat(audioTrack))
       val info = MediaCodec.BufferInfo()
       var inputEos = false
-      while (!stopRequested && !outputEos) {
+      while (isCurrentWorker() && !outputEos) {
         if (!inputEos) {
           val inIndex = decoder.dequeueInputBuffer(10_000)
           if (inIndex >= 0) {
@@ -298,12 +306,14 @@ class FileAudioFeed {
     }
     // The clip played out on its own (not stopped, not failed): tell the caller, so a
     // one-shot sound (the horn) can hand the mic back instead of holding silence.
-    if (outputEos && !stopRequested) {
+    synchronized(lock) {
+    if (!isCurrentWorker()) return
+    if (outputEos) {
       try {
         onEnded?.invoke()
       } catch (_: Exception) {
       }
-    } else if (!stopRequested && offeredBytes == 0L) {
+    } else if (offeredBytes == 0L) {
       // The track existed but not one frame of sound came out of it (the decode
       // died on the way, or every sample was unreadable): the caller is told,
       // where before the stream just stayed silent and nobody knew why.
@@ -312,6 +322,7 @@ class FileAudioFeed {
         onFailed?.invoke()
       } catch (_: Exception) {
       }
+    }
     }
   }
 

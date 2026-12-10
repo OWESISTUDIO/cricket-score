@@ -47,6 +47,8 @@ object BallSpeedDetect {
    * Throws on a missing file or a video track that cannot be opened at all.
    */
   fun sampleMotion(path: String, windowMs: Long = 3000, stepMs: Long = 100): String {
+    require(windowMs in 1L..60_000L) { "motion window must be between 1 and 60000 ms" }
+    require(stepMs in 1L..60_000L) { "motion step must be between 1 and 60000 ms" }
     require(File(path).exists()) { "replay clip not found" }
     val frames = decodeFrames(path, windowMs)
     if (frames.isEmpty()) return JSONObject().put("samples", JSONArray()).toString()
