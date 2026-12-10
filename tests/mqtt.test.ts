@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MqttClient } from '../src/live/mqtt';
+import { MAX_MQTT_PACKET_BYTES, MqttClient } from '../src/live/mqtt';
 
 /** A stand-in WebSocket: records what is sent and lets the test play the broker. */
 class FakeSocket {
@@ -59,6 +59,26 @@ afterEach(() => {
 });
 
 describe('live link on a weak signal', () => {
+  it('rejects an oversized advertised packet before buffering its body', () => {
+    const error = vi.fn();
+    const c = new MqttClient({ url: 'wss://x', clientId: 't', onError: error });
+    const socket = FakeSocket.all[0]!;
+    socket.accept();
+    // MQTT remaining length 8 MiB; the header makes the packet exceed our budget.
+    socket.receive(Uint8Array.of(0x30, 0x80, 0x80, 0x80, 0x04));
+    expect(error).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('memory limit') }));
+    expect(socket.closed).toBe(true);
+    c.close();
+  });
+
+  it('rejects an oversized WebSocket frame before merging receive buffers', () => {
+    const c = new MqttClient({ url: 'wss://x', clientId: 't' });
+    const socket = FakeSocket.all[0]!;
+    socket.accept();
+    socket.receive(new Uint8Array(MAX_MQTT_PACKET_BYTES + 1));
+    expect(socket.closed).toBe(true);
+    c.close();
+  });
   it('a link that goes silent is dropped and the latest score goes out on a fresh one', () => {
     const c = new MqttClient({ url: 'wss://x', clientId: 't', keepAliveSeconds: 30 });
     FakeSocket.all[0]?.accept();

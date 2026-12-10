@@ -62,6 +62,22 @@ beforeEach(() => {
 });
 
 describe('backup export/import', () => {
+  it('deduplicates one backup and discards legacy remote-join credentials', async () => {
+    const { matches } = await loadAll();
+    const { importBackup } = await import('../src/store/backup');
+    const result = await importBackup(JSON.stringify({
+      kind: 'cricket-with-moosa-backup', v: 1, exportedAt: 1,
+      matches: [
+        { ...match('m1', 'First'), team: { secret: 'legacy-secret', ownerRole: 'both' } },
+        match('m1', 'Duplicate'),
+      ],
+      tournaments: [],
+    }));
+    expect(result).toMatchObject({ importedMatches: 1, duplicateMatches: 1 });
+    expect(matches.getMatch('m1')?.setup.title).toBe('First');
+    expect(matches.getMatch('m1')?.team).toBeUndefined();
+    expect(disk.get('cwm:match:m1')).not.toContain('legacy-secret');
+  });
   it('exports a versioned file with the matches and tournaments on this phone', async () => {
     seed();
     await loadAll();

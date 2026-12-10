@@ -13,7 +13,12 @@ const dec = new TextDecoder();
 
 function str(s: string): Uint8Array {
   const b = enc.encode(s);
-  return Uint8Array.of(b.length >> 8, b.length & 255, ...b);
+  if (b.length > 65_535) throw new Error('MQTT string exceeds its UTF-8 byte limit');
+  const out = new Uint8Array(b.length + 2);
+  out[0] = b.length >> 8;
+  out[1] = b.length & 255;
+  out.set(b, 2);
+  return out;
 }
 
 function remainingLength(n: number): number[] {
@@ -57,6 +62,8 @@ const CONNECT_TIMEOUT_MS = 10_000;
 const SUBACK_TIMEOUT_MS = 5_000;
 /** MQTT spec maximum for the remaining-length field (256 MB − 1). */
 const MAX_REMAINING_LENGTH = 268_435_455;
+/** Mobile memory budget, deliberately below the MQTT protocol's 256 MB ceiling. */
+export const MAX_MQTT_PACKET_BYTES = 8 * 1024 * 1024;
 /** A queued publish older than this is stale: the scorer publishes fresh snapshots on every
  *  save, so resending it after a reconnect would only put an old score back. */
 const PENDING_STALE_MS = 5 * 60 * 1000;
@@ -123,6 +130,10 @@ export class MqttClient {
       if (this.socket !== socket) return;
       this.lastHeard = Date.now();
       const data = event.data instanceof ArrayBuffer ? new Uint8Array(event.data) : enc.encode(String(event.data));
+      if (this.buffer.length + data.length > MAX_MQTT_PACKET_BYTES) {
+        this.protocolError(socket, 'MQTT receive buffer exceeds the mobile memory limit');
+        return;
+      }
       const merged = new Uint8Array(this.buffer.length + data.length);
       merged.set(this.buffer, 0);
       merged.set(data, this.buffer.length);
@@ -166,6 +177,10 @@ export class MqttClient {
       } while (byte & 128);
       if (malformed || length > MAX_REMAINING_LENGTH) {
         this.protocolError(socket, 'Malformed MQTT remaining length');
+        return;
+      }
+      if (index + length > MAX_MQTT_PACKET_BYTES) {
+        this.protocolError(socket, 'MQTT packet exceeds the mobile memory limit');
         return;
       }
       if (this.buffer.length < index + length) return;

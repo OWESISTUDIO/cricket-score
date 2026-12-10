@@ -83,18 +83,23 @@ export async function importBackup(text: string): Promise<ImportResult> {
     duplicateTournaments: 0,
   };
   const freshMatches: StoredMatch[] = [];
+  const seenMatches = new Set<string>();
   for (const candidate of b.matches) {
     if (!isUsable(candidate)) {
       result.skippedMatches += 1;
       continue;
     }
     const existing = getMatch(candidate.setup.id);
-    if (existing) {
+    if (existing || seenMatches.has(candidate.setup.id)) {
       // Same id, same or different content: never overwrite what is already here.
       result.duplicateMatches += 1;
       continue;
     }
-    freshMatches.push(candidate);
+    seenMatches.add(candidate.setup.id);
+    // Legacy or edited backups can still contain another phone's join state.
+    const restored = { ...candidate } as StoredMatch;
+    delete restored.team;
+    freshMatches.push(restored);
   }
   const freshTournaments: TournamentType[] = [];
   const current = allTournaments();

@@ -34,8 +34,8 @@ from a web/phone join page and watch live matches.
 
 ## Requirements
 
-- Node.js 20+ and npm. (The repo pins no Node version — no `.nvmrc` or
-  `engines` field — so use a current Node 20.)
+- Node.js 24.14.1 (pinned in `.nvmrc`) and npm. The installed Expo SDK 58
+  packages require a newer runtime than Node 20.
 - Android is the supported target. The iOS config in `app.json` now has a
   `bundleIdentifier` and the camera/microphone/photo-library usage
   descriptions (see [iOS](#ios) below), but iOS has not been build-tested and
@@ -69,8 +69,8 @@ Expo/EAS APIs.
 
 - **Android (EAS, recommended):** `npx eas-cli@latest build` (see
   [`AGENTS.md`](AGENTS.md) — run EAS CLI via `npx eas-cli@latest`, not bare
-  `eas`). There is no `eas.json` in the repo yet, so build profiles still
-  need to be set up.
+  `eas`). `eas.json` contains development, preview and production profiles;
+  preview and production currently target APK. Builds are paused at the owner's request.
 - **Web (GitHub Pages):** the production site is served from the
   `/cricket-live` sub-path, so export with the base URL set:
 
@@ -111,7 +111,7 @@ Two things are still open before an iOS build/submit:
 npm run check    # typecheck (tsc --noEmit) + tests (vitest run)
 npm test         # vitest run only
 npm run typecheck
-npm run lint     # expo lint (currently reports errors on a clean tree — see Muse-AI-Handoff.md)
+npm run lint     # expo lint
 ```
 
 Run `npm run check` (and lint) before declaring a task done. CI runs the same
@@ -124,7 +124,8 @@ Run `npm run check` (and lint) before declaring a task done. CI runs the same
   connected camera phone.
 - Live recovery / resuming the same YouTube/Facebook broadcast is platform-
   and session-dependent; it is not guaranteed.
-- Current version: 1.0.21 / Android versionCode 21 (see `app.json`).
+- Current configured version: 1.0.30 / Android versionCode 30 (see `app.json`).
+- Global launch evidence and open blockers: [readiness register](docs/GLOBAL_RELEASE_READINESS.md).
 
 ## License
 
