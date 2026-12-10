@@ -159,6 +159,11 @@ describe('tournament page (item 82)', () => {
     expect(isTournamentPage({ ...page, kind: 'team' })).toBe(false);
     expect(isTournamentPage({ ...page, tables: [{ group: null, rows: [{ name: 'X' }] }] })).toBe(false);
     expect(isTournamentPage({ ...page, liveCodes: 'LIVE01' })).toBe(false);
+    for (const malformed of [
+      { results: [null] }, { fixtures: [{}] }, { liveCodes: [null] }, { liveCodes: ['ABC12+'] },
+      { overs: Infinity }, { code: 'ABC12+' }, { updatedAt: Date.now() + 86_400_000 },
+      { tables: [{ group: null, rows: [{ ...page.tables[0]?.rows[0], won: {} }] }] },
+    ]) expect(isTournamentPage({ ...page, ...malformed })).toBe(false);
   });
 });
 

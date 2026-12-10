@@ -46,6 +46,8 @@ example
 *.key
 relay/creds.json
 relay/cloudflared.exe
+.wrangler/
+.dev.vars*
 
 # native build outputs
 modules/*/android/build/

@@ -2,6 +2,7 @@ import { BROKERS } from './brokers';
 import { MqttClient } from './mqtt';
 import { randomId } from './random';
 import { isTeamPage, type TeamPage } from './teamPage';
+import { fitsPayload, isCode, keepNewest } from './inputLimits';
 
 /**
  * Team search by NAME (item 87) — the viewer types part of a name and gets
@@ -71,18 +72,15 @@ export function watchTeamDirectory(onPages: (pages: TeamPage[]) => void, onConne
         },
         onMessage: (topic, payload) => {
           const code = topic.split('/').pop() ?? '';
+          if (!isCode(code) || topic !== `cricketwithmoosa/v1/team/${code}` || !fitsPayload(payload, 60_000)) return;
           if (!payload) {
             if (pages.delete(code)) emit();
             return;
           }
           try {
             const parsed: unknown = JSON.parse(payload);
-            if (!isTeamPage(parsed)) return;
-            const old = pages.get(parsed.code);
-            if (!old || parsed.updatedAt >= old.updatedAt) {
-              pages.set(parsed.code, parsed);
-              emit();
-            }
+            if (!isTeamPage(parsed) || parsed.code !== code) return;
+            if (keepNewest(pages, code, parsed, MAX_TEAMS)) emit();
           } catch {
             // Anything malformed on a public broker is ignored.
           }

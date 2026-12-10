@@ -263,7 +263,8 @@ export class PollVoteListener {
         new MqttClient({
           url,
           clientId: randomId('cwm-p'),
-          onMessage: (_topic, payload) => {
+          onMessage: (receivedTopic, payload) => {
+            if (receivedTopic !== topic || payload.length > 2048) return;
             try {
               const parsed: unknown = JSON.parse(payload);
               if (isPollVote(parsed, code)) onVote(parsed);

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { replay } from '../src/engine/replay';
 import { roundRobin, type Tournament } from '../src/engine/tournament';
 import { DEFAULT_RULES, type MatchEvent, type MatchSetup } from '../src/engine/types';
@@ -43,6 +43,8 @@ function cup(): { t: Tournament; states: Map<string, ReturnType<typeof inProgres
 const NOW = 1_800_000_000_000;
 
 describe('tournament page staleness', () => {
+  beforeEach(() => { vi.spyOn(Date, 'now').mockReturnValue(NOW); });
+  afterEach(() => { vi.restoreAllMocks(); });
   it('the builder stamps the live code with the scoring time it is given', () => {
     const { t, states } = cup();
     const stamp = NOW - 5 * 60_000;

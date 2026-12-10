@@ -4,6 +4,7 @@ import { BROKERS } from './brokers';
 import { MqttClient } from './mqtt';
 import { randomId } from './random';
 import { isScoringFresh } from './staleness';
+import { fitsPayload, isCode, isCount, isRecord, isStamp, isText, isTextList, keepNewest } from './inputLimits';
 
 /**
  * Published tournament pages (item 82) — the same publication model as the
@@ -195,34 +196,33 @@ export function pageLiveCodes(page: TournamentPage, now: number): string[] {
 }
 
 export function isTournamentPage(x: unknown): x is TournamentPage {
-  if (!x || typeof x !== 'object') return false;
+  if (!isRecord(x)) return false;
   const p = x as Partial<TournamentPage>;
   return (
     p.v === 1 &&
     p.kind === 'tournament' &&
-    typeof p.code === 'string' &&
-    typeof p.name === 'string' &&
-    typeof p.overs === 'number' &&
-    typeof p.format === 'string' &&
+    isCode(p.code) && isText(p.name) &&
+    isCount(p.overs) && p.overs >= 1 && p.overs <= 200 &&
+    isText(p.format, 40) &&
     typeof p.series === 'boolean' &&
-    Array.isArray(p.teams) &&
-    p.teams.every((tm) => !!tm && typeof tm.name === 'string' && typeof tm.short === 'string') &&
-    Array.isArray(p.tables) &&
+    Array.isArray(p.teams) && p.teams.length <= 100 &&
+    p.teams.every((tm) => isRecord(tm) && isText(tm.name) && isText(tm.short, 12)) &&
+    Array.isArray(p.tables) && p.tables.length <= 100 &&
     p.tables.every(
       (tb) =>
-        !!tb &&
-        (tb.group === null || typeof tb.group === 'string') &&
-        Array.isArray(tb.rows) &&
-        tb.rows.every((r) => !!r && typeof r.name === 'string' && typeof r.played === 'number' && typeof r.points === 'number' && typeof r.nrr === 'number'),
+        isRecord(tb) &&
+        (tb.group === null || isText(tb.group)) &&
+        Array.isArray(tb.rows) && tb.rows.length <= 100 &&
+        tb.rows.every((r) => isRecord(r) && isText(r.name) &&
+          ['played', 'won', 'lost', 'tied', 'noResult', 'points'].every((key) => isCount(r[key])) &&
+          typeof r.nrr === 'number' && Number.isFinite(r.nrr)),
     ) &&
-    Array.isArray(p.results) &&
-    Array.isArray(p.fixtures) &&
-    Array.isArray(p.liveCodes) &&
+    isTextList(p.results, 1000) && isTextList(p.fixtures, 1000) &&
+    Array.isArray(p.liveCodes) && p.liveCodes.length <= 100 && p.liveCodes.every(isCode) &&
     (p.liveScoring === undefined ||
-      (!!p.liveScoring &&
-        typeof p.liveScoring === 'object' &&
-        Object.values(p.liveScoring).every((v) => typeof v === 'number' && Number.isFinite(v)))) &&
-    typeof p.updatedAt === 'number'
+      (isRecord(p.liveScoring) && Object.keys(p.liveScoring).length <= 100 &&
+        Object.entries(p.liveScoring).every(([code, stamp]) => isCode(code) && isStamp(stamp)))) &&
+    isStamp(p.updatedAt)
   );
 }
 
@@ -263,10 +263,11 @@ export function watchTournamentPage(code: string, onPage: (p: TournamentPage) =>
           else up.delete(i);
           onConnected?.(up.size > 0);
         },
-        onMessage: (_topic, payload) => {
+        onMessage: (topic, payload) => {
+          if (topic !== tournamentTopic(code) || !fitsPayload(payload, MAX_PAGE_BYTES)) return;
           try {
             const parsed: unknown = JSON.parse(payload);
-            if (isTournamentPage(parsed) && parsed.updatedAt >= newest) {
+            if (isTournamentPage(parsed) && tournamentTopic(parsed.code) === topic && parsed.updatedAt > newest) {
               newest = parsed.updatedAt;
               onPage(parsed);
             }
@@ -305,18 +306,15 @@ export function watchTournamentDirectory(onPages: (pages: TournamentPage[]) => v
         },
         onMessage: (topic, payload) => {
           const code = topic.split('/').pop() ?? '';
+          if (!isCode(code) || topic !== tournamentTopic(code) || !fitsPayload(payload, MAX_PAGE_BYTES)) return;
           if (!payload) {
             if (pages.delete(code)) emit();
             return;
           }
           try {
             const parsed: unknown = JSON.parse(payload);
-            if (!isTournamentPage(parsed)) return;
-            const old = pages.get(parsed.code);
-            if (!old || parsed.updatedAt >= old.updatedAt) {
-              pages.set(parsed.code, parsed);
-              emit();
-            }
+            if (!isTournamentPage(parsed) || parsed.code !== code) return;
+            if (keepNewest(pages, code, parsed, 60)) emit();
           } catch {
             // Anything malformed on a public broker is ignored.
           }

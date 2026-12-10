@@ -6,6 +6,7 @@ import type { Tournament } from '@/engine/tournament';
 import { BROKERS } from './brokers';
 import { MqttClient } from './mqtt';
 import { randomId } from './random';
+import { fitsPayload, isCode, isCount, isRecord, isStamp, isText, isTextList } from './inputLimits';
 
 /**
  * Published team pages (phase 8) — ONE publication model with the match
@@ -172,26 +173,27 @@ export function teamPageData(
 }
 
 export function isTeamPage(x: unknown): x is TeamPage {
-  if (!x || typeof x !== 'object') return false;
+  if (!isRecord(x)) return false;
   const p = x as Partial<TeamPage>;
   return (
     p.v === 1 &&
     p.kind === 'team' &&
-    typeof p.code === 'string' &&
-    typeof p.name === 'string' &&
-    typeof p.colour === 'string' &&
-    !!p.record &&
-    typeof p.record.played === 'number' &&
-    Array.isArray(p.squad) &&
-    Array.isArray(p.players) &&
-    Array.isArray(p.results) &&
-    Array.isArray(p.fixtures) &&
+    isCode(p.code) && isText(p.name) && isText(p.colour, 64) &&
+    isRecord(p.record) && ['played', 'won', 'lost', 'tied', 'noResult'].every((key) => isCount((p.record as unknown as Record<string, unknown>)[key])) &&
+    (p.topScorer === undefined || (isRecord(p.topScorer) && isText(p.topScorer.name) && isCount(p.topScorer.runs))) &&
+    (p.topBowler === undefined || (isRecord(p.topBowler) && isText(p.topBowler.name) && isCount(p.topBowler.wickets))) &&
+    isTextList(p.squad, 100, 200) &&
+    Array.isArray(p.players) && p.players.length <= 100 && p.players.every((player) =>
+      isRecord(player) && isText(player.name) && isCount(player.matches) && isCount(player.runs) && isCount(player.wickets) &&
+      isText(player.highest, 64) && (player.bestBowling === null || isText(player.bestBowling, 64)) && isText(player.form, 500) &&
+      (player.fours === undefined || isCount(player.fours)) && (player.sixes === undefined || isCount(player.sixes))) &&
+    isTextList(p.results, 200) && isTextList(p.fixtures, 200) &&
     (p.nextFixture === undefined ||
       (!!p.nextFixture &&
         typeof p.nextFixture.text === 'string' &&
         p.nextFixture.text.length <= 160 &&
         (p.nextFixture.when === undefined || (typeof p.nextFixture.when === 'string' && p.nextFixture.when.length <= 80)))) &&
-    typeof p.updatedAt === 'number'
+    isStamp(p.updatedAt)
   );
 }
 
@@ -224,10 +226,11 @@ export function watchTeamPageTopic(topic: string, onPage: (p: TeamPage) => void,
           else up.delete(i);
           onConnected?.(up.size > 0);
         },
-        onMessage: (_topic, payload) => {
+        onMessage: (receivedTopic, payload) => {
+          if (receivedTopic !== topic || !fitsPayload(payload, MAX_PAGE_BYTES)) return;
           try {
             const parsed: unknown = JSON.parse(payload);
-            if (isTeamPage(parsed) && parsed.updatedAt >= newest) {
+            if (isTeamPage(parsed) && (topic === teamTopic(parsed.code) || topic === teamNameTopic(parsed.name)) && parsed.updatedAt > newest) {
               newest = parsed.updatedAt;
               onPage(parsed);
             }

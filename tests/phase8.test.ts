@@ -192,5 +192,11 @@ describe('team page (phase 8)', () => {
     expect(isTeamPage({ ...page, record: undefined })).toBe(false);
     expect(isTeamPage({ ...page, players: 'many' })).toBe(false);
     expect(isTeamPage({ ...page, updatedAt: 'now' })).toBe(false);
+    for (const malformed of [
+      { players: [null] }, { squad: [{}] }, { results: [null] }, { fixtures: [{}] },
+      { topScorer: { name: {}, runs: 1 } }, { record: { ...page.record, won: 'many' } },
+      { players: [{ ...page.players[0], form: {} }] }, { code: 'ABC12+' },
+      { updatedAt: Date.now() + 86_400_000 },
+    ]) expect(isTeamPage({ ...page, ...malformed })).toBe(false);
   });
 });

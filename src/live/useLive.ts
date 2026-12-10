@@ -24,6 +24,7 @@ export function useLive(code: string | undefined): LiveView {
   if (prevCode !== code) {
     setPrevCode(code);
     setSnapshot(null);
+    setConnected(false);
   }
 
   useEffect(() => {

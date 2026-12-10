@@ -13,7 +13,8 @@ performance measurements remain outstanding. Changes are published to `main` in 
 - This is a design/load-test target, not verified capacity. Video stays on the streaming
   platforms; these viewer numbers refer to score delivery.
 - Prototype candidate: Cloudflare Workers with SQLite Durable Objects and hibernating
-  WebSockets, one match room per object. This has not been implemented or deployed.
+  WebSockets, one match room per object. An invite-only source prototype now exists in
+  `backend/live-relay`; it is not deployed or integrated into app transport.
   Official limits checked 2026-12-10: 100,000 DO requests/day, 13,000 GB-s/day,
   100,000 SQLite rows written/day. Incoming WebSocket messages have a 20:1 billing
   ratio; outgoing messages are not charged as requests. Exceeding free limits causes
@@ -50,7 +51,7 @@ compilation, video playback, production authentication or load capacity.
 | Platform coverage | Native streaming implementation is Android; README documents unverified iOS setup. | Declare supported platforms/features explicitly; verify iOS implementation and credentials before claiming iOS parity. |
 | Provider approval | `src/accounts/config.ts` documents Google/Meta testing mode. Console state has not been independently inspected. | Actual production OAuth approval, configured redirect URIs/client IDs, quota and revocation/expiry tests. |
 | Operational visibility | Route error boundary exists, but no production crash/ANR reporting integration was found in this source review. | Privacy-reviewed crash/ANR reporting, release health dashboard, alert ownership and incident/rollback runbook. |
-| CI/release reproducibility | Missing source-check workflow restored in this checkpoint, with pinned Node/actions. Hosted run not yet verified. Some README version/build statements are stale. | Successful hosted checks, branch protection, signing ownership and recovery, documented release/rollback process. |
+| CI/release reproducibility | Source-check workflow restored with pinned Node/actions; both repositories passed the linked hosted runs. | Branch protection, signing ownership and recovery, documented release/rollback process; successful checks on each release commit. |
 
 ## Product acceptance inventory
 
@@ -85,6 +86,27 @@ All rows below require end-to-end evidence; a route or a passing unit test alone
   avoiding a large JavaScript argument spread.
 - Backup import counts duplicate match IDs in the same file correctly and discards legacy or
   injected remote-join credentials before storing restored matches.
+
+## Additional live-data audit (2026-12-10)
+
+- Local validation: **76 test files / 794 tests passed**, TypeScript, lint and diff checks
+  passed. No APK/native build or device test was run.
+- Public match snapshots now enforce exact subscribed topics and the 200 KB input budget
+  before JSON parsing; directory cards require matching code/topic and an 8 KB budget.
+- Match directory storage is capped at 500 cards and stale entries are removed. Team and
+  tournament directories now actually cap retained maps at 120 and 60, respectively;
+  their previous rendered slices did not limit memory. Duplicate broker copies are ignored.
+- Team/tournament readers validate nested players, standings, fixtures, results, counts,
+  codes and timestamps before UI rendering. Incoming page payloads are capped at 60 KB.
+- Watch links use URL parsing and reject userinfo, unexpected ports, backslashes and
+  control/whitespace ambiguity. Switching live codes resets stale connection state.
+- Invite-only relay source and contract tests cover room-specific write tokens, atomic
+  revisions, unauthorized/replayed writes, bounded input, rate limits, revocation and expiry.
+  This is **not an active app security fix**: owner onboarding, app/web migration, browser
+  origins, provider-runtime tests, quota admission and deployment remain incomplete.
+- Public MQTT publications (including team/tournament pages and directory deletions)
+  remain unsigned. Client input validation prevents specific malformed-input failures;
+  it cannot establish ownership or prevent a valid-looking forged score.
 
 ## Required measurement plan
 

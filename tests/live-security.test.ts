@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { CLOCK_SKEW_MS, isCard, isSnapshot, watchDirectory, watchLive, type LiveSnapshot, type PublicCard } from '../src/live/sync';
+import { CLOCK_SKEW_MS, MAX_DIRECTORY_CARDS, isCard, isSnapshot, watchDirectory, watchLive, type LiveSnapshot, type PublicCard } from '../src/live/sync';
 
 /**
  * Issues #2 and #4: a far-future timestamp must not win "newest wins" forever, and public
@@ -80,6 +80,10 @@ describe('isCard — public directory cards', () => {
       ['https://youtu.be.evil.com/abc', ''],
       ['ftp://youtu.be/abc', ''],
       ['not-a-url', ''],
+      ['https://evil.com\\@youtube.com/watch', ''],
+      ['https://user:password@youtube.com/watch', ''],
+      ['https://youtube.com:8443/watch', ''],
+      ['https://you\ntube.com/watch', ''],
     ];
     for (const watch of bad) expect(isCard(card({ watch }))).toBe(false);
   });
@@ -201,6 +205,28 @@ describe('watchDirectory — end to end over a fake broker', () => {
     expect(seen).toEqual([]);
   });
 
+  it('rejects mismatched topics, oversized cards and code impersonation', () => {
+    const { seen, socket } = connect();
+    socket.deliver('other/public/ABC123', JSON.stringify(card()));
+    socket.deliver('cricketwithmoosa/v1/public/XYZ123', JSON.stringify(card()));
+    socket.deliver('cricketwithmoosa/v1/public/ABC123', JSON.stringify({ ...card(), padding: 'x'.repeat(8192) }));
+    expect(seen).toEqual([]);
+    socket.deliver('cricketwithmoosa/v1/public/ABC123', JSON.stringify(card()));
+    expect(seen.at(-1)?.[0]?.code).toBe('ABC123');
+  });
+
+  it('bounds directory memory and keeps newer cards when flooded', () => {
+    const { seen, socket } = connect();
+    const t = now();
+    for (let i = 0; i < MAX_DIRECTORY_CARDS + 10; i++) {
+      const code = String(i).padStart(6, '0');
+      socket.deliver(`cricketwithmoosa/v1/public/${code}`, JSON.stringify(card({ code, updatedAt: t + i })));
+    }
+    expect(seen.at(-1)).toHaveLength(MAX_DIRECTORY_CARDS);
+    expect(seen.at(-1)?.some((c) => c.code === '000000')).toBe(false);
+    expect(seen.at(-1)?.[0]?.code).toBe(String(MAX_DIRECTORY_CARDS + 9).padStart(6, '0'));
+  });
+
   it('never lists a card with a phishing watch link', () => {
     const { seen, socket } = connect();
     socket.deliver('cricketwithmoosa/v1/public/ABC123', JSON.stringify(card({ watch: ['https://evil.com/live', ''] })));
@@ -279,6 +305,23 @@ describe('watchLive — newest-wins still works, far-future snapshots blocked', 
     socket.deliver(topic, JSON.stringify(snapshot({ updatedAt: t + 1000 })));
     expect(seen).toHaveLength(2);
     expect(seen.at(-1)?.updatedAt).toBe(t + 1000);
+  });
+
+  it('rejects cross-topic and oversized snapshots without poisoning the next update', () => {
+    const { seen, socket } = connect();
+    socket.deliver('cricketwithmoosa/v1/XYZ123/state', JSON.stringify(snapshot()));
+    socket.deliver('cricketwithmoosa/v1/ABC123/state', JSON.stringify({ ...snapshot(), padding: 'x'.repeat(200_000) }));
+    expect(seen).toEqual([]);
+    socket.deliver('cricketwithmoosa/v1/ABC123/state', JSON.stringify(snapshot()));
+    expect(seen).toHaveLength(1);
+  });
+
+  it('does not connect using a wildcard as a match code', () => {
+    const status = vi.fn();
+    const stop = watchLive('ABC12+', vi.fn(), status);
+    expect(FakeSocket.all).toHaveLength(0);
+    expect(status).toHaveBeenCalledWith(false);
+    stop();
   });
 
   it('ignores a far-future snapshot and keeps accepting real updates after it', () => {

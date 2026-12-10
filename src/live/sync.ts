@@ -4,6 +4,7 @@ import { MqttClient } from './mqtt';
 import { isCardLive } from './staleness';
 import { randomId, randomInt } from './random';
 import { sanitizeSetupLogos } from '@/team/teamLogo';
+import { fitsPayload, keepNewest } from './inputLimits';
 
 export { randomId } from './random';
 
@@ -125,6 +126,9 @@ const PUBLIC_ALL = 'cricketwithmoosa/v1/public/+';
  * while leaving room for a long match's full event list.
  */
 const MAX_SNAPSHOT_BYTES = 200_000;
+export const MAX_DIRECTORY_CARDS = 500;
+const MAX_CARD_BYTES = 8_192;
+
 /** How often an open directory re-checks card staleness (see watchDirectory). */
 const DIRECTORY_TICK_MS = 60 * 1000;
 
@@ -159,14 +163,12 @@ const WATCH_HOSTS = ['youtube.com', 'youtu.be', 'facebook.com', 'fb.watch'] as c
  */
 function isAllowedWatchUrl(link: string): boolean {
   if (link === '') return true;
-  const match = /^https:\/\/([^/?#]+)(?:[/?#]|$)/i.exec(link);
-  if (!match) return false;
-  let host = (match[1] ?? '').toLowerCase();
-  const at = host.lastIndexOf('@');
-  if (at >= 0) host = host.slice(at + 1);
-  const colon = host.indexOf(':');
-  if (colon >= 0) host = host.slice(0, colon);
-  return WATCH_HOSTS.some((base) => host === base || host.endsWith(`.${base}`));
+  if (link.length > 2048 || /[\\\s\u0000-\u001f\u007f]/.test(link)) return false;
+  try {
+    const url = new URL(link);
+    if (url.protocol !== 'https:' || url.username || url.password || (url.port && url.port !== '443')) return false;
+    return WATCH_HOSTS.some((base) => url.hostname === base || url.hostname.endsWith(`.${base}`));
+  } catch { return false; }
 }
 
 /** A watch pair is two links (YouTube, Facebook), each either empty or an allowed URL. */
@@ -228,9 +230,12 @@ export function isCard(value: unknown): value is PublicCard {
 export function watchDirectory(onCards: (cards: PublicCard[]) => void, onConnected?: (connected: boolean) => void): () => void {
   const cards = new Map<string, PublicCard>();
   const up = new Set<number>();
+  let active = true;
   let lastSignature: string | null = null;
   const emit = () => {
-    const list = [...cards.values()].filter((c) => isCardLive(c, Date.now())).sort((a, b) => b.updatedAt - a.updatedAt);
+    if (!active) return;
+    for (const [code, card] of cards) if (!isCardLive(card, Date.now())) cards.delete(code);
+    const list = [...cards.values()].sort((a, b) => b.updatedAt - a.updatedAt);
     // The timer below re-runs this every minute; only a real change in what
     // is listed (a card arriving, updated, removed, or aged out) is emitted.
     const signature = list.map((c) => `${c.code}:${String(c.updatedAt)}:${String(c.lastScoringAt ?? 0)}`).join('|');
@@ -244,23 +249,30 @@ export function watchDirectory(onCards: (cards: PublicCard[]) => void, onConnect
         url,
         clientId: randomId('cwm-d'),
         onStatus: (connected) => {
+          if (!active) return;
           if (connected) up.add(i);
           else up.delete(i);
           onConnected?.(up.size > 0);
         },
         onMessage: (topic, payload) => {
+          if (!active) return;
           const code = topic.split('/').pop() ?? '';
+          if (!LIVE_CODE_PATTERN.test(code) || topic !== publicTopic(code) || !fitsPayload(payload, MAX_CARD_BYTES)) return;
           if (!payload) {
             if (cards.delete(code)) emit();
             return;
           }
           try {
             const parsed: unknown = JSON.parse(payload);
-            if (!isCard(parsed)) return;
+            if (!isCard(parsed) || parsed.code.toUpperCase() !== code) return;
             const old = cards.get(code);
             if (!old || parsed.updatedAt > old.updatedAt) {
-              cards.set(code, parsed);
-              emit();
+              if (!isCardLive(parsed, Date.now())) {
+                cards.delete(code);
+                emit();
+                return;
+              }
+              if (keepNewest(cards, code, parsed, MAX_DIRECTORY_CARDS)) emit();
             }
           } catch {
             // Anything malformed on a public broker is ignored.
@@ -271,6 +283,7 @@ export function watchDirectory(onCards: (cards: PublicCard[]) => void, onConnect
   for (const c of clients) c.subscribe(PUBLIC_ALL);
   const tick = setInterval(emit, DIRECTORY_TICK_MS);
   return () => {
+    active = false;
     clearInterval(tick);
     for (const c of clients) c.close();
   };
@@ -513,6 +526,11 @@ export function watchLive(
   onSnapshot: (s: LiveSnapshot) => void,
   onConnected: (connected: boolean) => void,
 ): () => void {
+  if (!LIVE_CODE_PATTERN.test(code.toUpperCase())) {
+    onConnected(false);
+    return () => {};
+  }
+  let active = true;
   let newest = 0;
   const up = new Set<number>();
   const clients = BROKERS.map(
@@ -521,11 +539,13 @@ export function watchLive(
         url,
         clientId: randomId('cwm-v'),
         onStatus: (connected) => {
+          if (!active) return;
           if (connected) up.add(i);
           else up.delete(i);
           onConnected(up.size > 0);
         },
-        onMessage: (_topic, payload) => {
+        onMessage: (topic, payload) => {
+          if (!active || topic !== topicFor(code) || !fitsPayload(payload, MAX_SNAPSHOT_BYTES)) return;
           try {
             const parsed: unknown = JSON.parse(payload);
             if (isSnapshot(parsed) && parsed.updatedAt > newest) {
@@ -544,6 +564,7 @@ export function watchLive(
   );
   for (const c of clients) c.subscribe(topicFor(code));
   return () => {
+    active = false;
     for (const c of clients) c.close();
   };
 }
