@@ -100,6 +100,7 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   private var tapFilter: CleanTapFilter? = null
 
   private fun startRecording() {
+    if (released) return
     if (!recordOn || camera.isRecording || !camera.isOnPreview) return
     // After a piece closed while not live, the library had shut the encoders: prepare them again.
     if (!camera.isStreaming && !prepare()) {
@@ -169,6 +170,7 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   private var previousPiece: Triple<String, Long, Long>? = null
 
   private fun restartRecording(triesLeft: Int) {
+    if (released || (!recordOnly && !wantLive)) return
     if (camera.isRecording) return
     startRecording()
     if (!camera.isRecording && triesLeft > 0) main.postDelayed({ restartRecording(triesLeft - 1) }, 200)
@@ -418,7 +420,13 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
               try {
                 if (replaySlow) ready.playbackParams = PlaybackParams().setSpeed(0.5f)
                 ready.start()
-                if (!replaySlow && fileAudio.start(path)) applyMic()
+                if (!replaySlow && fileAudio.start(path, onEnded = {
+                  main.post { if (!released && replayPlayer === ready) applyMic() }
+                }, onFailed = {
+                  main.post {
+                    if (!released && replayPlayer === ready) applyMic()
+                  }
+                })) applyMic()
                 onReplay(mapOf("state" to "playing", "path" to path))
               } catch (e: Exception) {
                 endReplay(e.message ?: "Replay video could not be started.")
@@ -751,7 +759,8 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
                 if (current === adVideoPlayer) fitAdVideo(width, height)
               }
               player.setOnPreparedListener {
-                if (player === adVideoPlayer) {
+                if (!released && player === adVideoPlayer) {
+                  try {
                   fitAdVideo(player.videoWidth, player.videoHeight)
                   player.start()
                   // The ad's own sound goes into the stream (not the phone speaker, which stays
@@ -760,7 +769,9 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
                   // the feed says so (onFailed), the mic is handed back, and the scorer is told
                   // the ad is running without its sound — before this, that failure was
                   // invisible and the stream just never got the sound (FAISAL, 2026-12-08).
-                  val audioStarted = fileAudio.start(path, onFailed = {
+                  val audioStarted = fileAudio.start(path, onEnded = {
+                    main.post { if (!released && player === adVideoPlayer) applyMic() }
+                  }, onFailed = {
                     main.post {
                       if (player === adVideoPlayer) {
                         fileAudio.stop()
@@ -771,6 +782,10 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
                   })
                   if (audioStarted) applyMic()
                   onAdVideo(mapOf("state" to "playing"))
+                  } catch (e: Exception) {
+                    endAdVideo(notify = false)
+                    onAdVideo(mapOf("state" to "failed", "message" to (e.message ?: "Could not start video ad")))
+                  }
                 }
               }
               player.setOnCompletionListener {
@@ -982,6 +997,7 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   private var stingerAnim: ValueAnimator? = null
   private var surfaceReady = false
   private var prepared = false
+  private var released = false
 
   init {
     // The studio screen never dims or locks by itself while it is open.
@@ -1135,6 +1151,7 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
 
   private fun emit(state: String, index: Int, message: String?) {
     main.post {
+      if (released) return@post
       if (wantLive) {
         when (state) {
           "live" -> {
@@ -1166,6 +1183,7 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   }
 
   fun setStreaming(on: Boolean) {
+    if (released) return
     if (on == wantLive) return
     wantLive = on
     main.removeCallbacks(endConnectionBreak)
@@ -1376,12 +1394,36 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   }
 
   fun setOverlayImage(uri: String?) {
-    overlayBitmap = try {
+    loadImage("overlay", {
       if (uri.isNullOrBlank()) null else android.graphics.BitmapFactory.decodeFile(uri.removePrefix("file://"))
-    } catch (_: Exception) {
-      null
+    }) { overlayBitmap = it }
+  }
+
+  private val imageThread = android.os.HandlerThread("studio-images").apply { start() }
+  private val imageWorker = Handler(imageThread.looper)
+  private val imageJobs = HashMap<String, Runnable>()
+  private val imageVersions = HashMap<String, Int>()
+
+  /** Coalesce each image slot so slow storage cannot queue every score update. */
+  private fun loadImage(key: String, decode: () -> android.graphics.Bitmap?, apply: (android.graphics.Bitmap?) -> Unit) {
+    if (released) return
+    val version = (imageVersions[key] ?: 0) + 1
+    imageVersions[key] = version
+    imageJobs.remove(key)?.let { imageWorker.removeCallbacks(it) }
+    val job = Runnable {
+      val bitmap = try { decode() } catch (_: Exception) { null }
+      main.post {
+        if (released || imageVersions[key] != version) {
+          bitmap?.recycle()
+        } else {
+          imageJobs.remove(key)
+          apply(bitmap)
+          repaint()
+        }
+      }
     }
-    repaint()
+    imageJobs[key] = job
+    imageWorker.post(job)
   }
 
   /** Graphic show/hide whooshes on or off (the host's Broadcast Controls choice). */
@@ -1414,12 +1456,11 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   private fun playStreamClip(asset: String) {
     if (fileAudio.isActive) return
     val started = try {
-      fileAudio.startAsset(context.assets, asset) {
+      fileAudio.startAsset(context.assets, asset, onEnded = {
         main.post {
-          fileAudio.stop()
-          applyMic()
+          if (!released) applyMic()
         }
-      }
+      }, onFailed = { main.post { if (!released) applyMic() } })
     } catch (e: Exception) {
       false
     }
@@ -1445,11 +1486,11 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     val opponent = model?.optString("opponentLogo")?.takeIf { it.isNotBlank() && it != "null" }
     if (team != teamLogoValue) {
       teamLogoValue = team
-      teamLogoBitmap = decodeTeamLogo(team)
+      loadImage("team", { decodeTeamLogo(team) }) { teamLogoBitmap = it }
     }
     if (opponent != opponentLogoValue) {
       opponentLogoValue = opponent
-      opponentLogoBitmap = decodeTeamLogo(opponent)
+      loadImage("opponent", { decodeTeamLogo(opponent) }) { opponentLogoBitmap = it }
     }
   }
 
@@ -1493,13 +1534,10 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
       null
     }
     bugCorner = if (parsed?.optString("corner") == "tl") "tl" else "tr"
-    bugBitmap = try {
-      val uri = parsed?.optString("uri")?.takeIf { it.isNotBlank() }
+    val uri = parsed?.optString("uri")?.takeIf { it.isNotBlank() }
+    loadImage("sponsor", {
       if (uri == null) null else android.graphics.BitmapFactory.decodeFile(uri.removePrefix("file://"))
-    } catch (_: Exception) {
-      null
-    }
-    repaint()
+    }) { bugBitmap = it }
   }
 
   private fun runStinger(label: String, sub: String, colour: String, accent: String, atCover: () -> Unit, atEnd: () -> Unit = {}) {
@@ -1629,6 +1667,17 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   // ---- camera / stream lifecycle ---------------------------------------------------------------
 
   private fun prepare(): Boolean {
+    if (released) return false
+    return try {
+      prepareInternal()
+    } catch (e: Exception) {
+      prepared = false
+      emit("failed", 0, "Camera preparation failed: ${e.message}")
+      false
+    }
+  }
+
+  private fun prepareInternal(): Boolean {
     if (prepared) return true
     val rotation = CameraHelper.getCameraOrientation(context)
     val upright = rotation == 90 || rotation == 270
@@ -1664,11 +1713,13 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   }
 
   /** One rung of prepare()'s ladder: the encoder at this size and frame rate, or false. */
-  private fun prepareVideo(hd: Boolean, rate: Int, rotation: Int): Boolean =
+  private fun prepareVideo(hd: Boolean, rate: Int, rotation: Int): Boolean = try {
     if (hd) camera.prepareVideo(1920, 1080, rate, 4_500_000, rotation)
     else camera.prepareVideo(1280, 720, rate, 2_500_000, rotation)
+  } catch (_: Exception) { false }
 
   private fun startPreview() {
+    if (released) return
     if (!surfaceReady || camera.isOnPreview) return
     if (!prepare()) return
     try {
@@ -1727,7 +1778,9 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
   }
 
   private fun startLive() {
+    if (released || !surfaceReady) return
     if (!camera.isOnPreview) startPreview()
+    if (!camera.isOnPreview) return
     if (!prepare()) return
     val targets = urls.withIndex().filter { it.value.isNotBlank() }
     if (targets.isEmpty()) {
@@ -1735,12 +1788,18 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
       emit("failed", 0, "Add a stream key for YouTube or Facebook in Settings first")
       return
     }
+    try {
     LiveService.start(context)
     for ((i, url) in targets) {
       camera.getStreamClient(MultiType.RTMP, i).setReTries(1000)
       camera.startStream(MultiType.RTMP, i, url)
     }
     startRecording()
+    } catch (e: Exception) {
+      wantLive = false
+      stopLive()
+      emit("failed", 0, "Live could not start: ${e.message}")
+    }
   }
 
   private fun stopLive() {
@@ -1752,12 +1811,13 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
       }
       connected[i] = false
     }
-    LiveService.stop(context)
+    try { LiveService.stop(context) } catch (_: Exception) {}
   }
 
   override fun surfaceCreated(holder: SurfaceHolder) {}
 
   override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+    if (released) return
     surfaceReady = true
     if (camera.isStreaming) {
       // Screen back on while live: show the picture again without touching the stream.
@@ -1791,16 +1851,25 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     // Instant replay records while the camera is open: close that recording first, or the
     // camera could not be opened again on return (black screen). It starts again with the preview.
     stopRecording()
-    if (camera.isOnPreview) camera.stopPreview()
+    try { if (camera.isOnPreview) camera.stopPreview() } catch (e: Exception) {
+      emit("failed", 0, "Camera preview could not stop: ${e.message}")
+    }
     prepared = false
   }
 
   fun release() {
+    if (released) return
+    released = true
+    surfaceReady = false
+    imageWorker.removeCallbacksAndMessages(null)
+    imageJobs.clear()
+    imageThread.quitSafely()
     replayGeneration++
     animator?.cancel()
     momentAnim?.cancel()
     stingerAnim?.cancel()
-    endAdVideo(notify = false)
+    try { endReplay() } catch (_: Exception) {}
+    try { endAdVideo(notify = false) } catch (_: Exception) {}
     fileAudio.stop()
     stopFeedReceiver()
     wantLive = false
@@ -1812,7 +1881,8 @@ class LiveStudioView(context: Context, appContext: AppContext) : ExpoView(contex
     // running with no view — its piece never closed, so the last moments could never be cut
     // into highlights. stopRecording() is a no-op when nothing is recording.
     stopRecording()
-    if (camera.isOnPreview) camera.stopPreview()
+    try { if (camera.isOnPreview) camera.stopPreview() } catch (_: Exception) {}
+    prepared = false
   }
 
   companion object {
